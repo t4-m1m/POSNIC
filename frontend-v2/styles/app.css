@@ -1899,3 +1899,5 @@ main{padding:20px}.panel,.stat,.drawer,.sam-dash-panel,.cat-kpi,.cat-dashboard-g
 .copilot-answer .copilot-kpis{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 .copilot-answer .copilot-table{font-size:11px}
 @media(max-width:760px){.copilot-modal{max-height:82vh}.copilot-prompts{grid-template-columns:1fr}.copilot-chat-feed{max-height:34vh}.copilot-chat-composer{align-items:stretch}.copilot-chat-composer input{font-size:12px}}
+
+.copilot-restricted{display:grid;gap:3px;padding:10px 12px;border:1px solid #F3D19C;border-radius:10px;background:#FFFAF0;color:#8A4B08;font-size:11px}.copilot-restricted span{color:#946B38}.copilot-source{color:#8390A4;font-size:9px}.copilot-answer .copilot-kpis:empty{display:none}
