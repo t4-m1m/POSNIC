@@ -5,7 +5,7 @@ const crypto=require('crypto');
 
 const admin=req=>{
  const roles=[req.user?.role,req.user?.usertype,req.user?.role_name,req.user?.user_type].map(x=>String(x||'').toLowerCase().replace(/[^a-z]/g,''));
- return roles.some(x=>['admin','administrator','superadmin','superadministrator','owner'].includes(x))||req.user?.is_admin===true||req.user?.is_super_admin===true;
+ return roles.some(x=>['admin','adminuser','administrator','superadmin','superadministrator','owner','root','superuser'].includes(x))||req.user?.is_admin===true||req.user?.is_super_admin===true||req.user?.isSuperAdmin===true;
 };
 function scope(req){
  const b=req.tenantContext?.branchId||req.user?.branch_id||req.session?.branch_id,l=req.tenantContext?.licenseId||req.user?.license||req.user?.license_id;
