@@ -135,16 +135,13 @@ exports.ask=async(req,res)=>{
   }else{
    const inventory=items.reduce((a,it)=>a+stockOf(it),0);
    const snapshot={role:isAdmin?'admin':'staff',period:range.label,authorizedTopics:['catalogue','stock','variantes','volumes de ventes'],sales:{count:period.length,units:units(period),...(isAdmin?{amount:Math.round(revenue(period))}:{})},inventory:{products:items.length,units:inventory,lowStock:low.length,outOfStock:out.length},topItems:(()=>{const m=new Map();for(const sale of period)for(const line of linesOf(sale)){const key=itemName(line);m.set(key,(m.get(key)||0)+qtyOf(line));}return [...m].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([article,qty])=>({article,qty}));})()};
-   const conversation=safeConversation(req.body?.conversation);
-   const ai=await cloudReply(cfg,question,conversation,snapshot);
-   if(ai)output=result(ai,[],[],[],null,{source:'Copilote IA · contexte POS limité',chat:true});
-   else if(/bonjour|salut|hello|bonsoir|merci|aide|help|que peux-tu faire|que peut faire/.test(q))output=result('Bonjour ! Je peux discuter avec vous et analyser les données autorisées de SamarinaPOS. Essayez par exemple : les ventes et volumes par période, les meilleurs articles, les ruptures, les tailles et couleurs, le stock dormant ou les colis ZR Express. Les marges, coûts, dépenses, crédits et autres données financières restent réservés à l’administrateur.',[],[],[{label:'Articles catalogue',value:items.length},{label:'Unités en stock',value:inventory},{label:'Ventes sur '+range.label,value:period.length}],null,{chat:true});
+   if(/bonjour|salut|hello|bonsoir|merci|aide|help|que peux-tu faire|que peut faire/.test(q))output=result('Bonjour ! Je peux discuter avec vous et analyser les données autorisées de SamarinaPOS. Essayez par exemple : les ventes et volumes par période, les meilleurs articles, les ruptures, les tailles et couleurs, le stock dormant ou les colis ZR Express. Les marges, coûts, dépenses, crédits et autres données financières restent réservés à l’administrateur.',[],[],[{label:'Articles catalogue',value:items.length},{label:'Unités en stock',value:inventory},{label:'Ventes sur '+range.label,value:period.length}],null,{chat:true});
    else output=result('Je peux répondre aux questions sur les ventes, les produits, les marques, les catégories, les variantes, le stock, les articles dormants et les colis. Pour une conversation libre plus approfondie, activez le mode IA hybride dans Paramètres → Copilote IA. Je n’invente pas de chiffres : les analyses chiffrées proviennent des données POS.',[],[],[{label:'Articles catalogue',value:items.length},{label:'Unités en stock',value:inventory},{label:'Stock faible',value:low.length},{label:'Ruptures',value:out.length}],null,{chat:true,source:'Données POS locales'});
   }
   const conversation=safeConversation(req.body?.conversation);
   const context={role:isAdmin?'admin':'staff',question,answerText:output.answerText,kpis:output.kpis,table:output.table,period:range.label};
   const ai=await cloudReply(cfg,question,conversation,context);
-  if(ai&&output.chat!==true)output.answerText=ai;
+  if(ai)output.answerText=ai;
   output.permissions={financial:isAdmin,inventory:true,catalogue:true};
   output.executionMs=Date.now()-started;
   return res.json({type:'success',data:output});
