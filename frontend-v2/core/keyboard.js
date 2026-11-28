@@ -10,6 +10,8 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
     const shortcut=localStorage.getItem('samarina-copilot-shortcut')||'ctrl+k';
     const hotkey=(shortcut==='ctrl+k'&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k')||(shortcut==='ctrl+space'&&event.ctrlKey&&event.code==='Space')||(shortcut==='alt+a'&&event.altKey&&event.key.toLowerCase()==='a');
     if(hotkey&&localStorage.getItem('samarina-copilot-enabled')!=='false'){event.preventDefault();event.stopPropagation();if(typeof onOpenCopilot==='function')onOpenCopilot();return;}
+    // The barcode field owns its complete keyboard editing lifecycle. Do not let global POS shortcuts, arrows, Delete or character routing mutate it.
+    if (event.target?.id === 'barcode-search') return;
     if (event.ctrlKey && event.key === 'Tab') {
       event.preventDefault();
       const index = state.baskets.findIndex((entry) => entry.id === state.activeBasket);
