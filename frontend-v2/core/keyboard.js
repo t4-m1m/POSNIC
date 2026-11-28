@@ -71,6 +71,9 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       render();
       return;
     }
+    // When the scanner field owns focus, let the browser perform native editing.
+    // This preserves selection replacement (Ctrl+A, then type) instead of appending.
+    if (scanInput) return;
     if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
       // The event began outside the scanner input. Prevent the browser from
       // inserting the same character again after focusSearch() moves focus.
