@@ -1,1 +1,10 @@
-'use strict';const express=require('express');const {protect}=require('../middleware/auth');const c=require('../controllers/copilot.controller');const r=express.Router();r.use(protect);r.post('/ask',c.ask);r.post('/test',c.test);module.exports=r;
+'use strict';
+const express=require('express');
+const {protect}=require('../middleware/auth');
+const {assistantLimiter}=require('../middleware/assistant-rate-limit');
+const c=require('../controllers/copilot.controller');
+const r=express.Router();
+r.use(protect);
+r.post('/ask',assistantLimiter,c.ask);
+r.post('/test',c.test);
+module.exports=r;
