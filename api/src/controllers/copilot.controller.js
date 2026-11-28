@@ -89,7 +89,7 @@ exports.ask=async(req,res)=>{
   ]);
   const valid=sales.filter(s=>!canceled(s)),period=valid.filter(s=>dateOf(s)>=range.start&&dateOf(s)<range.end),previous=valid.filter(s=>dateOf(s)>=range.previousStart&&dateOf(s)<range.previousEnd);
   const revenue=list=>list.reduce((a,s)=>a+totalOf(s),0),units=list=>list.reduce((a,s)=>a+linesOf(s).reduce((v,l)=>v+qtyOf(l),0),0);
-  const q=question.toLowerCase(),sensitive=/(bénéfice|benefice|profit|marge|co[uû]t|prix d.?achat|achat|dépense|depense|trésorerie|cash.?flow|crédit|dette|solde|encaissement|paiement|tpe|baridimob|esp[eè]ces|chiffre d.?affaires|\bca\b|revenu|rentab|fournisseur|supplier|salaire|paie|payroll|capital bloqué|valeur du stock|valorisation)/i.test(q);
+  const q=question.toLowerCase(),sensitive=/(bénéfice|benefice|profit|marge|margin|cost|co[uû]t|purchase|prix d.?achat|achat|expense|dépense|depense|trésorerie|cash.?flow|\bcash\b|crédit|credit|debt|dette|solde|balance|encaissement|paiement|payment|tpe|baridimob|esp[eè]ces|chiffre d.?affaires|\bca\b|revenue|turnover|revenu|rentab|fournisseur|supplier|salaire|salary|paie|payroll|capital bloqué|valeur du stock|valorisation)/i.test(q);
   if(!isAdmin&&sensitive){
    const blocked=result('Cette analyse est réservée à l’administrateur. Votre accès Copilote reste actif pour les recherches catalogue, le stock, les variantes et les volumes de vente.',[],[],[{label:'Votre accès',value:'Opérationnel'},{label:'Données financières',value:'Protégées'}],null,{restricted:true,permissions:{salesAmounts:false,costs:false,margins:false,expenses:false,debts:false,suppliers:false}});
    return res.json({type:'success',data:blocked});
