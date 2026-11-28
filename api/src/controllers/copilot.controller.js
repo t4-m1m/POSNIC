@@ -2,9 +2,151 @@
 const BaseModel=require('../models/base.model');
 const {ObjectId}=require('mongodb');
 const crypto=require('crypto');
-const admin=req=>['admin','superadmin','owner','administrator'].includes(String(req.user?.role||req.user?.usertype||req.user?.role_name||'').toLowerCase())||req.user?.is_admin===true;
-function scope(req){const b=req.tenantContext?.branchId||req.user?.branch_id||req.session?.branch_id,l=req.tenantContext?.licenseId||req.user?.license||req.user?.license_id;if(!b)throw Error('Contexte boutique manquant.');const id=x=>x&&ObjectId.isValid(String(x))?new ObjectId(String(x)):x;return {branch_id:id(b),...(l?{license:id(l)}:{})};}
-const n=x=>Number.isFinite(Number(x))?Number(x):0,dt=s=>new Date(s.date||s.created_date||s.sale_date||s.createdAt||s.created_at||0),sum=s=>n(s.sales_total??s.sale_total??s.total_amount??s.grand_total??s.total??s.amount),lines=s=>Array.isArray(s.items)?s.items:Array.isArray(s.itemsale)?s.itemsale:Array.isArray(s.products)?s.products:[],qty=x=>n(x.item_quantity??x.quantity??x.qty??1),name=x=>String(x.item_name||x.name||x.product_name||x.article_name||'Article');
-function decrypt(value){try{const b=Buffer.from(value,'base64'),iv=b.subarray(0,12),tag=b.subarray(12,28),data=b.subarray(28),key=crypto.createHash('sha256').update(process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key').digest(),d=crypto.createDecipheriv('aes-256-gcm',key,iv);d.setAuthTag(tag);return Buffer.concat([d.update(data),d.final()]).toString();}catch{return '';}}
-exports.test=async(req,res)=>{try{const {provider,model,apiKey}=req.body||{};if(!apiKey)return res.status(400).json({type:'error',message:'Saisissez une clé API pour tester.'});let url,headers,body;if(provider==='openai'||provider==='openrouter'){url=provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';headers={Authorization:'Bearer '+apiKey,'Content-Type':'application/json'};body={model:model||(provider==='openai'?'gpt-4o-mini':'openai/gpt-4o-mini'),messages:[{role:'user',content:'Réponds uniquement OK.'}],max_tokens:5};}else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-2.5-flash')+':generateContent?key='+encodeURIComponent(apiKey);headers={'Content-Type':'application/json'};body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}]};}const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});if(!r.ok)throw Error('Fournisseur IA : HTTP '+r.status);return res.json({type:'success',message:'Connexion au fournisseur IA réussie.'});}catch(e){return res.status(400).json({type:'error',message:e.message});}};
-exports.ask=async(req,res)=>{const started=Date.now();try{const question=String(req.body?.question||'').trim().slice(0,1000);if(!question)return res.status(400).json({type:'error',message:'Saisissez une question.'});const sc=scope(req),db=await BaseModel.getDb(),cfg=(await db.collection('copilot_settings').findOne({branch_id:sc.branch_id}))?.settings||{},now=new Date(),day=new Date(now.getFullYear(),now.getMonth(),now.getDate()),prev=new Date(+day-86400000),month=new Date(now.getFullYear(),now.getMonth(),1),sales=await db.collection('sales').find(sc).sort({created_date:-1,date:-1}).limit(12000).toArray().catch(()=>[]),items=await db.collection('items').find(sc).limit(12000).toArray().catch(()=>[]),valid=sales.filter(s=>!/(cancel|void|annul)/i.test(String(s.status||s.sale_status||''))),today=valid.filter(s=>dt(s)>=day),yesterday=valid.filter(s=>dt(s)>=prev&&dt(s)<day),monthSales=valid.filter(s=>dt(s)>=month),revenue=list=>list.reduce((a,s)=>a+sum(s),0),cost=list=>list.reduce((a,s)=>a+lines(s).reduce((v,l)=>v+n(l.buyingPrice??l.buying_price??l.cost_price??l.purchase_price??l.item_cost)*qty(l),0),0),q=question.toLowerCase(),allowMargin=!cfg.pinMargins||admin(req);let answerText='Analyse locale calculée à partir des données MongoDB de votre boutique.',rows=[],columns=[],kpis=[],chart={type:'bar',labels:['Hier','Aujourd’hui'],values:[revenue(yesterday),revenue(today)]};if(/dormant|immobilis|sans vente/.test(q)){const threshold=Number(cfg.dormantDays)||60;const lastSold=new Map();for(const s of valid)for(const l of lines(s)){const id=String(l.item_id?._id||l.item_id||l.item||l.product_id||'');if(id)lastSold.set(id,Math.max(lastSold.get(id)||0,+dt(s)));}const dormant=items.filter(it=>n(it.quantity)>0&&(!lastSold.has(String(it._id))||now.getTime()-lastSold.get(String(it._id))>=threshold*86400000)).sort((a,b)=>n(b.quantity)*n(b.cost_price)-n(a.quantity)*n(a.cost_price)).slice(0,12);rows=dormant.map(it=>({article:it.name||'Article',stock:n(it.quantity),capital:allowMargin?Math.round(n(it.quantity)*n(it.buyingPrice??it.cost_price??it.purchase_price)):'Protégé'}));columns=[{key:'article',label:'Article'},{key:'stock',label:'Stock'},{key:'capital',label:'Capital bloqué (DZD)'}];kpis=[{label:'Articles dormants',value:dormant.length},{label:'Seuil',value:threshold+' jours'}];answerText='Articles sans vente depuis au moins '+threshold+' jours.';}else if(/série|serie|pointure|taille|réappro|reappro/.test(q)){const threshold=Number(cfg.brokenSizeLimit)||2,broken=items.filter(it=>Array.isArray(it.variants)&&it.variants.length).map(it=>{const live=it.variants.filter(v=>n(v.quantity??v.stock??v.available_quantity)>0);return {article:it.name||'Article',marque:it.brand_name||it.brand_abbreviation||'—',tailles:live.length,stock:live.reduce((a,v)=>a+n(v.quantity??v.stock??v.available_quantity),0)};}).filter(x=>x.tailles<=threshold).slice(0,15);rows=broken;columns=[{key:'article',label:'Modèle'},{key:'marque',label:'Marque'},{key:'tailles',label:'Pointures restantes'},{key:'stock',label:'Unités'}];kpis=[{label:'Séries cassées',value:broken.length},{label:'Seuil',value:'≤ '+threshold}];answerText='Modèles dont le nombre de tailles encore disponibles est inférieur ou égal au seuil configuré.';}else if(/zr|colis|livré|retour/.test(q)){const zr=await db.collection('zrexpress').find(sc).limit(5000).toArray().catch(()=>[]),del=zr.filter(x=>/livr|deliv/i.test(String(x.status||x.state||''))).length,ret=zr.filter(x=>/retour|return/i.test(String(x.status||x.state||''))).length;rows=[{statut:'Livrés',colis:del},{statut:'Retours',colis:ret}];columns=[{key:'statut',label:'Statut'},{key:'colis',label:'Colis'}];kpis=[{label:'Colis',value:zr.length},{label:'Taux retours',value:zr.length?Math.round(ret/zr.length*100)+'%':'—'}];chart={type:'bar',labels:['Livrés','Retours'],values:[del,ret]};answerText='Bilan des colis ZR Express à partir des statuts enregistrés localement.';}else if(/marque|modèle|modele|rentable|top 5/.test(q)){const m=new Map();for(const s of monthSales)for(const l of lines(s)){const key=String(l.model_reference||l.reference||name(l)),amount=n(l.total_amount??l.total??l.subtotal??n(l.unit_price??l.item_price)*qty(l));m.set(key,(m.get(key)||0)+amount);}rows=[...m].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([article,ventes])=>({article,ventes:Math.round(ventes)}));columns=[{key:'article',label:'Modèle'},{key:'ventes',label:'Ventes (DZD)'}];kpis=[{label:'Ventes du mois',value:Math.round(revenue(monthSales)).toLocaleString('fr-FR')+' DZD'}];answerText='Top 5 modèles classés par chiffre d’affaires du mois.';}else{const rev=revenue(today),margin=rev-cost(today);kpis=[{label:'CA aujourd’hui',value:Math.round(rev).toLocaleString('fr-FR')+' DZD'},{label:'CA hier',value:Math.round(revenue(yesterday)).toLocaleString('fr-FR')+' DZD'},{label:'Bénéfice brut estimé',value:allowMargin?Math.round(margin).toLocaleString('fr-FR')+' DZD':'Protégé'},{label:'Ventes aujourd’hui',value:today.length}];rows=[{periode:'Hier',ventes:Math.round(revenue(yesterday)),marge:allowMargin?Math.round(revenue(yesterday)-cost(yesterday)):'Protégé'},{periode:'Aujourd’hui',ventes:Math.round(rev),marge:allowMargin?Math.round(margin):'Protégé'}];columns=[{key:'periode',label:'Période'},{key:'ventes',label:'Ventes (DZD)'},{key:'marge',label:'Marge brute (DZD)'}];}const result={answerText,kpis,table:{columns,rows},chart,actions:['catalogue','export_csv','reorder'],executionMs:Date.now()-started};if(cfg.mode==='hybrid'&&cfg.apiKeyEncrypted){const key=decrypt(cfg.apiKeyEncrypted);if(key){try{const prompt='Améliore ce commentaire en français sans modifier les chiffres. Résumé anonymisé : '+JSON.stringify({question,answerText,kpis,rows:rows.slice(0,10)});let url,headers,body;if(cfg.provider==='openai'||cfg.provider==='openrouter'){url=cfg.provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};body={model:cfg.model||'gpt-4o-mini',messages:[{role:'user',content:prompt}],temperature:.2};}else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model||'gemini-2.5-flash')+':generateContent?key='+encodeURIComponent(key);headers={'Content-Type':'application/json'};body={contents:[{parts:[{text:prompt}]}]};}const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(r.ok){const d=await r.json(),comment=cfg.provider==='gemini'?d.candidates?.[0]?.content?.parts?.[0]?.text:d.choices?.[0]?.message?.content;if(comment)result.answerText=comment;}}catch{result.cloudFallback=true;}}}return res.json({type:'success',data:result});}catch(e){return res.status(500).json({type:'error',message:e.message});}};
+
+const admin=req=>{
+ const roles=[req.user?.role,req.user?.usertype,req.user?.role_name,req.user?.user_type].map(x=>String(x||'').toLowerCase().replace(/[^a-z]/g,''));
+ return roles.some(x=>['admin','administrator','superadmin','superadministrator','owner'].includes(x))||req.user?.is_admin===true||req.user?.is_super_admin===true;
+};
+function scope(req){
+ const b=req.tenantContext?.branchId||req.user?.branch_id||req.session?.branch_id,l=req.tenantContext?.licenseId||req.user?.license||req.user?.license_id;
+ if(!b)throw Error('Contexte boutique manquant.');
+ const id=x=>x&&ObjectId.isValid(String(x))?new ObjectId(String(x)):x;
+ return {branch_id:id(b),...(l?{license:id(l)}:{})};
+}
+const n=x=>Number.isFinite(Number(x))?Number(x):0;
+const dateOf=s=>new Date(s.date||s.created_date||s.sale_date||s.createdAt||s.created_at||0);
+const totalOf=s=>n(s.sales_total??s.sale_total??s.total_amount??s.grand_total??s.total??s.amount);
+const linesOf=s=>Array.isArray(s.items)?s.items:Array.isArray(s.itemsale)?s.itemsale:Array.isArray(s.products)?s.products:[];
+const qtyOf=x=>n(x.item_quantity??x.quantity??x.qty??1);
+const itemName=x=>String(x.item_name||x.name||x.product_name||x.article_name||'Article');
+const stockOf=x=>n(x.available_quantity??x.quantity_available??x.current_stock??x.stock_quantity??x.quantity??x.stock);
+const costOf=x=>n(x.buyingPrice??x.buying_price??x.cost_price??x.purchase_price??x.company_price);
+const canceled=s=>/(cancel|void|annul)/i.test(String(s.status||s.sale_status||s.sale_process||''));
+function decrypt(value){
+ try{const b=Buffer.from(value,'base64'),iv=b.subarray(0,12),tag=b.subarray(12,28),data=b.subarray(28),key=crypto.createHash('sha256').update(process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key').digest(),d=crypto.createDecipheriv('aes-256-gcm',key,iv);d.setAuthTag(tag);return Buffer.concat([d.update(data),d.final()]).toString();}
+ catch{return '';}
+}
+function rangeFor(q,now){
+ const start=new Date(now.getFullYear(),now.getMonth(),now.getDate()),day=86400000;
+ if(/hier|yesterday/.test(q))return {start:new Date(+start-day),end:start,label:'Hier',previousStart:new Date(+start-2*day),previousEnd:new Date(+start-day)};
+ if(/7 derniers jours|7 jours|semaine|weekly|this week/.test(q)){const end=new Date(+start+day),from=new Date(+end-7*day);return {start:from,end,label:'7 derniers jours',previousStart:new Date(+from-7*day),previousEnd:from};}
+ if(/30 derniers jours|30 jours|dernier mois|last 30/.test(q)){const end=new Date(+start+day),from=new Date(+end-30*day);return {start:from,end,label:'30 derniers jours',previousStart:new Date(+from-30*day),previousEnd:from};}
+ if(/mois précédent|mois dernier|last month/.test(q)){const from=new Date(now.getFullYear(),now.getMonth()-1,1),end=new Date(now.getFullYear(),now.getMonth(),1),prev=new Date(now.getFullYear(),now.getMonth()-2,1);return {start:from,end,label:'Mois précédent',previousStart:prev,previousEnd:from};}
+ if(/ce mois|mois en cours|this month/.test(q)){const from=new Date(now.getFullYear(),now.getMonth(),1),end=new Date(+start+day),prev=new Date(now.getFullYear(),now.getMonth()-1,1);return {start:from,end,label:'Ce mois',previousStart:prev,previousEnd:from};}
+ return {start,end:new Date(+start+day),label:'Aujourd’hui',previousStart:new Date(+start-day),previousEnd:start};
+}
+function result(answerText,rows=[],columns=[],kpis=[],chart=null,extra={}){return {answerText,kpis,table:{columns,rows},chart:chart||{type:'bar',labels:[],values:[]},...extra};}
+function money(v){return Math.round(n(v)).toLocaleString('fr-FR')+' DZD';}
+function safeConversation(value){
+ return (Array.isArray(value)?value:[]).slice(-8).map(x=>({role:x?.role==='assistant'?'assistant':'user',content:String(x?.content||'').slice(0,700)}));
+}
+async function cloudReply(cfg,question,conversation,snapshot){
+ if(cfg.mode!=='hybrid'||!cfg.apiKeyEncrypted)return null;
+ const key=decrypt(cfg.apiKeyEncrypted);if(!key)return null;
+ try{
+  const system='Tu es le Copilote IA de SamarinaPOS, un assistant de commerce de détail. Réponds en français, naturellement et directement, comme dans une conversation. Utilise exclusivement les faits du contexte POS fourni pour toute affirmation sur cette boutique. Ne fabrique jamais de chiffres, ventes, coûts, stocks, clients ou événements. Les données financières absentes du contexte sont confidentielles ou indisponibles: ne les déduis pas. Pour les questions générales, donne une réponse utile et concise, puis précise si une action doit être faite dans le POS. Tu ne peux jamais exécuter une modification. Si une question est ambiguë, demande une seule précision.';
+  const messages=[{role:'system',content:system},{role:'system',content:'Contexte POS autorisé (JSON): '+JSON.stringify(snapshot).slice(0,18000)},...conversation,{role:'user',content:question}];
+  let url,headers,body;
+  if(cfg.provider==='openai'||cfg.provider==='openrouter'){
+   url=cfg.provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
+   headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
+   body={model:cfg.model||'gpt-4o-mini',messages,temperature:.25,max_tokens:500};
+  }else{
+   url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model||'gemini-2.5-flash')+':generateContent?key='+encodeURIComponent(key);
+   headers={'Content-Type':'application/json'};
+   body={systemInstruction:{parts:[{text:system+'\nContexte POS autorisé: '+JSON.stringify(snapshot).slice(0,14000)}]},contents:[...conversation.map(x=>({role:x.role==='assistant'?'model':'user',parts:[{text:x.content}]})),{role:'user',parts:[{text:question}]}],generationConfig:{temperature:.25,maxOutputTokens:500}};
+  }
+  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
+  if(!response.ok)throw Error('IA HTTP '+response.status);
+  const data=await response.json();
+  return cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.[0]?.text:data.choices?.[0]?.message?.content;
+ }catch{return null;}
+}
+
+exports.test=async(req,res)=>{
+ if(!admin(req))return res.status(403).json({type:'error',message:'Réservé à l’administrateur.'});
+ try{
+  const {provider,model,apiKey}=req.body||{};if(!apiKey)return res.status(400).json({type:'error',message:'Saisissez une clé API pour tester.'});
+  let url,headers,body;
+  if(provider==='openai'||provider==='openrouter'){url=provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';headers={Authorization:'Bearer '+apiKey,'Content-Type':'application/json'};body={model:model||(provider==='openai'?'gpt-4o-mini':'openai/gpt-4o-mini'),messages:[{role:'user',content:'Réponds uniquement OK.'}],max_tokens:5};}
+  else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-2.5-flash')+':generateContent?key='+encodeURIComponent(apiKey);headers={'Content-Type':'application/json'};body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}]};}
+  const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});if(!r.ok)throw Error('Fournisseur IA : HTTP '+r.status);
+  return res.json({type:'success',message:'Connexion au fournisseur IA réussie.'});
+ }catch(e){return res.status(400).json({type:'error',message:e.message});}
+};
+
+exports.ask=async(req,res)=>{
+ const started=Date.now();
+ try{
+  const question=String(req.body?.question||'').trim().slice(0,1000);
+  if(!question)return res.status(400).json({type:'error',message:'Saisissez une question.'});
+  const sc=scope(req),isAdmin=admin(req),db=await BaseModel.getDb();
+  const cfg=(await db.collection('copilot_settings').findOne({branch_id:sc.branch_id}))?.settings||{};
+  const now=new Date(),range=rangeFor(question.toLowerCase(),now);
+  const [sales,items]=await Promise.all([
+   db.collection('sales').find(sc).sort({created_date:-1,date:-1}).limit(15000).toArray().catch(()=>[]),
+   db.collection('items').find(sc).limit(15000).toArray().catch(()=>[])
+  ]);
+  const valid=sales.filter(s=>!canceled(s)),period=valid.filter(s=>dateOf(s)>=range.start&&dateOf(s)<range.end),previous=valid.filter(s=>dateOf(s)>=range.previousStart&&dateOf(s)<range.previousEnd);
+  const revenue=list=>list.reduce((a,s)=>a+totalOf(s),0),units=list=>list.reduce((a,s)=>a+linesOf(s).reduce((v,l)=>v+qtyOf(l),0),0);
+  const q=question.toLowerCase(),sensitive=/(bénéfice|benefice|profit|marge|co[uû]t|prix d.?achat|achat|dépense|depense|trésorerie|cash.?flow|crédit|dette|solde|encaissement|paiement|chiffre d.?affaires|\bca\b|revenu|rentab|fournisseur|supplier|salaire|paie|payroll|capital bloqué)/i.test(q);
+  if(!isAdmin&&sensitive){
+   const blocked=result('Cette analyse est réservée à l’administrateur. Votre accès Copilote reste actif pour les recherches catalogue, le stock, les variantes et les volumes de vente.',[],[],[{label:'Votre accès',value:'Opérationnel'},{label:'Données financières',value:'Protégées'}],null,{restricted:true,permissions:{salesAmounts:false,costs:false,margins:false,expenses:false,debts:false,suppliers:false}});
+   return res.json({type:'success',data:blocked});
+  }
+  let output=null;
+  const low=items.filter(it=>stockOf(it)>0&&stockOf(it)<=n(it.low_stock_alert??it.minimum_stock??it.min_stock??it.reorder_point??5)).sort((a,b)=>stockOf(a)-stockOf(b));
+  const out=items.filter(it=>stockOf(it)<=0);
+  const stockRows=list=>list.slice(0,25).map(it=>({article:it.name||'Article',reference:it.itemid||it.barcode_id||it.sku||'—',stock:stockOf(it),seuil:n(it.low_stock_alert??it.minimum_stock??it.min_stock??it.reorder_point??5)}));
+  if(/rupture|épuis|epuis|out of stock/.test(q)){
+   output=result('Articles actuellement en rupture de stock, calculés à partir du stock disponible.',stockRows(out),[{key:'article',label:'Article'},{key:'reference',label:'Référence / code-barres'},{key:'stock',label:'Stock'},{key:'seuil',label:'Seuil'}],[{label:'Articles en rupture',value:out.length}],null,{source:'MongoDB · catalogue'});
+  }else if(/stock faible|sous le seuil|réappro|reappro|à commander|a commander/.test(q)){
+   output=result('Articles dont le stock disponible atteint ou passe sous le seuil de réapprovisionnement.',stockRows(low),[{key:'article',label:'Article'},{key:'reference',label:'Référence'},{key:'stock',label:'Stock actuel'},{key:'seuil',label:'Seuil'}],[{label:'Références à surveiller',value:low.length}],null,{source:'MongoDB · catalogue'});
+  }else if(/dormant|immobilis|sans vente|invendu/.test(q)){
+   const threshold=Number(cfg.dormantDays)||60,lastSold=new Map();
+   for(const sale of valid)for(const line of linesOf(sale)){const id=String(line.item_id?._id||line.item_id||line.item||line.product_id||'');if(id)lastSold.set(id,Math.max(lastSold.get(id)||0,+dateOf(sale)));}
+   const dormant=items.filter(it=>stockOf(it)>0&&(!lastSold.has(String(it._id))||now.getTime()-lastSold.get(String(it._id))>=threshold*86400000)).sort((a,b)=>stockOf(b)*costOf(b)-stockOf(a)*costOf(a)).slice(0,20);
+   output=result('Articles en stock sans vente récente depuis au moins '+threshold+' jours.',dormant.map(it=>({article:it.name||'Article',stock:stockOf(it),derniereVente:lastSold.has(String(it._id))?new Date(lastSold.get(String(it._id))).toLocaleDateString('fr-FR'):'Aucune vente trouvée',capital:isAdmin?money(stockOf(it)*costOf(it)):'Masqué'})),[{key:'article',label:'Article'},{key:'stock',label:'Stock'},{key:'derniereVente',label:'Dernière vente'},{key:'capital',label:'Capital immobilisé'}],[{label:'Articles dormants',value:dormant.length},{label:'Seuil',value:threshold+' jours'}],null,{source:'MongoDB · ventes + catalogue'});
+  }else if(/série|serie|pointure|taille|couleur|variant/.test(q)){
+   const variants=items.filter(it=>it.variant_group_id||it.variant_value_1||it.variant_attributes||Array.isArray(it.variants));
+   const groups=new Map();for(const it of variants){const key=String(it.variant_group_id||it.variant_parent_name||it.name||'Modèle');if(!groups.has(key))groups.set(key,{modele:it.variant_parent_name||it.name||'Modèle',combinaisons:0,disponibles:0,ruptures:0,details:[]});const g=groups.get(key);g.combinaisons++;if(stockOf(it)>0)g.disponibles++;else g.ruptures++;const color=it.variant_attributes?.Couleur||it.variant_attributes?.Color||it.variant_value_1||'',size=it.variant_attributes?.Taille||it.variant_attributes?.Size||it.variant_value_2||'';g.details.push([color,size,stockOf(it)].filter(Boolean).join(' / '));}
+   const rows=[...groups.values()].map(g=>({modele:g.modele,combinaisons:g.combinaisons,disponibles:g.disponibles,ruptures:g.ruptures,details:g.details.slice(0,8).join(' · ')})).sort((a,b)=>a.disponibles-b.disponibles).slice(0,20);
+   output=result('État des variantes à partir des articles et de leurs attributs couleur / taille.',rows,[{key:'modele',label:'Modèle'},{key:'combinaisons',label:'Variantes'},{key:'disponibles',label:'Disponibles'},{key:'ruptures',label:'En rupture'},{key:'details',label:'Détail couleur / taille'}],[{label:'Modèles avec variantes',value:groups.size},{label:'Combinaisons',value:variants.length}],null,{source:'MongoDB · catalogue'});
+  }else if(/plus vendu|meilleur vendeur|top.*article|top.*produit|articles vendus|quantités vendues|quantite vendue/.test(q)){
+   const totals=new Map();for(const sale of period)for(const line of linesOf(sale)){const key=String(line.item_id?._id||line.item_id||line.product_id||line.item_name||line.name||'');const current=totals.get(key)||{article:itemName(line),quantite:0,ventes:0};current.quantite+=qtyOf(line);current.ventes++;totals.set(key,current);}
+   const rows=[...totals.values()].sort((a,b)=>b.quantite-a.quantite).slice(0,15);
+   output=result('Articles classés par quantités vendues sur '+range.label+'.',rows,[{key:'article',label:'Article'},{key:'quantite',label:'Quantités vendues'},{key:'ventes',label:'Lignes de vente'}],[{label:'Articles distincts vendus',value:totals.size},{label:'Unités vendues',value:units(period)}],null,{source:'MongoDB · ventes',period:range.label});
+  }else if(/tendance|évolution|evolution|jour par jour|par jour|semaine|7 jours|30 jours/.test(q)){
+   const days=Math.min(30,Math.max(7,Math.ceil((range.end-range.start)/86400000))),rows=[],labels=[],values=[];
+   for(let i=0;i<days;i++){const d=new Date(+range.start+i*86400000),end=new Date(+d+86400000),list=period.filter(s=>dateOf(s)>=d&&dateOf(s)<end);labels.push(d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}));values.push(list.length);rows.push({jour:labels[i],nombreVentes:list.length,articles:units(list),...(isAdmin?{total:money(revenue(list))}:{})});}
+   output=result('Évolution quotidienne du volume de ventes sur '+range.label+'.',rows,[{key:'jour',label:'Jour'},{key:'nombreVentes',label:'Nombre de ventes'},{key:'articles',label:'Unités vendues'},...(isAdmin?[{key:'total',label:'Total encaissé / ventes'}]:[])],[{label:'Ventes sur la période',value:period.length},{label:'Unités vendues',value:units(period)}],{type:'bar',labels,values},{source:'MongoDB · ventes',period:range.label});
+  }else if(/zr|colis|livré|livraison|retour/.test(q)){
+   const zr=await db.collection('zrexpress').find(sc).limit(5000).toArray().catch(()=>[]),del=zr.filter(x=>/livr|deliv/i.test(String(x.status||x.state||''))).length,ret=zr.filter(x=>/retour|return/i.test(String(x.status||x.state||''))).length;
+   output=result('Bilan des colis ZR Express à partir des statuts enregistrés localement.',[{statut:'Livrés',colis:del},{statut:'Retours',colis:ret},{statut:'Autres statuts',colis:Math.max(0,zr.length-del-ret)}],[{key:'statut',label:'Statut'},{key:'colis',label:'Colis'}],[{label:'Total colis',value:zr.length},{label:'Taux retours',value:zr.length?Math.round(ret/zr.length*100)+'%':'—'}],{type:'bar',labels:['Livrés','Retours','Autres'],values:[del,ret,Math.max(0,zr.length-del-ret)]},{source:'MongoDB · ZR Express'});
+  }else if(/marque|modèle|modele|catégorie|categorie|rentable|top 5/.test(q)){
+   const groups=new Map();for(const sale of period)for(const line of linesOf(sale)){const key=String(line.brand_name||line.brand||line.category_name||line.category||line.model_reference||line.reference||itemName(line));const row=groups.get(key)||{article:key,quantite:0,ventes:0,montant:0};row.quantite+=qtyOf(line);row.ventes++;row.montant+=n(line.total_amount??line.total??line.subtotal??n(line.unit_price??line.item_price)*qtyOf(line));groups.set(key,row);}
+   const sorted=[...groups.values()].sort((a,b)=>b.quantite-a.quantite).slice(0,15),rows=sorted.map(({article,quantite,ventes,montant})=>({article,quantite,ventes,...(isAdmin?{montant:money(montant)}:{})}));
+   output=result('Classement des modèles, marques ou catégories selon les quantités vendues sur '+range.label+'.',rows,[{key:'article',label:'Modèle / groupe'},{key:'quantite',label:'Quantités'},{key:'ventes',label:'Lignes'},...(isAdmin?[{key:'montant',label:'Montant'}]:[])],[{label:'Groupes trouvés',value:groups.size},{label:'Unités vendues',value:units(period)}],null,{source:'MongoDB · ventes',period:range.label});
+  }else if(/vente|chiffre|ca aujourd|revenu|rentab|marge|bénéfice|benefice|profit|compar/.test(q)){
+   const adminKpis=isAdmin?[{label:'Ventes période',value:money(revenue(period))},{label:'Ventes période précédente',value:money(revenue(previous))},{label:'Variation',value:revenue(previous)?Math.round((revenue(period)-revenue(previous))/revenue(previous)*100)+'%':'—'}]:[];
+   const rows=[{periode:range.label,nombreVentes:period.length,unites:units(period),...(isAdmin?{total:money(revenue(period))}:{})},{periode:'Période précédente',nombreVentes:previous.length,unites:units(previous),...(isAdmin?{total:money(revenue(previous))}:{})}];
+   output=result('Sur '+range.label+', '+period.length+' vente(s) et '+units(period)+' unité(s) ont été enregistrées. '+(isAdmin?'Le chiffre d’affaires calculé depuis les ventes POS est de '+money(revenue(period))+'.':'Les montants financiers sont réservés à l’administrateur.'),rows,[{key:'periode',label:'Période'},{key:'nombreVentes',label:'Nombre de ventes'},{key:'unites',label:'Unités'},...(isAdmin?[{key:'total',label:'Montant'}]:[])],[{label:'Nombre de ventes',value:period.length},{label:'Unités vendues',value:units(period)},...adminKpis],{type:'bar',labels:[range.label,'Période précédente'],values:[period.length,previous.length]},{source:'MongoDB · ventes',period:range.label});
+   if(isAdmin&&/marge|bénéfice|benefice|profit/.test(q)){const cogs=period.reduce((a,s)=>a+linesOf(s).reduce((v,l)=>v+costOf(l)*qtyOf(l),0),0);output.kpis.push({label:'Coût estimé',value:money(cogs),hint:'Selon les coûts enregistrés sur les lignes de vente'});output.kpis.push({label:'Brut estimé',value:money(revenue(period)-cogs),hint:'Ventes moins coût estimé'});}
+  }else{
+   const inventory=items.reduce((a,it)=>a+stockOf(it),0);
+   const snapshot={role:isAdmin?'admin':'staff',period:range.label,authorizedTopics:['catalogue','stock','variantes','volumes de ventes'],sales:{count:period.length,units:units(period),...(isAdmin?{amount:Math.round(revenue(period))}:{})},inventory:{products:items.length,units:inventory,lowStock:low.length,outOfStock:out.length},topItems:(()=>{const m=new Map();for(const sale of period)for(const line of linesOf(sale)){const key=itemName(line);m.set(key,(m.get(key)||0)+qtyOf(line));}return [...m].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([article,qty])=>({article,qty}));})()};
+   const conversation=safeConversation(req.body?.conversation);
+   const ai=await cloudReply(cfg,question,conversation,snapshot);
+   if(ai)output=result(ai,[],[],[],null,{source:'Copilote IA · contexte POS limité',chat:true});
+   else if(/bonjour|salut|hello|bonsoir|merci|aide|help|que peux-tu faire|que peut faire/.test(q))output=result('Bonjour ! Je peux discuter avec vous et analyser les données autorisées de SamarinaPOS. Essayez par exemple : les ventes et volumes par période, les meilleurs articles, les ruptures, les tailles et couleurs, le stock dormant ou les colis ZR Express. Les marges, coûts, dépenses, crédits et autres données financières restent réservés à l’administrateur.',[],[],[{label:'Articles catalogue',value:items.length},{label:'Unités en stock',value:inventory},{label:'Ventes sur '+range.label,value:period.length}],null,{chat:true});
+   else output=result('Je peux répondre aux questions sur les ventes, les produits, les marques, les catégories, les variantes, le stock, les articles dormants et les colis. Pour une conversation libre plus approfondie, activez le mode IA hybride dans Paramètres → Copilote IA. Je n’invente pas de chiffres : les analyses chiffrées proviennent des données POS.',[],[],[{label:'Articles catalogue',value:items.length},{label:'Unités en stock',value:inventory},{label:'Stock faible',value:low.length},{label:'Ruptures',value:out.length}],null,{chat:true,source:'Données POS locales'});
+  }
+  const conversation=safeConversation(req.body?.conversation);
+  const context={role:isAdmin?'admin':'staff',question,answerText:output.answerText,kpis:output.kpis,table:output.table,period:range.label};
+  const ai=await cloudReply(cfg,question,conversation,context);
+  if(ai&&output.chat!==true)output.answerText=ai;
+  output.permissions={financial:isAdmin,inventory:true,catalogue:true};
+  output.executionMs=Date.now()-started;
+  return res.json({type:'success',data:output});
+ }catch(e){return res.status(500).json({type:'error',message:e.message});}
+};
