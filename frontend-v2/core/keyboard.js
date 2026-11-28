@@ -1,6 +1,6 @@
 import { state, basket } from './store.js';
 
-export function installKeyboard({ render, focusSearch, onFunctionKey }) {
+export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopilot }) {
   const handler = (event) => {
     const typing = event.target?.matches?.('input,textarea,select,[contenteditable=true]');
     if (event.key === 'Escape') {

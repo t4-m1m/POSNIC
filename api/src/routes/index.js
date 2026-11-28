@@ -79,7 +79,7 @@ router.use(enforceApiKeyAcl);
 // Mount routes with consistent naming
 router.use('/activity-logs', activityLogRoutes);
 router.use('/auth', authRoutes);
-router.use('/auth-utils', authUtilsRoutes);
+router.use('/auth-utils', authUtilsRoutes);\nrouter.use('/copilot', require('./copilot.routes'));
 router.use('/ask-posnic', askPosnicRoutes);
 router.use('/base', baseRoutes);
 router.use('/branches', branchesRoutes);
