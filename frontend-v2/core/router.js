@@ -6,7 +6,6 @@ export const modules = [
   { id: 'clients', icon: 'users', label: 'Clients & Crédits', tabs: ['Répertoire Clients', 'Suivi Crédits & Dettes', 'Règlements TPE / BaridiMob', 'Versements'] },
   { id: 'zr-express', icon: 'route', label: 'ZR Express', tabs: ['Colis & Expéditions', 'Créer un Colis'] },
   { id: 'rapports', icon: 'chart', label: 'Rapports & Clôture', tabs: ['Clôture de caisse · Ticket Studio', 'Tableau de bord & statistiques', 'Zakat'] },
-  { id: 'intelligence', icon: 'sparkles', label: 'Samarina Intelligence', tabs: ['AI Business Brain', 'Visual AI Product Studio'] },
   { id: 'rh', icon: 'users', label: 'RH & Salaires', tabs: ['Employés & Paie'] },
   { id: 'parametres', icon: 'sliders', label: 'Paramètres', tabs: ['Boutique & Général', 'Imprimantes & Ticket Studio', 'WhatsApp & Notifications', 'ZR Express API', 'Vendeurs & Utilisateurs', 'Mises à jour', 'Copilote IA'] }
 ];
