@@ -58,7 +58,9 @@ router.post(
 );
 
 // Routes below require authentication
-router.use(protect);\nrouter.get('/copilot', bindController(settingController.getCopilotSettings));\nrouter.put('/copilot', bindController(settingController.saveCopilotSettings));
+router.use(protect);
+router.get('/copilot', bindController(settingController.getCopilotSettings));
+router.put('/copilot', bindController(settingController.saveCopilotSettings));
 router.post('/receiptDesignQr', bindController(settingController.previewReceiptQr));
 
 router.get('/getDefaultCustomer', bindController(settingController.getDefaultCustomer));

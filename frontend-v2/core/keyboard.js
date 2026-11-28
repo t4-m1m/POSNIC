@@ -7,11 +7,9 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       if (state.drawer) { state.drawer = null; render(); focusSearch(); }
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && ['k','f'].includes(event.key.toLowerCase())) {
-      event.preventDefault();
-      document.querySelector('#global-search')?.focus();
-      return;
-    }
+    const shortcut=localStorage.getItem('samarina-copilot-shortcut')||'ctrl+k';
+    const hotkey=(shortcut==='ctrl+k'&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k')||(shortcut==='ctrl+space'&&event.ctrlKey&&event.code==='Space')||(shortcut==='alt+a'&&event.altKey&&event.key.toLowerCase()==='a');
+    if(hotkey&&localStorage.getItem('samarina-copilot-enabled')!=='false'){event.preventDefault();event.stopPropagation();if(typeof onOpenCopilot==='function')onOpenCopilot();return;}
     if (event.ctrlKey && event.key === 'Tab') {
       event.preventDefault();
       const index = state.baskets.findIndex((entry) => entry.id === state.activeBasket);

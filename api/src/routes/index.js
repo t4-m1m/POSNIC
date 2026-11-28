@@ -8,7 +8,6 @@ const router = express.Router();
 const activityLogRoutes = require('./activity-logs.routes');
 const authRoutes = require('./auth.routes');
 const authUtilsRoutes = require('./auth-utils.routes');
-const askPosnicRoutes = require('./ask-posnic.routes');
 const baseRoutes = require('./base.routes');
 const branchesRoutes = require('./branches.routes');
 const brandsRoutes = require('./brands.routes');
@@ -79,8 +78,8 @@ router.use(enforceApiKeyAcl);
 // Mount routes with consistent naming
 router.use('/activity-logs', activityLogRoutes);
 router.use('/auth', authRoutes);
-router.use('/auth-utils', authUtilsRoutes);\nrouter.use('/copilot', require('./copilot.routes'));
-router.use('/ask-posnic', askPosnicRoutes);
+router.use('/auth-utils', authUtilsRoutes);
+router.use('/copilot', require('./copilot.routes'));
 router.use('/base', baseRoutes);
 router.use('/branches', branchesRoutes);
 router.use('/brands', brandsRoutes);
