@@ -480,14 +480,15 @@ class ItemService {
       if (!value) {
         return { status: false, data: null, message: label + ' has no variant value.' };
       }
-      if (seenValues.has(value.toLowerCase())) {
+      const valueKey = value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('fr');
+      if (seenValues.has(valueKey)) {
         return {
           status: false,
           data: null,
           message: 'Variant value "' + value + '" appears twice.',
         };
       }
-      seenValues.add(value.toLowerCase());
+      seenValues.add(valueKey);
       for (const barcode of itemBarcodes.codes(row)) {
         if (seenBarcodes.has(barcode)) {
           return {
