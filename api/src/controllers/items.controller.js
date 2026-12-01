@@ -590,7 +590,7 @@ class ItemsController extends BaseController {
 
       const axes = Array.isArray(parent.axes) ? parent.axes : ['Couleur', 'Taille'];
       const axis1 = String(axes[0] || 'Couleur'), axis2 = String(axes[1] || 'Taille');
-      const axisKind = value => { const key = String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase(); return /couleur|color|colour|coloris|teinte|shade/.test(key) ? 'color' : /taille|size|pointure|dimension/.test(key) ? 'size' : ''; };
+      const axisKind = value => { const key = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return /couleur|color|colour|coloris|teinte|shade/.test(key) ? 'color' : /taille|size|pointure|dimension/.test(key) ? 'size' : ''; };
       const axisValue = (axis, color, size, fallback) => axisKind(axis) === 'size' ? size : axisKind(axis) === 'color' ? color : fallback;
       const now = new Date(), updated = [];
       for (const row of existingRows) {
