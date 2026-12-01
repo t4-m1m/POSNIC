@@ -1140,7 +1140,7 @@ async function openVariantMatrixEditor(item){
  const source=rowsOf(await get('items/family',{group_id:groupId}));
  if(!source.length)throw new Error('Aucune combinaison trouvée pour ce modèle.');
  const family=normalizeCashierVariantFamily(source,item),rows=family.variants,parent=family.parent||{};
- const colors=family.colors,sizes=family.sizes,cellMap=new Map();
+ const colors=family.matrixColors||family.colors,sizes=family.matrixSizes||family.sizes,cellMap=new Map();
  for(const row of rows){const key=matrixKey(row._selectorColor)+'|'+matrixKey(row._selectorSize),bucket=cellMap.get(key)||[];bucket.push(row);cellMap.set(key,bucket);}
  const totalStock=rows.reduce((sum,row)=>sum+(row.track_inventory===false?0:Math.max(0,Number(row.available_quantity)||0)),0);
  const missing=[];for(const color of colors)for(const size of sizes){if(!cellMap.has(matrixKey(color.name)+'|'+matrixKey(size)))missing.push(color.name+' / '+size);}
