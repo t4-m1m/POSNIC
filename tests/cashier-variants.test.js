@@ -154,3 +154,14 @@ test('SKU cell comparison collapses repeated whitespace without merging differen
  assert.equal(family.duplicateCells.length,1);
  assert.deepEqual(family.duplicateCells[0].skuIds,['space-a','space-b']);
 });
+
+
+test('editable matrix keeps parent colors and sizes even when no SKU exists for an entire axis value',()=>{
+ const family=normalizeCashierVariantFamily([
+  {_id:'only-blue-36',variant_attributes:{Couleur:'Bleu',Taille:'36'},parent_model:{name:'Chaussure',colors:[{name:'Bleu',colorHex:'#0000FF'},{name:'Noir',colorHex:'#111111'},{name:'Rouge',colorHex:'#FF0000'}],sizes:['36','37','38']}}
+ ],{name:'Chaussure'});
+ assert.deepEqual(family.colors.map(x=>x.name),['Bleu']);
+ assert.deepEqual(family.sizes,['36']);
+ assert.deepEqual(family.matrixColors.map(x=>x.name),['Bleu','Noir','Rouge']);
+ assert.deepEqual(family.matrixSizes,['36','37','38']);
+});
