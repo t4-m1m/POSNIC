@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-test-installer:
-    name: Test build — dark glass dashboard and sidebar
+    name: Test build — Aurora Glass dashboard and sidebar
     runs-on: windows-latest
     env:
       POSNIC_MINIFY: "0"
@@ -35,7 +35,7 @@ jobs:
       - name: Run focused accounting and UI regression tests
         working-directory: api
         run: npx jest -c jest.ci.config.js tests/unit/services/accounting-engine.test.js tests/unit/controllers/sales.controller.test.js tests/unit/services/register.service.test.js tests/unit/controllers/versements.controller.test.js tests/unit/repositories/stock-log.repository.test.js tests/unit/repositories/register.repository.test.js tests/unit/repositories/purchase-order.repository.test.js tests/unit/services/item-family.test.js --runInBand --forceExit && node --test tests/unit/services/executive-dashboard.service.test.js && npx jest -c jest.ci.config.js tests/unit/repositories/item.repository.test.js --runInBand --forceExit --testNamePattern=updateItemQuantity && node --test ../tests/receipt-studio-v2.test.js
-      - name: Verify warm glass theme and layout isolation
+      - name: Verify Aurora Glass theme and layout isolation
         run: node --test tests/glass-theme.test.js tests/cashier-variants.test.js
       - name: Syntax-check frontend and API entry points
         run: node --check src/main.js && node --check src/server.js && node --check frontend-v2/core/app.js && node --check api/app.js && node --check frontend-v2/core/receipt-designer.mjs
