@@ -69,3 +69,19 @@ test('the replacement picker stylesheet is linked with a fresh cache key', () =>
   assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.60/);
   assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.60/);
 });
+
+test('saved SKU rows with dynamic axis names and variant_options normalize to color and size',()=>{
+ const rows=[
+  {_id:'dynamic-1',name:'Robe bleue 38',variant_axis_1:'Coloris',variant_value_1:'Bleu',variant_axis_2:'Pointure',variant_value_2:'38',variant_options:[{axis:'Coloris',value:'Bleu'},{axis:'Pointure',value:'38'}],variant_attributes:{Coloris:'Bleu',Pointure:'38'},variant_group_id:'dynamic-family',available_quantity:3},
+  {_id:'dynamic-2',name:'Robe bleue 39',variant_axis_1:'Coloris',variant_value_1:'Bleu',variant_axis_2:'Pointure',variant_value_2:'39',variant_options:[{axis:'Coloris',value:'Bleu'},{axis:'Pointure',value:'39'}],variant_attributes:{Coloris:'Bleu',Pointure:'39'},variant_group_id:'dynamic-family',available_quantity:1}
+ ];
+ const family=normalizeCashierVariantFamily(rows,{name:'Robe'});
+ assert.deepEqual(family.colors.map(x=>x.name),['Bleu']);
+ assert.deepEqual(family.sizes,['38','39']);
+ assert.equal(makeCashierVariantLine(family.variants[0],family.parent).name,'Robe · Bleu / 38');
+});
+test('saved SKU rows can recover a legacy color/size pair from variant_value',()=>{
+ const family=normalizeCashierVariantFamily([{_id:'legacy-pair',name:'Pull noir M',variant_value:'Noir / M',variant_group_id:'legacy-family'}],{name:'Pull'});
+ assert.equal(family.variants[0]._selectorColor,'Noir');
+ assert.equal(family.variants[0]._selectorSize,'M');
+});
