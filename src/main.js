@@ -1092,18 +1092,40 @@ function loadPageAndReveal(url) {
       if (!mainWindow || mainWindow.isDestroyed()) return false;
       try {
         const current = new URL(mainWindow.webContents.getURL());
-        return `${current.origin}${current.pathname}` === wantedPage;
+        const currentPage = `${current.origin}${current.pathname}`;
+        if (currentPage === wantedPage) return true;
+
+        /* The V2 mount can legitimately redirect its entry URL to the dedicated
+           login document when the desktop has cleared its stale auth cookies.
+           That is the login page we want to show, not a failed navigation. */
+        const requested = new URL(url);
+        return current.origin === requested.origin
+          && /^\\/v2\\/?$/.test(requested.pathname)
+          && current.pathname === '/v2/login.html';
       } catch {
         return false;
       }
     };
 
-    const revealIfCorrectPage = () => {
-      if (settled) return;
-      /* Something else got here first - almost always the loading screen. Keep
-         waiting: either the requested page arrives, or the fallback below shows
-         whatever is on screen, so the user is never left with nothing. */
-      if (!isTheRequestedPage()) return;
+    const hasExpectedLoginDocument = async () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      try {
+        const current = new URL(mainWindow.webContents.getURL());
+        if (current.pathname !== '/v2/login.html') return true;
+        return await mainWindow.webContents.executeJavaScript(
+          "Boolean(document.querySelector('#login-form') && document.querySelector('#username') && document.querySelector('#password'))",
+          true
+        );
+      } catch {
+        return false;
+      }
+    };
+
+    const revealIfCorrectPage = async () => {
+      if (settled || !isTheRequestedPage()) return;
+      /* A URL alone is not enough: require the actual login form in the DOM
+         before marking startup ready. This catches a missing/corrupt HTML file. */
+      if (!(await hasExpectedLoginDocument())) return;
       reveal();
     };
 
@@ -1113,13 +1135,16 @@ function loadPageAndReveal(url) {
     /* The safety net. If the requested page never arrives, show what there is
        rather than hanging - and say so, because it means this race, or
        something like it, happened again. */
-    const fallback = setTimeout(() => {
+    const fallback = setTimeout(async () => {
       if (settled) return;
-      if (!isTheRequestedPage()) {
+      const expectedRoute = isTheRequestedPage();
+      const expectedDocument = expectedRoute && await hasExpectedLoginDocument();
+      if (!expectedRoute || !expectedDocument) {
         const showing = mainWindow && !mainWindow.isDestroyed()
           ? mainWindow.webContents.getURL()
           : 'none';
-        const error = new Error(`Startup page did not load: ${url}. Current page: ${showing || 'none'}`);
+        const reason = expectedRoute ? 'expected login form is missing from the loaded document' : 'current URL is not an accepted startup route';
+        const error = new Error(`Startup page did not load: ${url}. Current page: ${showing || 'none'} (${reason})`);
         console.error('[Startup] Refusing to reveal an empty or incorrect page:', error.message);
         settled = true;
         cleanup();
