@@ -85,3 +85,11 @@ test('saved SKU rows can recover a legacy color/size pair from variant_value',()
  assert.equal(family.variants[0]._selectorColor,'Noir');
  assert.equal(family.variants[0]._selectorSize,'M');
 });
+
+test('saved SKU rows resolve color and size correctly when custom axes are reversed',()=>{
+ const family=normalizeCashierVariantFamily([
+  {_id:'reverse-1',name:'Jupe 38 Bleu',variant_axis_1:'Pointure',variant_value_1:'38',variant_axis_2:'Coloris',variant_value_2:'Bleu',variant_attributes:{Pointure:'38',Coloris:'Bleu'},variant_group_id:'reverse-family'}
+ ],{name:'Jupe'});
+ assert.equal(family.variants[0]._selectorColor,'Bleu');
+ assert.equal(family.variants[0]._selectorSize,'38');
+});
