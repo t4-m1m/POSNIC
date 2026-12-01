@@ -1119,10 +1119,15 @@ function loadPageAndReveal(url) {
         const showing = mainWindow && !mainWindow.isDestroyed()
           ? mainWindow.webContents.getURL()
           : 'none';
-        console.warn(`[Startup] ${url} did not load within 3s; showing ${showing} instead`);
+        const error = new Error(`Startup page did not load: ${url}. Current page: ${showing || 'none'}`);
+        console.error('[Startup] Refusing to reveal an empty or incorrect page:', error.message);
+        settled = true;
+        cleanup();
+        reject(error);
+        return;
       }
       reveal();
-    }, 3000);
+    }, 15000);
 
     mainWindow.loadURL(url).catch(error => {
       if (!isExpectedNavigationAbort(error) && !settled) {
@@ -2237,7 +2242,7 @@ function createWindow(showStartupLoader = !isWarmStartup()) {
   });
 
   if (showStartupLoader) {
-    mainWindow.loadFile('src/loading.html');
+    mainWindow.loadFile(path.join(__dirname, 'loading.html'));
     console.log('Electron window created with loading screen\n');
   } else {
     console.log('Warm startup - checks running in background\n');
@@ -2278,7 +2283,7 @@ function createWindow(showStartupLoader = !isWarmStartup()) {
         return;
       }
 
-      mainWindow.loadFile('src/loading.html').catch(() => {});
+      mainWindow.loadFile(path.join(__dirname, 'loading.html')).catch(() => {});
       mainWindow.show();
       console.log('Startup is taking a moment; showing the loading screen');
     }, 2500);
@@ -2560,7 +2565,25 @@ function createWindow(showStartupLoader = !isWarmStartup()) {
 // Redirect to installation wizard for first time setup
 async function redirectToWizard() {
   if (mainWindow) {
-    await mainWindow.loadFile('src/install-wizard.html');
+    try {
+      await mainWindow.loadFile(path.join(__dirname, 'install-wizard.html'));
+    } catch (error) {
+      console.error('[Startup] Installation wizard failed to load:', error);
+      updateHealthStatus({
+        status: 'error',
+        interface: 'wizard-load-failed',
+        lastError: { stage: 'wizard-navigation', message: error.message, stack: error.stack }
+      });
+      await mainWindow.loadFile(path.join(__dirname, 'loading.html'), {
+        query: {
+          startupError: 'SamarinaPOS could not open the installation wizard',
+          details: `${error.message}\n\nOpen the application log from the recovery screen and send it to support.`
+        }
+      });
+      if (!mainWindow.isVisible()) mainWindow.show();
+      mainWindow.focus();
+      return;
+    }
     if (!mainWindow.isVisible()) mainWindow.show();
     mainWindow.focus();
     writeStartupPerformanceSummary('Installation wizard');
@@ -2587,7 +2610,27 @@ async function redirectToLogin() {
     // only authentication cookies before opening the login screen.
     await clearStaleLogin(session.defaultSession.cookies, origin, console);
     const targetUrl = `${origin}/v2/`;
-    await loadPageAndReveal(targetUrl);
+    try {
+      await loadPageAndReveal(targetUrl);
+    } catch (error) {
+      console.error('[Startup] Login page failed to load:', error);
+      updateHealthStatus({
+        status: 'error',
+        interface: 'login-load-failed',
+        lastError: { stage: 'login-navigation', message: error.message, stack: error.stack }
+      });
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await mainWindow.loadFile(path.join(__dirname, 'loading.html'), {
+          query: {
+            startupError: 'SamarinaPOS could not open the login screen',
+            details: `${error.message}\n\nOpen the application log from the recovery screen and send it to support.`
+          }
+        });
+        if (!mainWindow.isVisible()) mainWindow.show();
+        mainWindow.focus();
+      }
+      return;
+    }
     require('./startup-progress').clearLoginRenderer(mainWindow.webContents, targetUrl, console);
     writeStartupPerformanceSummary('Login');
     markInterfaceReady('Login');
@@ -3152,7 +3195,7 @@ function openSupportRequest() {
     },
   });
   supportWindow.setMenuBarVisibility(false);
-  supportWindow.loadFile('src/support-request.html');
+  supportWindow.loadFile(path.join(__dirname, 'support-request.html'));
   supportWindow.on('closed', () => { supportWindow = null; });
 }
 
@@ -3191,7 +3234,7 @@ function openLogViewer() {
     },
   });
   logWindow.setMenuBarVisibility(false);
-  logWindow.loadFile('src/log-viewer.html');
+  logWindow.loadFile(path.join(__dirname, 'log-viewer.html'));
   logWindow.on('closed', () => { logWindow = null; });
 }
 
@@ -4303,7 +4346,7 @@ function openCloudManager() {
   });
   cloudWindow.setMenuBarVisibility(false);
   cloudWindow.on('closed', () => { cloudWindow = null; });
-  cloudWindow.loadFile('src/cloud-setup.html').catch((error) => {
+  cloudWindow.loadFile(path.join(__dirname, 'cloud-setup.html')).catch((error) => {
     console.error('Failed to load SamarinaPOS Cloud window:', error);
   });
 }
@@ -4333,7 +4376,7 @@ function openBackupManager() {
   });
   backupWindow.setMenuBarVisibility(false);
 
-  backupWindow.loadFile('src/backup-manager.html').catch((error) => {
+  backupWindow.loadFile(path.join(__dirname, 'backup-manager.html')).catch((error) => {
     console.error('Failed to load Backup Manager:', error);
     if (backupWindow && !backupWindow.isDestroyed()) {
       backupWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
@@ -4379,7 +4422,7 @@ function openHardwareManager(section) {
   });
   hardwareWindow.setMenuBarVisibility(false);
 
-  hardwareWindow.loadFile('src/hardware-manager.html', section ? { hash: section } : {});
+  hardwareWindow.loadFile(path.join(__dirname, 'hardware-manager.html'), section ? { hash: section } : {});
 
   hardwareWindow.on('closed', () => {
     hardwareWindow = null;
@@ -4419,7 +4462,7 @@ function openUpdateManager() {
   });
   updateWindow.setMenuBarVisibility(false);
 
-  updateWindow.loadFile('src/update-manager.html');
+  updateWindow.loadFile(path.join(__dirname, 'update-manager.html'));
 
   updateWindow.on('closed', () => {
     updateWindow = null;
