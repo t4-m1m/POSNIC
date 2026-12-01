@@ -53,8 +53,8 @@ exports.generate=async(req,res)=>{
   if(!permitted(req,'write'))return fail(res,'Accès catalogue en écriture refusé.',403);
   const db=await BaseModel.getDb(),branch=branchOf(req),id=ObjectId.isValid(String(branch))?new ObjectId(String(branch)):branch;
   const cfg=(await db.collection('copilot_settings').findOne({branch_id:id}))?.settings||{};
-  if(cfg.provider!=='openai'||!cfg.apiKeyEncrypted)return fail(res,'Configurez d’abord OpenAI et sa clé API dans Paramètres → Copilote IA, puis sélectionnez OpenAI.',400);
-  const key=decrypt(cfg.apiKeyEncrypted);if(!key)return fail(res,'La clé OpenAI enregistrée ne peut pas être déchiffrée. Enregistrez-la à nouveau dans les paramètres Copilote.',400);
+  const encryptedImageKey=cfg.imageApiKeyEncrypted||(cfg.provider==='openai'?cfg.apiKeyEncrypted:'');if(!encryptedImageKey)return fail(res,'Ajoutez une clé OpenAI Images dans Paramètres → Copilote IA → Visual AI Product Studio.',400);
+  const key=decrypt(encryptedImageKey);if(!key)return fail(res,'La clé OpenAI enregistrée ne peut pas être déchiffrée. Enregistrez-la à nouveau dans les paramètres Copilote.',400);
   const prompt=String(req.body?.prompt||'').trim().slice(0,2500);if(!prompt)return fail(res,'Décrivez le visuel à créer.');
   const name=String(req.body?.name||'').trim().slice(0,140),brand=String(req.body?.brand||'').trim().slice(0,100),reference=String(req.body?.reference||'').trim().slice(0,100);
   const identity=[brand,name,reference].filter(Boolean).join(' · ');
@@ -74,4 +74,16 @@ exports.generate=async(req,res)=>{
   const encoded=body?.data?.[0]?.b64_json;if(!encoded)return fail(res,'Le fournisseur IA n’a retourné aucune image exploitable.',502);
   return json(res,{dataUrl:'data:image/jpeg;base64,'+encoded,revisedPrompt:body.data[0].revised_prompt||finalPrompt,model:'gpt-image-2.5-flare',width:1024,height:1024});
  }catch(error){return fail(res,error.name==='TimeoutError'?'La génération a dépassé le délai autorisé. Réessayez avec une instruction plus courte.':error.message||'Génération IA impossible.',502);}
+};
+
+exports.test=async(req,res)=>{
+ try{
+  if(!branchOf(req)||!admin(req))return fail(res,'Cette vérification est réservée à l’administrateur.',403);
+  const db=await BaseModel.getDb(),branch=branchOf(req),id=ObjectId.isValid(String(branch))?new ObjectId(String(branch)):branch,cfg=(await db.collection('copilot_settings').findOne({branch_id:id}))?.settings||{};
+  const supplied=String(req.body?.apiKey||'').trim(),key=supplied||(cfg.imageApiKeyEncrypted?decrypt(cfg.imageApiKeyEncrypted):(cfg.provider==='openai'?decrypt(cfg.apiKeyEncrypted):''));
+  if(!key)return fail(res,'Saisissez une clé OpenAI Images ou enregistrez-la dans les paramètres.');
+  const response=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(12000)});
+  if(!response.ok){const data=await response.json().catch(()=>({}));return fail(res,data?.error?.message||'OpenAI a refusé la clé (HTTP '+response.status+').',response.status===401?401:502);}
+  return json(res,{valid:true,message:'Clé OpenAI valide. Le Studio peut générer et retoucher des images.'});
+ }catch(error){return fail(res,error.message||'Vérification OpenAI impossible.',502);}
 };

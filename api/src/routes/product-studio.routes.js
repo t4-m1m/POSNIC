@@ -6,6 +6,7 @@ const controller=require('../controllers/product-studio.controller');
 const router=express.Router();
 router.use(protect);
 router.post('/search',controller.search);
+router.post('/test',controller.test);
 router.post('/preview',controller.preview);
 router.post('/generate',assistantLimiter,controller.generate);
 module.exports=router;
