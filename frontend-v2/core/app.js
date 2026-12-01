@@ -182,7 +182,7 @@ function invalidateProductSearchCache(){productSearchCache.clear();state.catalog
 async function loadCatalogueMetadata(){const [categories,brands]=await Promise.all([get('categories',{limit:500,page:1}).catch(()=>[]),get('brands',{limit:500,page:1}).catch(()=>[])]);state.categories=rowsOf(categories);state.brands=rowsOf(brands);const index={};for(const b of state.brands){const full=String(b.name||'').trim();if(!full)continue;for(const key of [b._id,b.id,b.abbreviation,b.brand_abbreviation,b.code,b.brand_code,b.name,b.fullName,b.full_name])if(key)index[String(key).trim().toLocaleLowerCase('fr')]=full;}state.brandNameIndex=index;return {categories:state.categories,brands:state.brands};}
 async function loadAllCatalogueItems(force=false){if(!force&&Array.isArray(state.catalogRows)&&state.catalogLoadedAt&&Date.now()-state.catalogLoadedAt<60000)return state.catalogRows;const posContext=state.view==='caisse'&&state.tab===0?{context:'pos'}:{};const first=await get('v2/items/fast-search',{limit:40,page:1,...posContext});const all=rowsOf(first),pages=Math.max(1,Number(first?.total_pages)||Math.ceil(Number(first?.total||all.length)/40));for(let start=2;start<=pages;start+=5){const batch=await Promise.all(Array.from({length:Math.min(5,pages-start+1)},(_,i)=>get('v2/items/fast-search',{limit:40,page:start+i,...posContext})));for(const result of batch)all.push(...rowsOf(result));}state.catalogRows=all;state.catalogLoadedAt=Date.now();return all;}
 function cashierBasketLineName(line){return String(line?.variant_display_name||line?.name||line?.item_name||line?.items_name||line?.product_name||'Article').trim();}
-function addItem(item,requestedQuantity=1){
+function addItem(item,requestedQuantity=1,options={}){
  if(!item||typeof item!=='object'){toast('Article invalide.','error');return false;}
  const id=String(item._id||item.id||item.item_id||item.variantId||item.variant_id||'').trim();
  if(!id){toast('Cette combinaison ne possède pas un identifiant SKU valide.','error');return false;}
@@ -192,7 +192,7 @@ function addItem(item,requestedQuantity=1){
  const color=String(item._selectorColor||variantColor(item)||''),size=String(item._selectorSize||variantSize(item)||''),baseName=String(item.variant_parent_name||item.parent_product_name||item.parent_model?.name||item.parent_model?.item_name||item.name||item.item_name||item.items_name||'Article').trim(),variantLabel=[color,size].filter(Boolean).join(' / '),displayName=String(item.variant_display_name||(variantLabel?baseName+' · '+variantLabel:baseName)).trim();
  if(existing){existing.quantity=nextQuantity;existing.name=displayName;existing.item_name=displayName;existing.variant_display_name=displayName;if(item.available_quantity!==undefined)existing.available_quantity=Math.max(0,stock);}
  else{const line={...item,_id:id,id,quantity:qty,selling_price:Number(item.selling_price??item.sell_price??item.price??0)||0,available_quantity:stockRaw===undefined?undefined:Math.max(0,Number(stockRaw)||0),track_inventory:tracks,name:displayName,item_name:displayName,variant_display_name:displayName,variant_parent_name:baseName,parent_product_name:baseName,_selectorColor:color,_selectorSize:size};if(color||size)line.variant_attributes={...(item.variant_attributes||item.attributes||{}),...(color?{Couleur:color}:{}),...(size?{Taille:size}:{})};basket().items.push(line);}
- state.selectedLineId=id;void render().catch(error=>toast('Panier non actualisé : '+error.message,'error'));return true;
+ state.selectedLineId=id;if(options.render!==false)void render().catch(error=>toast('Panier non actualisé : '+error.message,'error'));return true;
 }
 function normalizeVariantKey(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('fr');}
 function variantField(row,keys){if(!row||typeof row!=='object')return '';for(const key of keys){const value=row[key];if(value!==undefined&&value!==null&&String(value).trim()!=='')return value;}const wanted=new Set(keys.map(normalizeVariantKey));for(const [key,value] of Object.entries(row)){if(wanted.has(normalizeVariantKey(key))&&value!==undefined&&value!==null&&String(value).trim()!=='')return value;}return '';}
@@ -200,29 +200,43 @@ function variantColor(row){const attrs=row?.variant_attributes||row?.attributes|
 function variantSize(row){const attrs=row?.variant_attributes||row?.attributes||row?.options||{};return variantField(attrs,['Taille','Size','Pointure','size','pointure','taille','size_name','variant_size','variantSize'])||variantField(row,['size','taille','pointure','size_name','sizeName','variant_size','variantSize','option2','variant_value_2']);}
 async function openCashierVariantSelector(itemOrGroup){
  const groupId=String(itemOrGroup?.variant_group_id||'').trim();
- if(!groupId)throw new Error('Cet article ne possède pas de groupe de variantes valide.');
- const response=await get('items/family',{group_id:groupId});
- const family=normalizeCashierVariantFamily(rowsOf(response),itemOrGroup);
- state.variantSelectorRows=family.variants;state.variantSelectorColors=family.colors;state.variantSelectorSizes=family.sizes;state.variantSelectorParent=family.parent;state.variantSelectorAdded={};
- renderCashierVariantSelector();
+ if(!groupId)throw new Error('Cet article ne possède pas un groupe de variantes valide.');
+ let source=Array.isArray(itemOrGroup?._cashierVariantRows)?itemOrGroup._cashierVariantRows:[];
+ if(!source.length){
+  const response=await get('items/family',{group_id:groupId});
+  source=rowsOf(response?.items||response?.variants||response?.data?.items||response?.data?.variants||response);
+ }
+ const family=normalizeCashierVariantFamily(source,itemOrGroup);
+ state.variantSelectorRows=family.variants;
+ state.variantSelectorColors=family.colors;
+ state.variantSelectorSizes=family.sizes;
+ state.variantSelectorParent=family.parent;
+ state.variantSelectorAdded={};
+ state.variantSelectorSelectedColor=family.colors[0]?.name||'';
+ await renderCashierVariantSelector();
 }
-function renderCashierVariantSelector(){
+async function renderCashierVariantSelector(){
  const rows=state.variantSelectorRows||[],colors=state.variantSelectorColors||[],sizes=state.variantSelectorSizes||[],parent=state.variantSelectorParent||{};
- const byCell=new Map(rows.map(row=>[normalizeVariantKey(row._selectorColor)+'|'+normalizeVariantKey(row._selectorSize),row]));
- const totalStock=rows.reduce((n,row)=>n+Math.max(0,Number(row.available_quantity)||0),0),available=rows.filter(row=>row.track_inventory===false||Number(row.available_quantity)>0).length,low=rows.filter(row=>row.track_inventory!==false&&Number(row.available_quantity)>0&&Number(row.available_quantity)<=2).length;
- const photo=parent.image_url||parent.image||parent.images?.[0]?.url||'',title=String(parent.name||parent.item_name||parent.items_name||parent.product_name||parent.variant_parent_name||'Article');
- const header='<div class="cashier-variant-grid-head"><span>COULEUR</span>'+sizes.map(size=>'<span>'+esc(size)+'</span>').join('')+'</div>';
- const body=colors.map(color=>{
-  const cells=sizes.map(size=>{
-   const row=byCell.get(normalizeVariantKey(color.name)+'|'+normalizeVariantKey(size));if(!row)return '<span class="cashier-variant-empty" aria-label="Combinaison non créée">—</span>';
-   const qty=Math.max(0,Number(row.available_quantity)||0),tracked=row.track_inventory!==false,disabled=tracked&&qty<=0,id=String(row._id||row.id||''),added=Number(state.variantSelectorAdded?.[id]||0);
-   return '<button type="button" class="cashier-variant-cell '+(disabled?'is-out':'')+(qty>0&&qty<=2?' is-low':'')+'" data-variant-sku="'+esc(id)+'" aria-label="'+esc(color.name+' / '+size+' / '+(tracked?qty+' en stock':'stock non suivi'))+'" '+(disabled?'disabled':'')+'><strong>'+esc(size)+'</strong><span>'+(tracked?qty+' dispo':'Disponible')+'</span><small>'+(added?'✓ '+added+' ajouté(s)':'＋ Ajouter')+'</small></button>';
-  }).join('');
-  const colorStock=rows.filter(row=>normalizeVariantKey(row._selectorColor)===normalizeVariantKey(color.name)).reduce((n,row)=>n+Math.max(0,Number(row.available_quantity)||0),0);
-  return '<section class="cashier-variant-grid-row"><div class="cashier-variant-color"><i style="background:'+esc(color.colorHex||'#B8A99A')+'"></i><strong>'+esc(color.name)+'</strong><small>'+colorStock+' unité(s)</small></div>'+cells+'</section>';
+ const selected=colors.find(color=>normalizeVariantKey(color.name)===normalizeVariantKey(state.variantSelectorSelectedColor))||colors[0];
+ if(selected)state.variantSelectorSelectedColor=selected.name;
+ const visibleRows=rows.filter(row=>selected&&normalizeVariantKey(row._selectorColor)===normalizeVariantKey(selected.name));
+ const totalStock=rows.reduce((n,row)=>n+(row.track_inventory===false?0:Math.max(0,Number(row.available_quantity)||0)),0);
+ const available=rows.filter(row=>row.track_inventory===false||Number(row.available_quantity)>0).length;
+ const low=rows.filter(row=>row.track_inventory!==false&&Number(row.available_quantity)>0&&Number(row.available_quantity)<=2).length;
+ const photo=parent.image_url||parent.image||parent.images?.[0]?.url||'',title=String(parent.variant_parent_name||parent.parent_product_name||parent.name||parent.item_name||parent.items_name||parent.product_name||'Article');
+ const colorTabs=colors.map(color=>{
+  const colorRows=rows.filter(row=>normalizeVariantKey(row._selectorColor)===normalizeVariantKey(color.name));
+  const stock=colorRows.reduce((n,row)=>n+(row.track_inventory===false?0:Math.max(0,Number(row.available_quantity)||0)),0);
+  return '<button type="button" class="variant-color-choice '+(selected&&normalizeVariantKey(selected.name)===normalizeVariantKey(color.name)?'is-selected':'')+'" data-variant-color="'+esc(color.name)+'" aria-pressed="'+(selected&&normalizeVariantKey(selected.name)===normalizeVariantKey(color.name))+'"><i style="--swatch:'+esc(color.colorHex||'#B8A99A')+'"></i><span>'+esc(color.name)+'</span><small>'+colorRows.length+' tailles · '+stock+' en stock</small></button>';
  }).join('');
- state.drawer={title:'Choisir une variante',html:'<section class="cashier-variant-picker"><header class="cashier-variant-hero">'+(photo?'<img src="'+esc(photo)+'" alt="">':'<span class="cashier-variant-monogram">SP</span>')+'<div><span class="cashier-variant-eyebrow">SÉLECTION ARTICLE</span><h3>'+esc(title)+'</h3><strong>'+money(rows[0]?.selling_price||0)+' DZD</strong><p>'+rows.length+' références SKU · '+colors.length+' couleurs · '+sizes.length+' tailles</p></div><button type="button" class="cashier-variant-close" data-action="close" aria-label="Fermer">×</button></header><div class="cashier-variant-stats"><div><strong>'+available+'</strong><span>Variantes vendables</span></div><div><strong>'+totalStock+'</strong><span>Stock total</span></div><div><strong>'+low+'</strong><span>Stock faible</span></div></div><div class="cashier-variant-instruction"><span>CHOIX RAPIDE</span> Sélectionnez la cellule exacte de couleur et de taille. Seules les combinaisons réellement enregistrées sont proposées.</div><div class="cashier-variant-grid-scroll"><div class="cashier-variant-grid" style="--variant-columns:'+sizes.length+'">'+header+body+'</div></div><footer class="cashier-variant-footer">Chaque sélection ajoute le SKU correspondant au panier avec son code-barres, son prix et son stock propres.</footer></section>'};
- render();
+ const sizeTiles=visibleRows.map(row=>{
+  const qty=Math.max(0,Number(row.available_quantity)||0),tracked=row.track_inventory!==false,disabled=tracked&&qty<=0,id=String(row._id||row.id||''),added=Number(state.variantSelectorAdded?.[id]||0);
+  const exactName=String(row.name||row.item_name||row.items_name||row.product_name||'');
+  return '<button type="button" class="variant-sku-tile '+(disabled?'is-unavailable':'')+(added?' is-added':'')+'" data-variant-sku="'+esc(id)+'" aria-label="'+esc(selected.name+' / '+row._selectorSize+' / '+(tracked?qty+' en stock':'stock non suivi'))+'" '+(disabled?'disabled':'')+'><span class="variant-sku-size">'+esc(row._selectorSize)+'</span><span class="variant-sku-stock">'+(tracked?(qty+' disponible(s)'):'Stock non suivi')+'</span><strong>'+money(row.selling_price)+' DZD</strong><small>'+(added?'✓ '+added+' ajouté(s)':disabled?'Indisponible':'＋ Ajouter au panier')+'</small><span class="variant-sku-name">'+esc(exactName)+'</span></button>';
+ }).join('');
+ const skuList=visibleRows.length?'<div class="variant-sku-grid">'+sizeTiles+'</div>':'<div class="variant-no-skus">Aucune taille enregistrée pour cette couleur.</div>';
+ state.drawer={title:'Choisir une variante',html:'<section class="cashier-variant-picker variant-picker-v2"><header class="variant-picker-hero">'+(photo?'<img src="'+esc(photo)+'" alt="">':'<span class="cashier-variant-monogram">SP</span>')+'<div class="variant-picker-product"><span class="cashier-variant-eyebrow">SÉLECTION DE SKU</span><h3>'+esc(title)+'</h3><p>Choisissez la couleur, puis la taille exacte à ajouter au panier.</p></div><button type="button" class="cashier-variant-close" data-action="close" aria-label="Fermer">×</button></header><div class="variant-picker-metrics"><div><strong>'+rows.length+'</strong><span>Références réelles</span></div><div><strong>'+available+'</strong><span>Disponibles</span></div><div><strong>'+totalStock+'</strong><span>Unités en stock</span></div><div><strong>'+low+'</strong><span>Stock faible</span></div></div><div class="variant-picker-section"><div class="variant-picker-section-title"><span>01</span><div><strong>Couleur</strong><small>'+colors.length+' couleurs enregistrées</small></div></div><div class="variant-color-options">'+colorTabs+'</div></div><div class="variant-picker-section variant-size-section"><div class="variant-picker-section-title"><span>02</span><div><strong>Taille</strong><small>'+esc(selected?.name||'')+' · '+visibleRows.length+' SKU exact(s)</small></div></div>'+skuList+'</div><footer class="variant-picker-footer"><span>✓</span> Chaque bouton correspond à un SKU réellement enregistré. Le panier reçoit son identifiant, son nom, son prix, son code-barres et son stock.</footer></section>'};
+ await render();
 }
 
 async function cashier(){
@@ -1064,8 +1078,10 @@ async function printLabel(){
  await printHtmlDocument(html,{pageSize:'custom',customPageSize:{width:w,height:h},printerName:await resolveLabelPrinterName(),silent:true,copies:1,strictPrinter:true,forceHtml:true,printBackground:true,margins:{marginType:'none'}},'Étiquettes envoyées à l’imprimante · '+copies+' copie(s) par article.');
 }
 root.addEventListener('click',async event=>{
+ const colorChoice=event.target.closest('[data-variant-color]');
+ if(colorChoice){state.variantSelectorSelectedColor=String(colorChoice.dataset.variantColor||'');await renderCashierVariantSelector();event.preventDefault();event.stopImmediatePropagation();return;}
  const variantCell=event.target.closest('[data-variant-sku]');
- if(variantCell){const id=String(variantCell.dataset.variantSku||''),row=(state.variantSelectorRows||[]).find(item=>String(item._id||item.id)===id);if(!row)return;const item=makeCashierVariantLine(row,state.variantSelectorParent||{}),ok=addItem(item);if(!ok)return;state.variantSelectorAdded={...(state.variantSelectorAdded||{}),[id]:Number(state.variantSelectorAdded?.[id]||0)+1};renderCashierVariantSelector();toast(item.variant_display_name+' ajouté au panier.','success');event.preventDefault();event.stopImmediatePropagation();return;}
+ if(variantCell){const id=String(variantCell.dataset.variantSku||''),row=(state.variantSelectorRows||[]).find(item=>String(item._id||item.id)===id);if(!row)return;const item=makeCashierVariantLine(row,state.variantSelectorParent||{}),ok=addItem(item,1,{render:false});if(!ok)return;state.variantSelectorAdded={...(state.variantSelectorAdded||{}),[id]:Number(state.variantSelectorAdded?.[id]||0)+1};await renderCashierVariantSelector();toast(item.variant_display_name+' ajouté au panier.','success');event.preventDefault();event.stopImmediatePropagation();return;}
  const familyButton=event.target.closest('[data-open-variant-selector]');
  if(familyButton){const groupId=String(familyButton.dataset.openVariantSelector||''),family=(state.cashierVariantFamilies||[]).find(item=>String(item.variant_group_id||'')===groupId);if(!family)throw new Error('Matrice de variantes introuvable pour ce modèle.');await openCashierVariantSelector(family);event.preventDefault();event.stopImmediatePropagation();return;}
  const addButton=event.target.closest('[data-add-item]');
