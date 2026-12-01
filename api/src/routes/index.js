@@ -80,6 +80,7 @@ router.use('/activity-logs', activityLogRoutes);
 router.use('/auth', authRoutes);
 router.use('/auth-utils', authUtilsRoutes);
 router.use('/copilot', require('./copilot.routes'));
+router.use('/product-studio', require('./product-studio.routes'));
 router.use('/base', baseRoutes);
 router.use('/branches', branchesRoutes);
 router.use('/brands', brandsRoutes);

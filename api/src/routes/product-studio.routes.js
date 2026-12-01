@@ -1,0 +1,11 @@
+'use strict';
+const express=require('express');
+const {protect}=require('../middleware/auth');
+const {assistantLimiter}=require('../middleware/assistant-rate-limit');
+const controller=require('../controllers/product-studio.controller');
+const router=express.Router();
+router.use(protect);
+router.post('/search',controller.search);
+router.post('/preview',controller.preview);
+router.post('/generate',assistantLimiter,controller.generate);
+module.exports=router;
