@@ -34,17 +34,23 @@ function legacyPair(row, index) {
   const parts = value.split(/\s*(?:\/|·|×|\|)\s*/);
   return parts[index] || '';
 }
-const COLOR_NAMES = ['Couleur', 'Color', 'Colour', 'color_name', 'colour_name', 'variant_color', 'variantColor', 'teinte', 'shade'];
+const COLOR_NAMES = ['Couleur', 'Color', 'Colour', 'Coloris', 'color_name', 'colour_name', 'variant_color', 'variantColor', 'teinte', 'shade'];
 const SIZE_NAMES = ['Taille', 'Size', 'Pointure', 'size_name', 'variant_size', 'variantSize'];
 export function normalizeCashierVariantFamily(rows, fallback = {}) {
   const source = Array.isArray(rows) ? rows : [];
   const parent = source.find(row => row?.parent_model)?.parent_model || fallback?.parent_model || fallback || {};
   const variants = source.map(row => {
     const id = String(row?._id || row?.id || row?.item_id || row?.variantId || row?.variant_id || '').trim();
-    const color = attribute(row, COLOR_NAMES, ['color', 'colour', 'couleur', 'colorName', 'colourName', 'option1', 'variant_value_1'])
-      || semanticAxis(row, 'color') || legacyPair(row, 0);
-    const size = attribute(row, SIZE_NAMES, ['size', 'taille', 'pointure', 'sizeName', 'option2', 'variant_value_2'])
-      || semanticAxis(row, 'size') || legacyPair(row, 1);
+    const color = field(row?.variant_attributes || row?.attributes || row?.options, COLOR_NAMES)
+      || semanticAxis(row, 'color')
+      || field(row, ['color', 'colour', 'couleur', 'colorName', 'colourName', 'color_name', 'colour_name', 'variant_color', 'variantColor'])
+      || (String(row?.variant_axis_1 || '').trim() ? '' : field(row, ['option1', 'variant_value_1']))
+      || legacyPair(row, 0);
+    const size = field(row?.variant_attributes || row?.attributes || row?.options, SIZE_NAMES)
+      || semanticAxis(row, 'size')
+      || field(row, ['size', 'taille', 'pointure', 'sizeName', 'size_name', 'variant_size', 'variantSize'])
+      || (String(row?.variant_axis_2 || '').trim() ? '' : field(row, ['option2', 'variant_value_2']))
+      || legacyPair(row, 1);
     const rawStock = row?.available_quantity ?? row?.quantity_available ?? row?.stock_quantity ?? row?.stock ?? row?.quantity ?? 0;
     const stock = Number(rawStock);
     return { ...row, _id: id, id, _selectorColor: String(color).trim(), _selectorSize: String(size).trim(), available_quantity: Number.isFinite(stock) ? Math.max(0, stock) : 0, track_inventory: row?.track_inventory !== false && row?.trackInventory !== false, barcode_id: String(row?.barcode_id || row?.barcode || row?.barcodeId || ''), selling_price: Number(row?.selling_price ?? row?.sell_price ?? row?.price ?? 0) || 0 };
