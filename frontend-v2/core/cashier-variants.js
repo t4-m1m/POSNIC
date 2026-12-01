@@ -1,4 +1,4 @@
-const normalizeKey = value => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLocaleLowerCase('fr');
+const normalizeKey = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('fr');
 function field(source, names) {
   if (!source || typeof source !== 'object') return '';
   const wanted = new Set(names.map(normalizeKey));
