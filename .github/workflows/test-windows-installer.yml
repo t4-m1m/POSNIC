@@ -102,6 +102,25 @@ jobs:
           $installers = @(Get-ChildItem -Path "dist/*-windows-x64-installer.exe" -File)
           if ($installers.Count -ne 1) { throw "Expected exactly one installer, found $($installers.Count)." }
           Move-Item -LiteralPath $installers[0].FullName -Destination "dist/SamarinaPOS-test.exe" -Force
+      - name: Upload test installer to GoFile
+        id: gofile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-Item 'dist/SamarinaPOS-test.exe'
+          Write-Host "Uploading $($installer.Name) ($($installer.Length) bytes) to GoFile."
+          $response = Invoke-RestMethod -Uri 'https://upload.gofile.io/uploadfile' -Method Post -Form @{ file = $installer } -TimeoutSec 3600
+          if ($response.status -ne 'ok' -or -not $response.data) { throw "GoFile upload failed: $($response.status)" }
+          $url = [string]$response.data.downloadPage
+          if ([string]::IsNullOrWhiteSpace($url) -and $response.data.parentFolderCode) { $url = "https://gofile.io/d/$($response.data.parentFolderCode)" }
+          if ([string]::IsNullOrWhiteSpace($url) -and $response.data.code) { $url = "https://gofile.io/d/$($response.data.code)" }
+          if ([string]::IsNullOrWhiteSpace($url)) { throw 'GoFile upload returned no share URL.' }
+          $parsedUrl = [uri]$url
+          if ($parsedUrl.Scheme -ne 'https' -or $parsedUrl.Host -notin @('gofile.io','www.gofile.io','gofile.is','www.gofile.is')) { throw 'GoFile returned an invalid HTTPS share URL.' }
+          "download_url=$url" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          '### SamarinaPOS TEST installer (GoFile)' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $url | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "GoFile upload confirmed: $url"
       - name: Upload test installer artifact
         uses: actions/upload-artifact@v7
         with:
