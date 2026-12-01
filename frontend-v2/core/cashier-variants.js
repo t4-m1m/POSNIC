@@ -40,7 +40,7 @@ export function normalizeCashierVariantFamily(rows, fallback = {}) {
     const ai = sizeOrder.indexOf(a.toUpperCase()), bi = sizeOrder.indexOf(b.toUpperCase());
     return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.localeCompare(b, 'fr', { numeric: true });
   });
-  const parentName = String(parent.name || parent.item_name || parent.items_name || parent.product_name || fallback.variant_parent_name || fallback.name || 'Article').trim();
+  const parentName = String(parent.variant_parent_name || parent.parent_product_name || fallback.variant_parent_name || fallback.parent_product_name || parent.name || parent.item_name || parent.items_name || parent.product_name || fallback.name || fallback.item_name || 'Article').trim();
   return { parent: { ...parent, name: parentName }, variants, colors, sizes };
 }
 export function makeCashierVariantLine(row, parent = {}) {
