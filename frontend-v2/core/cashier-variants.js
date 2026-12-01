@@ -31,7 +31,7 @@ function semanticAxis(row, kind) {
 function legacyPair(row, index) {
   const value = String(row?.variant_value || row?.variant_label || '').trim();
   if (!value) return '';
-  const parts = value.split(/\\s*(?:\\/|·|×|\\|)\\s*/);
+  const parts = value.split(/\s*(?:\/|·|×|\|)\s*/);
   return parts[index] || '';
 }
 const COLOR_NAMES = ['Couleur', 'Color', 'Colour', 'color_name', 'colour_name', 'variant_color', 'variantColor', 'teinte', 'shade'];
