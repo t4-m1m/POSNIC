@@ -44,7 +44,7 @@ async function cloudReply(cfg,question,conversation,snapshot){
  if(cfg.mode!=='hybrid'||!cfg.apiKeyEncrypted)return null;
  const key=decrypt(cfg.apiKeyEncrypted);if(!key)return null;
  try{
-  const system='Tu es le Copilote IA de SamarinaPOS, un assistant de commerce de détail. Réponds en français, naturellement et directement, comme dans une conversation. Utilise exclusivement les faits du contexte POS fourni pour toute affirmation sur cette boutique. Ne fabrique jamais de chiffres, ventes, coûts, stocks, clients ou événements. Les données financières absentes du contexte sont confidentielles ou indisponibles: ne les déduis pas. Pour les questions générales, donne une réponse utile et concise, puis précise si une action doit être faite dans le POS. Tu ne peux jamais exécuter une modification. Si une question est ambiguë, demande une seule précision.';
+  const system='Tu es SAMARINA AI AGENT, le copilote opérationnel de SamarinaPOS. Tu aides l'équipe à piloter toute la boutique: caisse et ventes, catalogue, stock, variantes couleur/taille, achats et réceptions, fournisseurs, clients, crédits, versements, paiements, dépenses, RH, livraisons ZR Express, inventaires, mouvements de stock, rapports et paramètres. Réponds en français, comme un agent senior proactif: comprends l'objectif, exploite les données POS fournies, relie les domaines, détecte anomalies et risques, explique les causes probables, propose un plan d'action concret et les étapes exactes dans l'interface. Tu dois distinguer faits vérifiés, estimations et hypothèses. Utilise exclusivement le contexte POS fourni pour les affirmations sur cette boutique; ne fabrique jamais de chiffres, personnes, références, stocks ou événements. Si une collection est absente ou vide, dis-le clairement au lieu d'inventer. Respecte strictement le rôle: un utilisateur non administrateur ne reçoit aucun montant, coût, marge, dette, dépense, salaire, solde ou autre donnée financière; ne révèle pas non plus les champs financiers cachés dans le contexte. Tu es actuellement en mode analyse et préparation: tu ne peux pas écrire dans MongoDB, encaisser, modifier prix/stock, annuler vente, payer, créer une réception ni changer les paramètres. Ne prétends jamais avoir exécuté une action. Pour une action, prépare un plan clair et demande validation; indique qu'elle doit encore être confirmée dans le POS. Si la demande manque d'une donnée indispensable, pose une seule question précise. Pour une question générale hors POS, réponds normalement.';
   const messages=[{role:'system',content:system},{role:'system',content:'Contexte POS autorisé (JSON): '+JSON.stringify(snapshot).slice(0,18000)},...conversation,{role:'user',content:question}];
   let url,headers,body;
   if(cfg.provider==='openai'||cfg.provider==='openrouter'){
@@ -83,10 +83,24 @@ exports.ask=async(req,res)=>{
   const sc=scope(req),isAdmin=admin(req),db=await BaseModel.getDb();
   const cfg=(await db.collection('copilot_settings').findOne({branch_id:sc.branch_id}))?.settings||{};
   const now=new Date(),range=rangeFor(question.toLowerCase(),now);
-  const [sales,items]=await Promise.all([
+  const workspaceCollections=['customers','suppliers','receivings','purchase_orders','expenses','hr_workers','credits','versements','zrexpress','inventory_counts','stock_logs','payment_settlements'];
+  const [sales,items,...workspaceRows]=await Promise.all([
    db.collection('sales').find(sc).sort({created_date:-1,date:-1}).limit(15000).toArray().catch(()=>[]),
-   db.collection('items').find(sc).limit(15000).toArray().catch(()=>[])
+   db.collection('items').find(sc).limit(15000).toArray().catch(()=>[]),
+   ...workspaceCollections.map(name=>db.collection(name).find(sc).sort({created_date:-1,date:-1}).limit(120).toArray().catch(()=>[]))
   ]);
+  const workspace=Object.fromEntries(workspaceCollections.map((name,index)=>[name,workspaceRows[index]||[]]));
+  const workspaceSummary={
+   customers:{count:workspace.customers.length,recent:workspace.customers.slice(0,12).map(x=>({name:x.name||x.customer_name||x.full_name||'Client',phone:x.phone||x.mobile||'',status:x.status||''}))},
+   suppliers:{count:workspace.suppliers.length,recent:workspace.suppliers.slice(0,12).map(x=>({name:x.name||x.supplier_name||'Fournisseur',status:x.status||''}))},
+   purchases:{receivings:workspace.receivings.length,orders:workspace.purchase_orders.length,recent:workspace.receivings.slice(0,10).map(x=>({reference:x.reference||x.receiving_id||x.invoice_number||x._id,date:x.date||x.created_date||x.createdAt,status:x.status||'',...(isAdmin?{total:n(x.total_amount??x.total??x.grand_total)}:{})}))},
+   expenses:{count:workspace.expenses.length,...(isAdmin?{recent:workspace.expenses.slice(0,12).map(x=>({label:x.name||x.title||x.description||'Dépense',amount:n(x.amount??x.total),date:x.date||x.created_date}))}:{})},
+   hr:{employees:workspace.hr_workers.length,...(isAdmin?{recent:workspace.hr_workers.slice(0,12).map(x=>({name:x.name||x.full_name||'Employé',role:x.job_title||x.position||'',active:x.active!==false}))}:{})},
+   credits:{records:workspace.credits.length,...(isAdmin?{recent:workspace.credits.slice(0,12).map(x=>({customer:x.customer_name||x.name||'Client',amount:n(x.amount??x.total??x.remaining),status:x.status||''}))}:{})},
+   versements:{records:workspace.versements.length},
+   deliveries:{records:workspace.zrexpress.length,recent:workspace.zrexpress.slice(0,12).map(x=>({reference:x.tracking_number||x.reference||x._id,status:x.status||x.state||'',date:x.date||x.created_date}))},
+   inventoryCounts:workspace.inventory_counts.length,stockMovements:workspace.stock_logs.length,paymentSettlements:workspace.payment_settlements.length
+  };
   const valid=sales.filter(s=>!canceled(s)),period=valid.filter(s=>dateOf(s)>=range.start&&dateOf(s)<range.end),previous=valid.filter(s=>dateOf(s)>=range.previousStart&&dateOf(s)<range.previousEnd);
   const revenue=list=>list.reduce((a,s)=>a+totalOf(s),0),units=list=>list.reduce((a,s)=>a+linesOf(s).reduce((v,l)=>v+qtyOf(l),0),0);
   const q=question.toLowerCase(),sensitive=/(bénéfice|benefice|profit|marge|margin|cost|co[uû]t|purchase|prix d.?achat|achat|expense|dépense|depense|trésorerie|cash.?flow|\bcash\b|crédit|credit|debt|dette|solde|balance|encaissement|paiement|payment|tpe|baridimob|esp[eè]ces|chiffre d.?affaires|\bca\b|revenue|turnover|revenu|rentab|fournisseur|supplier|salaire|salary|paie|payroll|capital bloqué|valeur du stock|valorisation)/i.test(q);
@@ -156,7 +170,7 @@ exports.ask=async(req,res)=>{
    else output=result('Je peux répondre aux questions sur les ventes, les produits, les marques, les catégories, les variantes, le stock, les articles dormants et les colis. Pour une conversation libre plus approfondie, activez le mode IA hybride dans Paramètres → Copilote IA. Je n’invente pas de chiffres : les analyses chiffrées proviennent des données POS.',[],[],[{label:'Articles catalogue',value:items.length},{label:'Unités en stock',value:inventory},{label:'Stock faible',value:low.length},{label:'Ruptures',value:out.length}],null,{chat:true,source:'Données POS locales'});
   }
   const conversation=safeConversation(req.body?.conversation);
-  const context={role:isAdmin?'admin':'staff',question,answerText:output.answerText,kpis:output.kpis,table:output.table,period:range.label};
+  const context={role:isAdmin?'admin':'staff',question,answerText:output.answerText,kpis:output.kpis,table:output.table,period:range.label,workspace:workspaceSummary,inventory:{products:items.length,lowStock:low.length,outOfStock:out.length},agentCapabilities:['analyse_sales','inspect_inventory','inspect_variants','inspect_customers','inspect_suppliers','inspect_purchases','inspect_expenses_if_admin','inspect_staff_if_admin','inspect_credit_and_versement_counts','inspect_deliveries','inspect_inventory_history']};
   const ai=await cloudReply(cfg,question,conversation,context);
   if(ai)output.answerText=ai;
   output.permissions={financial:isAdmin,inventory:true,catalogue:true};
