@@ -90,16 +90,18 @@ exports.ask=async(req,res)=>{
    ...workspaceCollections.map(name=>db.collection(name).find(sc).sort({created_date:-1,date:-1}).limit(120).toArray().catch(()=>[]))
   ]);
   const workspace=Object.fromEntries(workspaceCollections.map((name,index)=>[name,workspaceRows[index]||[]]));
+  const workspaceCounts=await Promise.all(workspaceCollections.map(name=>db.collection(name).countDocuments(sc).catch(()=>0)));
+  const workspaceCount=name=>workspaceCounts[workspaceCollections.indexOf(name)]||0;
   const workspaceSummary={
-   customers:{count:workspace.customers.length,recent:workspace.customers.slice(0,12).map(x=>({name:x.name||x.customer_name||x.full_name||'Client',phone:x.phone||x.mobile||'',status:x.status||''}))},
-   suppliers:{count:workspace.suppliers.length,recent:workspace.suppliers.slice(0,12).map(x=>({name:x.name||x.supplier_name||'Fournisseur',status:x.status||''}))},
-   purchases:{receivings:workspace.receivings.length,orders:workspace.purchase_orders.length,recent:workspace.receivings.slice(0,10).map(x=>({reference:x.reference||x.receiving_id||x.invoice_number||x._id,date:x.date||x.created_date||x.createdAt,status:x.status||'',...(isAdmin?{total:n(x.total_amount??x.total??x.grand_total)}:{})}))},
-   expenses:{count:workspace.expenses.length,...(isAdmin?{recent:workspace.expenses.slice(0,12).map(x=>({label:x.name||x.title||x.description||'Dépense',amount:n(x.amount??x.total),date:x.date||x.created_date}))}:{})},
-   hr:{employees:workspace.hr_workers.length,...(isAdmin?{recent:workspace.hr_workers.slice(0,12).map(x=>({name:x.name||x.full_name||'Employé',role:x.job_title||x.position||'',active:x.active!==false}))}:{})},
+   customers:{count:workspaceCount('customers'),recent:workspace.customers.slice(0,12).map(x=>({name:x.name||x.customer_name||x.full_name||'Client',phone:x.phone||x.mobile||'',status:x.status||''}))},
+   suppliers:{count:workspaceCount('suppliers'),recent:workspace.suppliers.slice(0,12).map(x=>({name:x.name||x.supplier_name||'Fournisseur',status:x.status||''}))},
+   purchases:{receivings:workspaceCount('receivings'),orders:workspaceCount('purchase_orders'),recent:workspace.receivings.slice(0,10).map(x=>({reference:x.reference||x.receiving_id||x.invoice_number||x._id,date:x.date||x.created_date||x.createdAt,status:x.status||'',...(isAdmin?{total:n(x.total_amount??x.total??x.grand_total)}:{})}))},
+   expenses:{count:workspaceCount('expenses'),...(isAdmin?{recent:workspace.expenses.slice(0,12).map(x=>({label:x.name||x.title||x.description||'Dépense',amount:n(x.amount??x.total),date:x.date||x.created_date}))}:{})},
+   hr:{employees:workspaceCount('hr_workers'),...(isAdmin?{recent:workspace.hr_workers.slice(0,12).map(x=>({name:x.name||x.full_name||'Employé',role:x.job_title||x.position||'',active:x.active!==false}))}:{})},
    credits:{records:workspace.credits.length,...(isAdmin?{recent:workspace.credits.slice(0,12).map(x=>({customer:x.customer_name||x.name||'Client',amount:n(x.amount??x.total??x.remaining),status:x.status||''}))}:{})},
    versements:{records:workspace.versements.length},
    deliveries:{records:workspace.zrexpress.length,recent:workspace.zrexpress.slice(0,12).map(x=>({reference:x.tracking_number||x.reference||x._id,status:x.status||x.state||'',date:x.date||x.created_date}))},
-   inventoryCounts:workspace.inventory_counts.length,stockMovements:workspace.stock_logs.length,paymentSettlements:workspace.payment_settlements.length
+   inventoryCounts:workspaceCount('inventory_counts'),stockMovements:workspaceCount('stock_logs'),paymentSettlements:workspaceCount('payment_settlements')
   };
   const valid=sales.filter(s=>!canceled(s)),period=valid.filter(s=>dateOf(s)>=range.start&&dateOf(s)<range.end),previous=valid.filter(s=>dateOf(s)>=range.previousStart&&dateOf(s)<range.previousEnd);
   const revenue=list=>list.reduce((a,s)=>a+totalOf(s),0),units=list=>list.reduce((a,s)=>a+linesOf(s).reduce((v,l)=>v+qtyOf(l),0),0);
