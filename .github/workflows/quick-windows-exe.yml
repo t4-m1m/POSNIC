@@ -135,6 +135,44 @@ jobs:
       - name: Build Windows installer only
         run: npx electron-builder --win nsis --x64 --publish never --config.compression=normal --config.win.verifyUpdateCodeSignature=false
 
+      - name: Launch packaged app and verify login or first-run wizard
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $PWD 'dist/win-unpacked/SamarinaPOS.exe'
+          if (-not (Test-Path $app)) { throw "Packaged app executable missing: $app" }
+          $userData = Join-Path $env:RUNNER_TEMP 'samarinapos-startup-smoke'
+          New-Item -ItemType Directory -Force -Path $userData | Out-Null
+          $env:POSNIC_USER_DATA = $userData
+          $process = Start-Process -FilePath $app -ArgumentList '--disable-gpu' -WorkingDirectory $PWD -PassThru
+          $healthFile = Join-Path $userData 'health-status.json'
+          $deadline = (Get-Date).AddMinutes(3)
+          $ready = $false
+          while ((Get-Date) -lt $deadline) {
+            if (Test-Path $healthFile) {
+              try {
+                $health = Get-Content $healthFile -Raw | ConvertFrom-Json
+                if ($health.interface -eq 'ready' -and ($health.login -eq 'ready' -or $health.installationWizard -eq 'ready')) {
+                  $ready = $true
+                  break
+                }
+                if ($health.status -eq 'error' -and $health.lastError) {
+                  throw "Electron startup reported an error: $($health.lastError | ConvertTo-Json -Compress -Depth 5)"
+                }
+              } catch {
+                if ($_.Exception.Message -like 'Electron startup reported an error:*') { throw }
+              }
+            }
+            if ($process.HasExited) { throw "SamarinaPOS exited during startup with code $($process.ExitCode)." }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $ready) {
+            $log = Join-Path $userData 'app.log'
+            if (Test-Path $log) { Get-Content $log -Tail 100 }
+            throw 'Packaged SamarinaPOS did not reach the login or installation wizard within 3 minutes.'
+          }
+          Write-Host "Packaged Electron startup verified: $($health.interface); login=$($health.login); wizard=$($health.installationWizard)."
+          Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
       - name: Normalize installer filename
         shell: pwsh
         run: |
