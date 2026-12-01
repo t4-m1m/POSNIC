@@ -24,7 +24,7 @@ function semanticAxis(row, kind) {
     number,
     name: String(row?.['variant_axis_' + number] || '').trim()
   })).filter(axis => axis.name);
-  const pattern = kind === 'color' ? /couleur|color|colour|teinte|shade/i : /taille|size|pointure|dimension/i;
+  const pattern = kind === 'color' ? /couleur|color|colour|coloris|teinte|shade/i : /taille|size|pointure|dimension/i;
   const match = axes.find(axis => pattern.test(normalizeKey(axis.name)));
   return match ? axisValue(row, match.number) : '';
 }
