@@ -111,3 +111,17 @@ test('accented color and size labels retain their identity and do not collide',(
  assert.deepEqual(family.colors.map(x=>x.name),['Bleu Ciel','Bleu Marine']);
  assert.deepEqual(family.sizes,['36','37']);
 });
+
+
+test('Ajouter and Modifier use one shared matrix UI with editable missing SKU cells and AI copilot review',()=>{
+ assert.match(cashierApp,/variant-editor-grid/);
+ assert.match(cashierApp,/data-variant-new-row/);
+ assert.match(cashierApp,/variants:\[\.\.\.variants,\.\.\.additions\]/);
+ assert.match(cashierApp,/data-action="matrix-ai-review"/);
+ assert.doesNotMatch(cashierApp,/async function generateVariantRows/);
+ assert.doesNotMatch(cashierApp,/action==='generate-variant-rows'/);
+ const matrixCss=readFileSync(new URL('../frontend-v2/styles/variant-matrix.css',import.meta.url),'utf8');
+ assert.match(matrixCss,/\.variant-editor-grid/);
+ assert.match(matrixCss,/\.variant-editor-new-sku/);
+ assert.match(cashierIndex,/variant-matrix\.css\?v=2\.0\.0-rebrand\.62/);
+});
