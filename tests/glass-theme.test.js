@@ -7,6 +7,7 @@ const index = readFileSync(new URL('frontend-v2/index.html', root), 'utf8');
 const store = readFileSync(new URL('frontend-v2/core/store.js', root), 'utf8');
 const css = readFileSync(new URL('frontend-v2/styles/glass-theme.css', root), 'utf8');
 const appCss = readFileSync(new URL('frontend-v2/styles/app.css', root), 'utf8');
+const appJs = readFileSync(new URL('frontend-v2/core/app.js', root), 'utf8');
 
 test('Aurora Glass is loaded after the existing V2 layout and scroll styles while Light remains the default', () => {
   assert.match(index, /glass-theme\.css\?v=2\.0\.0-rebrand\.62/);
@@ -48,6 +49,7 @@ test('Aurora Glass uses a cool blue identity and removes purple styling from the
   assert.match(css, /--accent-brand:\s*#7DD3FC/i);
   assert.match(css, /#071321/i);
   assert.match(css, /rgba\(14,165,233/);
+  assert.match(appJs, /'Mode clair':'Aurora Glass'/);
   assert.doesNotMatch(css, /#A78BFA|#B69AF5|#C4A8FF|#B99AFF|rgba\(135,\s*103,\s*190/);
 });
 
