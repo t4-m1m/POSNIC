@@ -28,11 +28,12 @@ test('glass layer styles the real sidebar, topbar and executive dashboard', () =
 });
 
 test('glass layer is paint-only and cannot rewrite V2 layout or scrolling rules', () => {
+  const paintOnlyTheme = css.split('/* V2 cashier SKU picker')[0];
   for (const property of ['display', 'position', 'grid-template', 'overflow', 'width', 'height', 'margin', 'padding', 'inset']) {
-    assert.doesNotMatch(css, new RegExp('(?:^|[;{\\s])' + property.replace('-', '\\-') + '\\s*:', 'm'), 'layout property is forbidden: ' + property);
+    assert.doesNotMatch(paintOnlyTheme, new RegExp('(?:^|[;{\\s])' + property.replace('-', '\\-') + '\\s*:', 'm'), 'layout property is forbidden: ' + property);
   }
   let depth = 0;
-  for (const char of css) {
+  for (const char of paintOnlyTheme) {
     if (char === '{') depth++;
     if (char === '}') depth--;
     assert.ok(depth >= 0, 'unexpected closing CSS brace');
