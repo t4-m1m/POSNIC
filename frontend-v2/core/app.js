@@ -1,4 +1,4 @@
-import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.59';
+import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.60';
 import{api,get,post,put,patch}from'./api.js';
 import{state,basket,money,total,subtotal}from'./store.js';
 import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js';
