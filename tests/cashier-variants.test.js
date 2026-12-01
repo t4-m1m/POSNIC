@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeCashierVariantFamily, makeCashierVariantLine } from '../frontend-v2/core/cashier-variants.js';
@@ -34,4 +35,37 @@ test('parent model name wins over a child SKU name when building the family',()=
  const family=normalizeCashierVariantFamily([child],{name:'T-shirt rouge taille S',variant_parent_name:'T-shirt'});
  assert.equal(family.parent.name,'T-shirt');
  assert.equal(makeCashierVariantLine(family.variants[0],family.parent).name,'T-shirt · Rouge / S');
+});
+
+const cashierApp = readFileSync(new URL('../frontend-v2/core/app.js', import.meta.url), 'utf8');
+const cashierCss = readFileSync(new URL('../frontend-v2/styles/cashier-variants.css', import.meta.url), 'utf8');
+const cashierIndex = readFileSync(new URL('../frontend-v2/index.html', import.meta.url), 'utf8');
+
+test('cashier opens the new picker from the exact catalogue family rows before using the API fallback', () => {
+  const open = cashierApp.slice(cashierApp.indexOf('async function openCashierVariantSelector'), cashierApp.indexOf('async function renderCashierVariantSelector'));
+  assert.ok(open.indexOf('itemOrGroup?._cashierVariantRows') < open.indexOf("get('items/family'"));
+  assert.match(open, /normalizeCashierVariantFamily\(source,itemOrGroup\)/);
+});
+
+test('colour navigation and size SKU tiles are rendered from actual saved variants', () => {
+  assert.match(cashierApp, /data-variant-color=/);
+  assert.match(cashierApp, /data-variant-sku=/);
+  assert.match(cashierApp, /visibleRows=rows\.filter/);
+  assert.match(cashierApp, /variantSelectorSelectedColor/);
+  assert.doesNotMatch(cashierApp, /cashier-variant-grid-head/);
+  assert.match(cashierCss, /\.variant-picker-v2/);
+  assert.match(cashierCss, /\.variant-color-choice\.is-selected/);
+  assert.match(cashierCss, /\.variant-sku-tile:hover:not\(:disabled\)/);
+});
+
+test('selecting a SKU avoids competing basket renders and preserves the exact variant line', () => {
+  assert.match(cashierApp, /addItem\(item,1,\{render:false\}\)/);
+  assert.match(cashierApp, /await renderCashierVariantSelector\(\)/);
+  assert.match(cashierApp, /makeCashierVariantLine\(row,state\.variantSelectorParent\|\|\{\}\)/);
+  assert.match(cashierApp, /item\.variant_display_name\+' ajouté au panier/);
+});
+
+test('the replacement picker stylesheet is linked with a fresh cache key', () => {
+  assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.60/);
+  assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.60/);
 });
