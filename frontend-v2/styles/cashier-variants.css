@@ -38,3 +38,6 @@
 .cashier-variant-empty{display:grid;place-items:center;min-height:76px;border:1px dashed rgba(148,163,184,.3);border-radius:12px;color:rgba(148,163,184,.6);font-size:17px}
 .cashier-variant-footer{padding:11px 20px;border-top:1px solid var(--border-hairline,#E2E8F0);background:rgba(148,163,184,.05);font-size:10px;line-height:1.4;color:var(--text-muted,#64748B)}
 @media(max-width:680px){.drawer.modal-dialog:has(.cashier-variant-picker){width:calc(100vw - 12px)!important;max-height:calc(100vh - 12px)!important}.cashier-variant-hero{padding:13px;gap:10px}.cashier-variant-hero>img,.cashier-variant-monogram{flex-basis:52px;width:52px;height:52px}.cashier-variant-hero h3{font-size:16px}.cashier-variant-stats{gap:5px;padding:9px}.cashier-variant-stats>div{padding:8px}.cashier-variant-stats strong{font-size:17px}.cashier-variant-grid-scroll{padding:0 9px 9px}.cashier-variant-grid{min-width:calc(118px + var(--variant-columns)*66px)}.cashier-variant-grid-head,.cashier-variant-grid-row{grid-template-columns:118px repeat(var(--variant-columns),minmax(62px,1fr));gap:5px}.cashier-variant-cell{min-height:66px}.cashier-variant-instruction{margin:0 9px 9px;font-size:10px}}
+
+/* New two-step glass SKU picker: intentionally last so the old matrix cannot override it. */
+[data-theme="dark"] .variant-picker-v2{color:#F8F5F1!important}
