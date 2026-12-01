@@ -125,3 +125,20 @@ test('Ajouter and Modifier use one shared matrix UI with editable missing SKU ce
  assert.match(matrixCss,/\.variant-editor-new-sku/);
  assert.match(cashierIndex,/variant-matrix\.css\?v=2\.0\.0-rebrand\.62/);
 });
+
+
+const matrixController = readFileSync(new URL('../api/src/controllers/items.controller.js',import.meta.url),'utf8');
+const itemServiceSource = readFileSync(new URL('../api/src/services/item.service.js',import.meta.url),'utf8');
+test('matrix API creates only explicitly selected missing cells through the normal item service',()=>{
+ assert.match(matrixController,/const newRows = rows\.filter/);
+ assert.match(matrixController,/this\.service\.addItem\(\{ data: payload/);
+ assert.match(matrixController,/rollbackNewSkus/);
+ assert.match(matrixController,/requestedNewCells/);
+ assert.match(matrixController,/variant_value_1: value1/);
+ assert.match(matrixController,/variant_value_2: value2/);
+});
+test('server-side family creation normalizes accents and whitespace before rejecting duplicate combinations',()=>{
+ assert.match(itemServiceSource,/const valueKey = value\.normalize\('NFD'\)/);
+ assert.match(itemServiceSource,/seenValues\.has\(valueKey\)/);
+ assert.match(itemServiceSource,/seenValues\.add\(valueKey\)/);
+});
