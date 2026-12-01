@@ -28,3 +28,10 @@ test('parent product name is used instead of child row variant label',()=>{
  const family=normalizeCashierVariantFamily([familyRows[0]],{});
  assert.equal(makeCashierVariantLine(family.variants[0],family.parent).name,'T-shirt · Rouge / S');
 });
+
+test('parent model name wins over a child SKU name when building the family',()=>{
+ const child={...familyRows[0],name:'T-shirt rouge taille S'};
+ const family=normalizeCashierVariantFamily([child],{name:'T-shirt rouge taille S',variant_parent_name:'T-shirt'});
+ assert.equal(family.parent.name,'T-shirt');
+ assert.equal(makeCashierVariantLine(family.variants[0],family.parent).name,'T-shirt · Rouge / S');
+});
