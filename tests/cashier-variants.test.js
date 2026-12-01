@@ -71,8 +71,8 @@ test('selecting a SKU avoids competing basket renders and preserves the exact va
 });
 
 test('the replacement picker stylesheet is linked with a fresh cache key', () => {
-  assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.61/);
-  assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.61/);
+  assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.62/);
+  assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.62/);
 });
 
 test('saved SKU rows with dynamic axis names and variant_options normalize to color and size',()=>{
