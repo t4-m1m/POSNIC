@@ -480,7 +480,7 @@ class ItemService {
       if (!value) {
         return { status: false, data: null, message: label + ' has no variant value.' };
       }
-      const valueKey = value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('fr');
+      const valueKey = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('fr');
       if (seenValues.has(valueKey)) {
         return {
           status: false,
