@@ -77,18 +77,29 @@ export function normalizeCashierVariantFamily(rows, fallback = {}) {
     .filter(bucket => bucket.length > 1)
     .map(bucket => ({ color: bucket[0]._selectorColor, size: bucket[0]._selectorSize, skuIds: bucket.map(row => row._id) }));
   const parentColors = Array.isArray(parent.colors) ? parent.colors : [];
-  const colors = [...new Set(variants.map(row => row._selectorColor))].map(name => {
+  const rowColorNames = variants.map(row => row._selectorColor);
+  const parentColorNames = parentColors.map(color => String(color?.name ?? color?.value ?? color ?? '').trim()).filter(Boolean);
+  const matrixColorNames = [...new Map([...parentColorNames, ...rowColorNames].map(name => [normalizeKey(name), name])).values()];
+  const colors = [...new Set(rowColorNames.map(normalizeKey))].map(key => {
+    const name = rowColorNames.find(value => normalizeKey(value) === key);
+    const meta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === key) || {};
+    const hex = String(meta.colorHex || meta.hex || meta.hexCode || meta.swatch || '');
+    return { name, colorHex: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#B8A99A' };
+  });
+  const matrixColors = matrixColorNames.map(name => {
     const meta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === normalizeKey(name)) || {};
     const hex = String(meta.colorHex || meta.hex || meta.hexCode || meta.swatch || '');
     return { name, colorHex: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#B8A99A' };
   });
   const sizeOrder = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'TU', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
-  const sizes = [...new Set(variants.map(row => row._selectorSize))].sort((a, b) => {
+  const sortSizes = values => [...new Set(values.map(value => String(value?.name ?? value?.value ?? value ?? '').trim()).filter(Boolean))].sort((a, b) => {
     const ai = sizeOrder.indexOf(a.toUpperCase()), bi = sizeOrder.indexOf(b.toUpperCase());
     return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.localeCompare(b, 'fr', { numeric: true });
   });
+  const sizes = sortSizes(variants.map(row => row._selectorSize));
+  const matrixSizes = sortSizes([...(Array.isArray(parent.sizes) ? parent.sizes : []), ...variants.map(row => row._selectorSize)]);
   const parentName = String(parent.variant_parent_name || parent.parent_product_name || fallback.variant_parent_name || fallback.parent_product_name || parent.name || parent.item_name || parent.items_name || parent.product_name || fallback.name || fallback.item_name || 'Article').trim();
-  return { parent: { ...parent, name: parentName }, variants: uniqueVariants, colors, sizes, duplicateCells };
+  return { parent: { ...parent, name: parentName }, variants: uniqueVariants, colors, sizes, matrixColors, matrixSizes, duplicateCells };
 }
 export function makeCashierVariantLine(row, parent = {}) {
   const id = String(row?._id || row?.id || '').trim();
