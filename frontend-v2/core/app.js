@@ -1,4 +1,4 @@
-import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.60';
+import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.61';
 import{api,get,post,put,patch}from'./api.js';
 import{state,basket,money,total,subtotal}from'./store.js';
 import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js';
@@ -201,11 +201,18 @@ function variantSize(row){const attrs=row?.variant_attributes||row?.attributes||
 async function openCashierVariantSelector(itemOrGroup){
  const groupId=String(itemOrGroup?.variant_group_id||itemOrGroup?.variantGroupId||itemOrGroup?.family_id||itemOrGroup?.parent_group_id||'').trim();
  if(!groupId)throw new Error('Cet article ne possède pas un groupe de variantes valide.');
- let source=Array.isArray(itemOrGroup?._cashierVariantRows)?itemOrGroup._cashierVariantRows:[];
- if(!source.length){
+ const cachedRows=Array.isArray(itemOrGroup?._cashierVariantRows)?itemOrGroup._cashierVariantRows:[];
+ let source=[];
+ try{
+  // The family endpoint returns persisted SKU attributes and stable item IDs.
+  // Catalogue search rows are only a summary projection and must not win over it.
   const response=await get('items/family',{group_id:groupId});
   source=rowsOf(response?.items||response?.variants||response?.data?.items||response?.data?.variants||response);
+ }catch(error){
+  if(!cachedRows.length)throw error;
+  source=cachedRows;
  }
+ if(!source.length&&cachedRows.length)source=cachedRows;
  const family=normalizeCashierVariantFamily(source,itemOrGroup);
  state.variantSelectorRows=family.variants;
  state.variantSelectorColors=family.colors;
