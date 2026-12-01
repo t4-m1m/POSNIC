@@ -555,6 +555,22 @@ class ItemsController extends BaseController {
       const itemIds = ids.map(id => new ObjectId(id));
       const currentRows = ids.length ? await items.find({ ...itemScope, _id: { $in: itemIds } }).toArray() : [];
       if (currentRows.length !== ids.length) return this.error(res, 'A matrix cell references a SKU outside this model', 409);
+      const normalizeCell = value => String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('fr');
+      const existingCells = new Set(currentRows.map(row => {
+        const attrs = row.variant_attributes || {};
+        const color = row.color || attrs.Couleur || attrs.Color || attrs.Coloris || row.variant_value_1 || '';
+        const size = row.size || attrs.Taille || attrs.Size || attrs.Pointure || row.variant_value_2 || '';
+        return normalizeCell(color) + '|' + normalizeCell(size);
+      }));
+      const requestedNewCells = new Set();
+      for (const row of newRows) {
+        const color = String(row.color || row.attributes?.Couleur || row.attributes?.Color || row.attributes?.Coloris || '').trim();
+        const size = String(row.size || row.attributes?.Taille || row.attributes?.Size || row.attributes?.Pointure || '').trim();
+        const key = normalizeCell(color) + '|' + normalizeCell(size);
+        if (!color || !size) return this.error(res, 'A new SKU needs both a color and a size', 400);
+        if (existingCells.has(key) || requestedNewCells.has(key)) return this.error(res, 'This color/size cell already has an SKU: ' + color + ' / ' + size, 409);
+        requestedNewCells.add(key);
+      }
       const template = currentRows[0] || await items.findOne(itemScope);
       if (!template) return this.error(res, 'No existing SKU can be used as the product template', 409);
 
@@ -569,7 +585,7 @@ class ItemsController extends BaseController {
             const collision = await items.findOne({
               ...(license ? { license: new ObjectId(String(license)) } : {}),
               ...(branch ? { branch_id: new ObjectId(String(branch)) } : {}),
-              barcode_id: candidate,
+              $or: [{ barcode_id: candidate }, { barcodes: candidate }],
             }, { projection: { _id: 1 } });
             if (!collision) { code = candidate; break; }
           }
