@@ -1,0 +1,57 @@
+const normalizeKey = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('fr');
+function field(source, names) {
+  if (!source || typeof source !== 'object') return '';
+  const wanted = new Set(names.map(normalizeKey));
+  for (const [key, value] of Object.entries(source)) if (wanted.has(normalizeKey(key)) && value !== undefined && value !== null && String(value).trim() !== '') return String(value).trim();
+  return '';
+}
+function attribute(row, names, fallbackKeys) {
+  const attrs = row?.variant_attributes || row?.attributes || row?.options || {};
+  return field(attrs, names) || field(row, fallbackKeys);
+}
+const COLOR_NAMES = ['Couleur', 'Color', 'Colour', 'color_name', 'colour_name', 'variant_color', 'variantColor'];
+const SIZE_NAMES = ['Taille', 'Size', 'Pointure', 'size_name', 'variant_size', 'variantSize'];
+export function normalizeCashierVariantFamily(rows, fallback = {}) {
+  const source = Array.isArray(rows) ? rows : [];
+  const parent = source.find(row => row?.parent_model)?.parent_model || fallback?.parent_model || fallback || {};
+  const variants = source.map(row => {
+    const id = String(row?._id || row?.id || row?.item_id || row?.variantId || row?.variant_id || '').trim();
+    const color = attribute(row, COLOR_NAMES, ['color', 'colour', 'couleur', 'colorName', 'colourName', 'option1', 'variant_value_1']);
+    const size = attribute(row, SIZE_NAMES, ['size', 'taille', 'pointure', 'sizeName', 'option2', 'variant_value_2']);
+    const rawStock = row?.available_quantity ?? row?.quantity_available ?? row?.stock_quantity ?? row?.stock ?? row?.quantity ?? 0;
+    const stock = Number(rawStock);
+    return { ...row, _id: id, id, _selectorColor: color, _selectorSize: size, available_quantity: Number.isFinite(stock) ? Math.max(0, stock) : 0, track_inventory: row?.track_inventory !== false && row?.trackInventory !== false, barcode_id: String(row?.barcode_id || row?.barcode || row?.barcodeId || ''), selling_price: Number(row?.selling_price ?? row?.sell_price ?? row?.price ?? 0) || 0 };
+  }).filter(row => row._id && row._selectorColor && row._selectorSize);
+  if (!variants.length) throw new Error('Aucune variante SKU valide avec couleur et taille ne correspond à cet article.');
+  const cells = new Map();
+  for (const row of variants) {
+    const key = normalizeKey(row._selectorColor) + '|' + normalizeKey(row._selectorSize);
+    if (cells.has(key)) throw new Error('Combinaison en double détectée : ' + row._selectorColor + ' / ' + row._selectorSize + '. Corrigez les SKU avant la vente.');
+    cells.set(key, row._id);
+  }
+  const parentColors = Array.isArray(parent.colors) ? parent.colors : [];
+  const colors = [...new Set(variants.map(row => row._selectorColor))].map(name => {
+    const meta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === normalizeKey(name)) || {};
+    const hex = String(meta.colorHex || meta.hex || meta.hexCode || meta.swatch || '');
+    return { name, colorHex: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#B8A99A' };
+  });
+  const sizeOrder = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'TU', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
+  const sizes = [...new Set(variants.map(row => row._selectorSize))].sort((a, b) => {
+    const ai = sizeOrder.indexOf(a.toUpperCase()), bi = sizeOrder.indexOf(b.toUpperCase());
+    return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.localeCompare(b, 'fr', { numeric: true });
+  });
+  const parentName = String(parent.name || parent.item_name || parent.items_name || parent.product_name || fallback.variant_parent_name || fallback.name || 'Article').trim();
+  return { parent: { ...parent, name: parentName }, variants, colors, sizes };
+}
+export function makeCashierVariantLine(row, parent = {}) {
+  const id = String(row?._id || row?.id || '').trim();
+  if (!id) throw new Error('Cette variante ne possède pas un identifiant SKU valide.');
+  const color = String(row._selectorColor || attribute(row, COLOR_NAMES, ['variant_value_1']) || '');
+  const size = String(row._selectorSize || attribute(row, SIZE_NAMES, ['variant_value_2']) || '');
+  if (!color || !size) throw new Error('La couleur ou la taille exacte de cette variante est introuvable.');
+  const rawBase = String(parent.name || parent.item_name || parent.items_name || parent.product_name || parent.variant_parent_name || row.variant_parent_name || row.parent_model?.name || row.name || row.item_name || 'Article').trim();
+  const suffix = ' · ' + [color, size].join(' / ');
+  const baseName = rawBase.toLocaleLowerCase('fr').endsWith(suffix.toLocaleLowerCase('fr')) ? rawBase.slice(0, -suffix.length).trim() : rawBase;
+  const displayName = baseName + suffix, barcode = String(row.barcode_id || row.barcode || row.barcodeId || ''), price = Number(row.selling_price ?? row.sell_price ?? row.price ?? 0) || 0;
+  return { ...row, _id: id, id, variantId: id, variant_id: id, name: displayName, item_name: displayName, items_name: displayName, product_name: displayName, variant_parent_name: baseName, parent_product_name: baseName, variant_display_name: displayName, _selectorColor: color, _selectorSize: size, color, colour: color, size, barcode, barcode_id: barcode, sellingPrice: price, selling_price: price, sell_price: price, available_quantity: Math.max(0, Number(row.available_quantity) || 0), variant_attributes: { ...(row.variant_attributes || row.attributes || {}), Couleur: color, Taille: size } };
+}
