@@ -8,13 +8,15 @@ const store = readFileSync(new URL('frontend-v2/core/store.js', root), 'utf8');
 const css = readFileSync(new URL('frontend-v2/styles/glass-theme.css', root), 'utf8');
 
 test('warm glass theme is loaded after the existing V2 layout and scroll styles', () => {
-  assert.match(index, /glass-theme\.css\?v=2\.0\.0-rebrand\.57/);
+  assert.match(index, /glass-theme\.css\?v=2\.0\.0-rebrand\.58/);
   assert.ok(index.indexOf('scroll-recovery.css') < index.indexOf('glass-theme.css'));
   assert.match(index, /data-theme="dark"/);
 });
 
-test('dark glass is the first-run default while an explicit saved preference is preserved', () => {
-  assert.match(store, /theme:localStorage\.getItem\('sm-theme'\)\|\|'dark'/);
+test('glass theme is activated once on existing installs before preserving later user choice', () => {
+  assert.match(store, /samarinapos-glass-theme-activation/);
+  assert.match(store, /localStorage\.setItem\('sm-theme','dark'\)/);
+  assert.match(store, /theme:localStorage.getItem\('sm-theme'\)\|\|'dark'/);
 });
 
 test('glass layer styles the real sidebar, topbar and executive dashboard', () => {
