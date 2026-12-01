@@ -522,6 +522,12 @@ class ItemsController extends BaseController {
 
   /** Update a complete color/size matrix while retaining child SKU identities. */
   async updateFamily(req, res) {
+    const createdIds = [];
+    const rollbackNewSkus = async () => {
+      if (!createdIds.length || typeof this.service?.repository?.hardDeleteItems !== 'function') return;
+      try { await this.service.repository.hardDeleteItems(createdIds, { licenseId: this.model?.licenseId || null }); }
+      catch (error) { console.error('Variant matrix SKU rollback failed:', error.message); }
+    };
     try {
       if (req.user?.access?.item?.write === false) return this.error(res, ERROR_MESSAGES.UNAUTHORIZED, 403);
       await this.ensureContext(req);
@@ -536,68 +542,137 @@ class ItemsController extends BaseController {
       const parent = await families.findOne(scope);
       if (!parent) return this.error(res, 'Variant parent model not found', 404);
       const rows = Array.isArray(req.body?.variants) ? req.body.variants : [];
-      if (!rows.length || rows.length > 500) return this.error(res, 'The matrix must contain 1 to 500 active combinations', 400);
-      // Server-generate any missing combination barcode and check branch uniqueness.
-      const crypto = require('crypto');
-      for (const row of rows) {
-        if (String(row.barcode_id || '').trim()) continue;
-        let generated = '';
-        for (let attempt = 0; attempt < 250; attempt += 1) {
-          const candidate = String(crypto.randomInt(10000000)).padStart(7, '0');
-          const collision = await items.findOne({
-            ...(license ? { license: new ObjectId(String(license)) } : {}),
-            ...(branch ? { branch_id: new ObjectId(String(branch)) } : {}),
-            $or: [{ barcode_id: candidate }, { barcodes: candidate }],
-          }, { projection: { _id: 1 } });
-          if (!collision) { generated = candidate; break; }
-        }
-        if (!generated) return this.error(res, 'Could not allocate a unique barcode for a matrix cell', 409);
-        row.barcode_id = generated;
-      }
-      const ids = rows.map(row => String(row.item_id || ''));
-      if (ids.some(id => !require('mongodb').ObjectId.isValid(id)) || new Set(ids).size !== ids.length) return this.error(res, 'Each matrix cell must reference one unique existing SKU', 400);
-      const barcodes = rows.map(row => String(row.barcode_id || '').trim()).filter(Boolean);
-      if (barcodes.some(code => !/^[0-9]{7}$/.test(code)) || new Set(barcodes).size !== barcodes.length) return this.error(res, 'Each combination must have a unique 7-digit barcode', 400);
-      const itemScope = { variant_group_id: parent.variant_group_id, ...(license ? { license: new ObjectId(String(license)) } : {}), ...(branch ? { branch_id: new ObjectId(String(branch)) } : {}) };
+      if (!rows.length || rows.length > 500) return this.error(res, 'The matrix must contain 1 to 500 SKU rows', 400);
+
+      // Existing rows keep their immutable SKU IDs. Empty cells are new SKUs,
+      // created through ItemService so normal barcode, stock and audit flows run.
+      const existingRows = rows.filter(row => String(row.item_id || '').trim());
+      const newRows = rows.filter(row => !String(row.item_id || '').trim());
+      const ids = existingRows.map(row => String(row.item_id));
+      if (ids.some(id => !ObjectId.isValid(id)) || new Set(ids).size !== ids.length) return this.error(res, 'Each existing SKU must have one unique valid ID', 400);
+
+      const itemScope = { variant_group_id: parent.variant_group_id || parent._id, ...(license ? { license: new ObjectId(String(license)) } : {}), ...(branch ? { branch_id: new ObjectId(String(branch)) } : {}) };
       const itemIds = ids.map(id => new ObjectId(id));
-      const currentRows = await items.find({ ...itemScope, _id: { $in: itemIds } }).toArray();
+      const currentRows = ids.length ? await items.find({ ...itemScope, _id: { $in: itemIds } }).toArray() : [];
       if (currentRows.length !== ids.length) return this.error(res, 'A matrix cell references a SKU outside this model', 409);
-      const collision = await items.findOne({ ...(license ? { license: new ObjectId(String(license)) } : {}), ...(branch ? { branch_id: new ObjectId(String(branch)) } : {}), _id: { $nin: itemIds }, $or: [{ barcode_id: { $in: barcodes } }, { barcodes: { $in: barcodes } }] });
-      if (collision) return this.error(res, 'A barcode is already assigned to another SKU in this branch', 409);
-      const now = new Date(), updated = [];
+      const template = currentRows[0] || await items.findOne(itemScope);
+      if (!template) return this.error(res, 'No existing SKU can be used as the product template', 409);
+
+      const crypto = require('crypto');
+      const allocated = new Set();
       for (const row of rows) {
+        let code = String(row.barcode_id || '').trim();
+        if (!code) {
+          for (let attempt = 0; attempt < 250; attempt += 1) {
+            const candidate = String(crypto.randomInt(10000000)).padStart(7, '0');
+            if (allocated.has(candidate)) continue;
+            const collision = await items.findOne({
+              ...(license ? { license: new ObjectId(String(license)) } : {}),
+              ...(branch ? { branch_id: new ObjectId(String(branch)) } : {}),
+              barcode_id: candidate,
+            }, { projection: { _id: 1 } });
+            if (!collision) { code = candidate; break; }
+          }
+          if (!code) return this.error(res, 'Could not allocate a unique barcode for a matrix cell', 409);
+          row.barcode_id = code;
+        }
+        if (!/^[0-9]{7}$/.test(code) || allocated.has(code)) return this.error(res, 'Each SKU must have a unique 7-digit barcode', 400);
+        allocated.add(code);
+      }
+      const barcodes = [...allocated];
+      const collision = await items.findOne({
+        ...(license ? { license: new ObjectId(String(license)) } : {}),
+        ...(branch ? { branch_id: new ObjectId(String(branch)) } : {}),
+        _id: { $nin: itemIds },
+        $or: [{ barcode_id: { $in: barcodes } }, { barcodes: { $in: barcodes } }],
+      });
+      if (collision) return this.error(res, 'A barcode is already assigned to another SKU in this branch', 409);
+
+      const axes = Array.isArray(parent.axes) ? parent.axes : ['Couleur', 'Taille'];
+      const axis1 = String(axes[0] || 'Couleur'), axis2 = String(axes[1] || 'Taille');
+      const now = new Date(), updated = [];
+      for (const row of existingRows) {
         const itemId = new ObjectId(String(row.item_id));
         const current = currentRows.find(value => String(value._id) === String(itemId));
-        const scopedItem = { _id: itemId, ...itemScope };
+        const color = String(row.color || row.attributes?.Couleur || row.attributes?.Color || '').trim();
+        const size = String(row.size || row.attributes?.Taille || row.attributes?.Size || '').trim();
+        const attributes = row.attributes && typeof row.attributes === 'object' ? row.attributes : { [axis1]: color, [axis2]: size };
+        const qty = Math.max(0, Number(row.qty ?? row.quantity) || 0);
         const set = {
-          variant_value: String(row.label || '').trim(),
-          variant_axis: (parent.axes || []).join(' / '),
+          variant_value: String(row.label || [color, size].filter(Boolean).join(' / ')).trim(),
+          variant_axis: axes.join(' / '),
           variant_parent_name: parent.name,
-          variant_attributes: row.attributes && typeof row.attributes === 'object' ? row.attributes : {},
+          variant_attributes: attributes,
+          variant_value_1: color,
+          variant_axis_1: axis1,
+          variant_value_2: size,
+          variant_axis_2: axis2,
           barcode_id: String(row.barcode_id || '').trim(),
-          available_quantity: Math.max(0, Number(row.qty ?? row.quantity) || 0),
-          quantity: Math.max(0, Number(row.qty ?? row.quantity) || 0),
+          available_quantity: qty,
+          quantity: qty,
           ...(row.buyingPrice !== undefined || row.company_price !== undefined ? { company_price: Math.max(0, Number(row.buyingPrice ?? row.company_price) || 0), cost_price: Math.max(0, Number(row.buyingPrice ?? row.company_price) || 0) } : {}),
           selling_price: Math.max(0, Number(row.sellingPrice ?? row.selling_price) || 0),
           selling_price_2: Math.max(0, Number(row.selling_price_2) || 0),
           selling_price_3: Math.max(0, Number(row.selling_price_3) || 0),
           updated_date: now,
         };
-        await items.updateOne(scopedItem, { $set: set });
+        await items.updateOne({ _id: itemId, ...itemScope }, { $set: set });
         updated.push({
-          ...row, item_id: itemId, variantId: String(itemId),
-          color: String(row.color || row.attributes?.Couleur || row.attributes?.Color || ''),
-          colorHex: String(row.colorHex || '#D6C7B2'),
-          size: String(row.size || row.attributes?.Taille || row.attributes?.Size || ''),
-          qty: Math.max(0, Number(row.qty ?? row.quantity) || 0),
+          ...row, item_id: itemId, variantId: String(itemId), color, size,
+          colorHex: String(row.colorHex || '#D6C7B2'), qty,
           buyingPrice: Math.max(0, Number(row.buyingPrice ?? row.company_price ?? current?.company_price) || 0),
           sellingPrice: Math.max(0, Number(row.sellingPrice ?? row.selling_price) || 0),
         });
       }
+
+      for (const row of newRows) {
+        const color = String(row.color || row.attributes?.Couleur || row.attributes?.Color || '').trim();
+        const size = String(row.size || row.attributes?.Taille || row.attributes?.Size || '').trim();
+        if (!color || !size) { await rollbackNewSkus(); return this.error(res, 'A new SKU needs both a color and a size', 400); }
+        const label = String(row.label || [color, size].join(' / ')).trim();
+        const attributes = row.attributes && typeof row.attributes === 'object' ? row.attributes : { [axis1]: color, [axis2]: size };
+        const qty = Math.max(0, Number(row.qty ?? row.quantity) || 0);
+        const payload = {
+          ...template,
+          name: String(parent.name || template.name || 'Article') + ' · ' + label,
+          itemid: String(template.itemid || ''),
+          barcode_id: String(row.barcode_id || ''),
+          variant_group_id: parent.variant_group_id || parent._id,
+          variant_axis: axes.join(' / '),
+          variant_axis_1: axis1, variant_value_1: color,
+          variant_axis_2: axis2, variant_value_2: size,
+          variant_value: label, variant_parent_name: parent.name,
+          variant_attributes: attributes,
+          variant_options: [{ axis: axis1, value: color }, { axis: axis2, value: size }],
+          available_quantity: qty, quantity: qty,
+          company_price: Math.max(0, Number(row.buyingPrice ?? row.company_price ?? template.company_price) || 0),
+          selling_price: Math.max(0, Number(row.sellingPrice ?? row.selling_price) || 0),
+          selling_price_2: Math.max(0, Number(row.selling_price_2) || 0),
+          selling_price_3: Math.max(0, Number(row.selling_price_3) || 0),
+          track_inventory: template.track_inventory !== false,
+        };
+        const created = await this.service.addItem({ data: payload, branchId: branch, licenseId: license, user: req.user || {} });
+        const createdId = created?.status === true && created.data && (created.data._id || created.data.id || created.data);
+        if (!createdId) { await rollbackNewSkus(); return this.error(res, created?.message || 'Could not create the new SKU', 400); }
+        const itemId = new ObjectId(String(createdId));
+        createdIds.push(itemId);
+        updated.push({
+          ...row, item_id: itemId, variantId: String(itemId), color, size,
+          colorHex: String(row.colorHex || '#D6C7B2'), qty,
+          buyingPrice: payload.company_price, sellingPrice: payload.selling_price,
+        });
+      }
+
       const total = updated.reduce((sum, row) => sum + Math.max(0, Number(row.qty ?? row.quantity) || 0), 0);
-      await families.updateOne(scope, { $set: { hasVariations: true, variants: updated, quantity: total, colors: Array.isArray(req.body.colors) ? req.body.colors : parent.colors || [], sizes: Array.isArray(req.body.sizes) ? req.body.sizes : parent.sizes || [], updated_at: now } });
-      return this.success(res, { variant_group_id: String(groupId), quantity: total, updated: updated.length }, 'Variant matrix saved');
+      await families.updateOne(scope, { $set: {
+        hasVariations: true, variants: updated, quantity: total,
+        colors: Array.isArray(req.body.colors) ? req.body.colors : parent.colors || [],
+        sizes: Array.isArray(req.body.sizes) ? req.body.sizes : parent.sizes || [],
+        updated_at: now,
+      } });
+      return this.success(res, { variant_group_id: String(groupId), quantity: total, updated: updated.length, created: createdIds.length }, 'Variant matrix saved');
     } catch (error) {
+      await rollbackNewSkus();
       console.error('Error in updateFamily:', error);
       return this.error(res, error.message, 500);
     }
