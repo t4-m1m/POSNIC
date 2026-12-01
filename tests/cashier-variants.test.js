@@ -142,3 +142,15 @@ test('server-side family creation normalizes accents and whitespace before rejec
  assert.match(itemServiceSource,/seenValues\.has\(valueKey\)/);
  assert.match(itemServiceSource,/seenValues\.add\(valueKey\)/);
 });
+
+
+test('SKU cell comparison collapses repeated whitespace without merging different products',()=>{
+ const family=normalizeCashierVariantFamily([
+  {_id:'space-a',variant_attributes:{Couleur:'Bleu Ciel',Taille:'36'}},
+  {_id:'space-b',variant_attributes:{Couleur:'Bleu   Ciel',Taille:'36'}},
+  {_id:'space-c',variant_attributes:{Couleur:'Bleu Marine',Taille:'36'}}
+ ],{name:'Chaussure'});
+ assert.equal(family.variants.length,3);
+ assert.equal(family.duplicateCells.length,1);
+ assert.deepEqual(family.duplicateCells[0].skuIds,['space-a','space-b']);
+});
