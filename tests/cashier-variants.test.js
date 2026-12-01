@@ -21,9 +21,11 @@ test('selected cell creates exact SKU basket line with barcode, price, stock and
  assert.equal(line.barcode_id,'1234567');assert.equal(line.selling_price,2500);assert.equal(line.available_quantity,4);
  assert.equal(line.variant_attributes.Couleur,'Rouge');assert.equal(line.variant_attributes.Taille,'S');
 });
-test('missing SKU identity and duplicate color-size combinations are rejected instead of inventing a variant',()=>{
+test('missing SKU identity is rejected while repeated cell SKUs remain individually selectable',()=>{
  assert.throws(()=>normalizeCashierVariantFamily([{variant_attributes:{Couleur:'Rouge',Taille:'S'}}]),/Aucune variante SKU valide/);
- assert.throws(()=>normalizeCashierVariantFamily([familyRows[0],{...familyRows[0],id:'duplicate-sku'}]),/Combinaison en double/);
+ const family=normalizeCashierVariantFamily([familyRows[0],{...familyRows[0],id:'duplicate-sku',barcode_id:'1234599'}]);
+ assert.equal(family.variants.length,2);
+ assert.deepEqual(family.duplicateCells,[{color:'Rouge',size:'S',skuIds:['sku-red-s','duplicate-sku']}]);
 });
 test('parent product name is used instead of child row variant label',()=>{
  const family=normalizeCashierVariantFamily([familyRows[0]],{});
@@ -95,4 +97,17 @@ test('saved SKU rows resolve color and size correctly when custom axes are rever
  ],{name:'Jupe'});
  assert.equal(family.variants[0]._selectorColor,'Bleu');
  assert.equal(family.variants[0]._selectorSize,'38');
+});
+
+
+test('accented color and size labels retain their identity and do not collide',()=>{
+ const family=normalizeCashierVariantFamily([
+  {_id:'sky-36',variant_attributes:{Couleur:'Bleu Ciel',Taille:'36'}},
+  {_id:'sky-37',variant_attributes:{Couleur:'Bleu Ciel',Taille:'37'}},
+  {_id:'navy-36',variant_attributes:{Couleur:'Bleu Marine',Taille:'36'}}
+ ],{name:'Chaussure'});
+ assert.equal(family.variants.length,3);
+ assert.equal(family.duplicateCells.length,0);
+ assert.deepEqual(family.colors.map(x=>x.name),['Bleu Ciel','Bleu Marine']);
+ assert.deepEqual(family.sizes,['36','37']);
 });
