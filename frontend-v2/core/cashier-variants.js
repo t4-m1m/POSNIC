@@ -56,12 +56,26 @@ export function normalizeCashierVariantFamily(rows, fallback = {}) {
     return { ...row, _id: id, id, _selectorColor: String(color).trim(), _selectorSize: String(size).trim(), available_quantity: Number.isFinite(stock) ? Math.max(0, stock) : 0, track_inventory: row?.track_inventory !== false && row?.trackInventory !== false, barcode_id: String(row?.barcode_id || row?.barcode || row?.barcodeId || ''), selling_price: Number(row?.selling_price ?? row?.sell_price ?? row?.price ?? 0) || 0 };
   }).filter(row => row._id && row._selectorColor && row._selectorSize);
   if (!variants.length) throw new Error('Aucune variante SKU valide avec couleur et taille ne correspond à cet article.');
-  const cells = new Map();
+  // A cell can contain more than one real SKU in legacy catalogues. Keep every
+  // distinct SKU selectable; never merge stock or discard a barcode/identity.
+  // Repeated API projections of the same SKU ID are collapsed safely.
+  const uniqueVariants = [];
+  const seenIds = new Set();
   for (const row of variants) {
-    const key = normalizeKey(row._selectorColor) + '|' + normalizeKey(row._selectorSize);
-    if (cells.has(key)) throw new Error('Combinaison en double détectée : ' + row._selectorColor + ' / ' + row._selectorSize + '. Corrigez les SKU avant la vente.');
-    cells.set(key, row._id);
+    if (seenIds.has(row._id)) continue;
+    seenIds.add(row._id);
+    uniqueVariants.push(row);
   }
+  const cells = new Map();
+  for (const row of uniqueVariants) {
+    const key = normalizeKey(row._selectorColor) + '|' + normalizeKey(row._selectorSize);
+    const bucket = cells.get(key) || [];
+    bucket.push(row);
+    cells.set(key, bucket);
+  }
+  const duplicateCells = [...cells.values()]
+    .filter(bucket => bucket.length > 1)
+    .map(bucket => ({ color: bucket[0]._selectorColor, size: bucket[0]._selectorSize, skuIds: bucket.map(row => row._id) }));
   const parentColors = Array.isArray(parent.colors) ? parent.colors : [];
   const colors = [...new Set(variants.map(row => row._selectorColor))].map(name => {
     const meta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === normalizeKey(name)) || {};
@@ -74,7 +88,7 @@ export function normalizeCashierVariantFamily(rows, fallback = {}) {
     return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.localeCompare(b, 'fr', { numeric: true });
   });
   const parentName = String(parent.variant_parent_name || parent.parent_product_name || fallback.variant_parent_name || fallback.parent_product_name || parent.name || parent.item_name || parent.items_name || parent.product_name || fallback.name || fallback.item_name || 'Article').trim();
-  return { parent: { ...parent, name: parentName }, variants, colors, sizes };
+  return { parent: { ...parent, name: parentName }, variants: uniqueVariants, colors, sizes, duplicateCells };
 }
 export function makeCashierVariantLine(row, parent = {}) {
   const id = String(row?._id || row?.id || '').trim();
