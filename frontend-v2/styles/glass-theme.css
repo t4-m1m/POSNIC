@@ -104,7 +104,7 @@
 [data-theme="dark"] .topbar-shortcuts button.active {
   color: #E0F2FE !important;
   background: rgba(56, 189, 248, .14) !important;
-  border-color: rgba(167, 139, 250, .20) !important;
+  border-color: rgba(56, 189, 248, .20) !important;
 }
 [data-theme="dark"] .topbar .copilot-trigger {
   color: #EDE5F5 !important;
@@ -201,7 +201,7 @@
 }
 [data-theme="dark"] .sam-dash-periods .exec-period.active {
   color: #E0F2FE !important;
-  background: rgba(167, 139, 250, .19) !important;
+  background: rgba(56, 189, 248, .19) !important;
   border-color: rgba(125, 211, 252, .32) !important;
 }
 [data-theme="dark"] .sam-dash-actions { color: #B4AAB6 !important; }
