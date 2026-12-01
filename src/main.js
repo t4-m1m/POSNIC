@@ -1100,7 +1100,7 @@ function loadPageAndReveal(url) {
            That is the login page we want to show, not a failed navigation. */
         const requested = new URL(url);
         return current.origin === requested.origin
-          && /^\\/v2\\/?$/.test(requested.pathname)
+          && /^\/v2\/?$/.test(requested.pathname)
           && current.pathname === '/v2/login.html';
       } catch {
         return false;
