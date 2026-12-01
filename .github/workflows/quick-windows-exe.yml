@@ -92,6 +92,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          node --check src/main.js
+          node --check src/server.js
           node --check api/app.js
           node --check frontend-v2/core/receipt-designer.mjs
           $javascriptFiles = @(
