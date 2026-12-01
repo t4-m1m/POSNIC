@@ -590,22 +590,25 @@ class ItemsController extends BaseController {
 
       const axes = Array.isArray(parent.axes) ? parent.axes : ['Couleur', 'Taille'];
       const axis1 = String(axes[0] || 'Couleur'), axis2 = String(axes[1] || 'Taille');
+      const axisKind = value => { const key = String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase(); return /couleur|color|colour|coloris|teinte|shade/.test(key) ? 'color' : /taille|size|pointure|dimension/.test(key) ? 'size' : ''; };
+      const axisValue = (axis, color, size, fallback) => axisKind(axis) === 'size' ? size : axisKind(axis) === 'color' ? color : fallback;
       const now = new Date(), updated = [];
       for (const row of existingRows) {
         const itemId = new ObjectId(String(row.item_id));
         const current = currentRows.find(value => String(value._id) === String(itemId));
         const color = String(row.color || row.attributes?.Couleur || row.attributes?.Color || '').trim();
         const size = String(row.size || row.attributes?.Taille || row.attributes?.Size || '').trim();
-        const attributes = row.attributes && typeof row.attributes === 'object' ? row.attributes : { [axis1]: color, [axis2]: size };
+        const value1 = axisValue(axis1, color, size, color), value2 = axisValue(axis2, color, size, size);
+        const attributes = { ...(row.attributes && typeof row.attributes === 'object' ? row.attributes : {}), [axis1]: value1, [axis2]: value2, ...(color ? { Couleur: color } : {}), ...(size ? { Taille: size } : {}) };
         const qty = Math.max(0, Number(row.qty ?? row.quantity) || 0);
         const set = {
           variant_value: String(row.label || [color, size].filter(Boolean).join(' / ')).trim(),
           variant_axis: axes.join(' / '),
           variant_parent_name: parent.name,
           variant_attributes: attributes,
-          variant_value_1: color,
+          variant_value_1: value1,
           variant_axis_1: axis1,
-          variant_value_2: size,
+          variant_value_2: value2,
           variant_axis_2: axis2,
           barcode_id: String(row.barcode_id || '').trim(),
           available_quantity: qty,
@@ -630,7 +633,8 @@ class ItemsController extends BaseController {
         const size = String(row.size || row.attributes?.Taille || row.attributes?.Size || '').trim();
         if (!color || !size) { await rollbackNewSkus(); return this.error(res, 'A new SKU needs both a color and a size', 400); }
         const label = String(row.label || [color, size].join(' / ')).trim();
-        const attributes = row.attributes && typeof row.attributes === 'object' ? row.attributes : { [axis1]: color, [axis2]: size };
+        const value1 = axisValue(axis1, color, size, color), value2 = axisValue(axis2, color, size, size);
+        const attributes = { ...(row.attributes && typeof row.attributes === 'object' ? row.attributes : {}), [axis1]: value1, [axis2]: value2, ...(color ? { Couleur: color } : {}), ...(size ? { Taille: size } : {}) };
         const qty = Math.max(0, Number(row.qty ?? row.quantity) || 0);
         const payload = {
           ...template,
@@ -639,11 +643,11 @@ class ItemsController extends BaseController {
           barcode_id: String(row.barcode_id || ''),
           variant_group_id: parent.variant_group_id || parent._id,
           variant_axis: axes.join(' / '),
-          variant_axis_1: axis1, variant_value_1: color,
-          variant_axis_2: axis2, variant_value_2: size,
+          variant_axis_1: axis1, variant_value_1: value1,
+          variant_axis_2: axis2, variant_value_2: value2,
           variant_value: label, variant_parent_name: parent.name,
           variant_attributes: attributes,
-          variant_options: [{ axis: axis1, value: color }, { axis: axis2, value: size }],
+          variant_options: [{ axis: axis1, value: value1 }, { axis: axis2, value: value2 }],
           available_quantity: qty, quantity: qty,
           company_price: Math.max(0, Number(row.buyingPrice ?? row.company_price ?? template.company_price) || 0),
           selling_price: Math.max(0, Number(row.sellingPrice ?? row.selling_price) || 0),
