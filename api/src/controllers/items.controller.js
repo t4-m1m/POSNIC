@@ -555,7 +555,7 @@ class ItemsController extends BaseController {
       const itemIds = ids.map(id => new ObjectId(id));
       const currentRows = ids.length ? await items.find({ ...itemScope, _id: { $in: itemIds } }).toArray() : [];
       if (currentRows.length !== ids.length) return this.error(res, 'A matrix cell references a SKU outside this model', 409);
-      const normalizeCell = value => String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('fr');
+      const normalizeCell = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('fr');
       const existingCells = new Set(currentRows.map(row => {
         const attrs = row.variant_attributes || {};
         const color = row.color || attrs.Couleur || attrs.Color || attrs.Coloris || row.variant_value_1 || '';
