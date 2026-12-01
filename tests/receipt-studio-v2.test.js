@@ -279,7 +279,10 @@ test('V2 New Article displays and persists generated cartesian variant combinati
   assert.match(app, /buildVariantCombinations/);
   assert.match(app, /variant_attributes:attributes/);
   assert.match(app, /variant_options:/);
-  assert.match(app, /generateVariantRows\(e\.target\.form,\{silent:true\}\)/);
+  assert.match(app, /async function renderColorSizeMatrix/);
+  assert.match(app, /matrixWrite\(form,data\)/);
+  assert.match(app, /data-action="matrix-ai-review"/);
+  assert.doesNotMatch(app, /generateVariantRows/);
   assert.match(app, /Les codes-barres des variantes doivent être uniques/);
 });
 
