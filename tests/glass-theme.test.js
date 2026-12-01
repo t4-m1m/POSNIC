@@ -6,17 +6,19 @@ const root = new URL('../', import.meta.url);
 const index = readFileSync(new URL('frontend-v2/index.html', root), 'utf8');
 const store = readFileSync(new URL('frontend-v2/core/store.js', root), 'utf8');
 const css = readFileSync(new URL('frontend-v2/styles/glass-theme.css', root), 'utf8');
+const appCss = readFileSync(new URL('frontend-v2/styles/app.css', root), 'utf8');
 
-test('warm glass theme is loaded after the existing V2 layout and scroll styles', () => {
+test('Aurora Glass is loaded after the existing V2 layout and scroll styles while Light remains the default', () => {
   assert.match(index, /glass-theme\.css\?v=2\.0\.0-rebrand\.62/);
   assert.ok(index.indexOf('scroll-recovery.css') < index.indexOf('glass-theme.css'));
-  assert.match(index, /data-theme="dark"/);
+  assert.match(index, /data-theme="light"/);
 });
 
-test('glass theme is activated once on existing installs before preserving later user choice', () => {
+test('existing Glass activation is migrated to the existing Light default without forcing dark on new installs', () => {
   assert.match(store, /samarinapos-glass-theme-activation/);
-  assert.match(store, /localStorage\.setItem\('sm-theme','dark'\)/);
-  assert.match(store, /theme:localStorage.getItem\('sm-theme'\)\|\|'dark'/);
+  assert.match(store, /localStorage\.setItem\('sm-theme','light'\)/);
+  assert.match(store, /theme:localStorage.getItem\('sm-theme'\)\|\|'light'/);
+  assert.doesNotMatch(store, /localStorage\.setItem\('sm-theme','dark'\)/);
 });
 
 test('glass layer styles the real sidebar, topbar and executive dashboard', () => {
@@ -39,4 +41,18 @@ test('glass layer is paint-only and cannot rewrite V2 layout or scrolling rules'
     assert.ok(depth >= 0, 'unexpected closing CSS brace');
   }
   assert.equal(depth, 0, 'unclosed CSS block');
+});
+
+
+test('Aurora Glass uses a cool blue identity and removes purple styling from the theme layer', () => {
+  assert.match(css, /--accent-brand:\s*#7DD3FC/i);
+  assert.match(css, /#071321/i);
+  assert.match(css, /rgba\(14,165,233/);
+  assert.doesNotMatch(css, /#A78BFA|#B69AF5|#C4A8FF|#B99AFF|rgba\(135,\s*103,\s*190/);
+});
+
+test('cashier colour × size picker renders one header and one close control', () => {
+  assert.match(appCss, /\.drawer\.modal-dialog:has\(\.variant-picker-v2\)>\.drawer-head\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(css, /\.variant-picker-v2 \.cashier-variant-close/);
+  assert.match(css, /\.drawer\.modal-dialog:has\(\.variant-picker-v2\)>\.drawer-head\s*\{\s*display:none!important;/);
 });
