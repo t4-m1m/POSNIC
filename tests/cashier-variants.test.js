@@ -41,9 +41,12 @@ const cashierApp = readFileSync(new URL('../frontend-v2/core/app.js', import.met
 const cashierCss = readFileSync(new URL('../frontend-v2/styles/cashier-variants.css', import.meta.url), 'utf8');
 const cashierIndex = readFileSync(new URL('../frontend-v2/index.html', import.meta.url), 'utf8');
 
-test('cashier opens the new picker from the exact catalogue family rows before using the API fallback', () => {
+test('cashier loads authoritative persisted family SKU rows before using catalogue cache fallback', () => {
   const open = cashierApp.slice(cashierApp.indexOf('async function openCashierVariantSelector'), cashierApp.indexOf('async function renderCashierVariantSelector'));
-  assert.ok(open.indexOf('itemOrGroup?._cashierVariantRows') < open.indexOf("get('items/family'"));
+  assert.ok(open.indexOf("get('items/family'") < open.indexOf('const family=normalizeCashierVariantFamily(source,itemOrGroup)'));
+  assert.match(open, /const cachedRows=Array\.isArray\(itemOrGroup\?\._cashierVariantRows\)/);
+  assert.match(open, /source=rowsOf\(response/);
+  assert.match(open, /if\(!source\.length&&cachedRows\.length\)source=cachedRows/);
   assert.match(open, /normalizeCashierVariantFamily\(source,itemOrGroup\)/);
 });
 
@@ -66,8 +69,8 @@ test('selecting a SKU avoids competing basket renders and preserves the exact va
 });
 
 test('the replacement picker stylesheet is linked with a fresh cache key', () => {
-  assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.60/);
-  assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.60/);
+  assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.61/);
+  assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.61/);
 });
 
 test('saved SKU rows with dynamic axis names and variant_options normalize to color and size',()=>{
