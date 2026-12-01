@@ -8,7 +8,7 @@ const store = readFileSync(new URL('frontend-v2/core/store.js', root), 'utf8');
 const css = readFileSync(new URL('frontend-v2/styles/glass-theme.css', root), 'utf8');
 
 test('warm glass theme is loaded after the existing V2 layout and scroll styles', () => {
-  assert.match(index, /glass-theme\.css\?v=2\.0\.0-rebrand\.58/);
+  assert.match(index, /glass-theme\\.css\\?v=2\\.0\\.0-rebrand\\.60/);
   assert.ok(index.indexOf('scroll-recovery.css') < index.indexOf('glass-theme.css'));
   assert.match(index, /data-theme="dark"/);
 });
