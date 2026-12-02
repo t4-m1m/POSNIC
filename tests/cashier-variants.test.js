@@ -71,8 +71,8 @@ test('selecting a SKU avoids competing basket renders and preserves the exact va
 });
 
 test('the replacement picker stylesheet is linked with a fresh cache key', () => {
-  assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.62/);
-  assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.62/);
+  assert.match(cashierIndex, /cashier-variants\.css\?v=2\.0\.0-rebrand\.63/);
+  assert.match(cashierIndex, /app\.js\?v=2\.0\.0-rebrand\.63/);
 });
 
 test('saved SKU rows with dynamic axis names and variant_options normalize to color and size',()=>{
@@ -123,7 +123,7 @@ test('Ajouter and Modifier use one shared matrix UI with editable missing SKU ce
  const matrixCss=readFileSync(new URL('../frontend-v2/styles/variant-matrix.css',import.meta.url),'utf8');
  assert.match(matrixCss,/\.variant-editor-grid/);
  assert.match(matrixCss,/\.variant-editor-new-sku/);
- assert.match(cashierIndex,/variant-matrix\.css\?v=2\.0\.0-rebrand\.62/);
+ assert.match(cashierIndex,/variant-matrix\.css\?v=2\.0\.0-rebrand\.63/);
 });
 
 
