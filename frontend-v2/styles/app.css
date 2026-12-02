@@ -1987,3 +1987,11 @@ main{padding:20px}.panel,.stat,.drawer,.sam-dash-panel,.cat-kpi,.cat-dashboard-g
 @media(max-width:1050px){.ps-layout{grid-template-columns:1fr}.ps-hero{padding:20px}.ps-hero-mark{width:64px;height:64px;font-size:34px}}
 @media(max-width:620px){.ps-hero-mark{display:none}.ps-hero h2{font-size:20px}.ps-controls,.ps-results{padding:13px}.ps-result-grid{grid-template-columns:1fr}}
 html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#10283D 60%,#0B1B2B);border-color:#214764;color:#E8F5FF}html[data-theme="dark"] .ps-hero p,html[data-theme="dark"] .ps-capabilities span{color:#B8D3E8}html[data-theme="dark"] .ps-capabilities span{background:#122A3F;border-color:#254A67}html[data-theme="dark"] .ps-step{background:#123653;color:#7DD3FC}html[data-theme="dark"] .ps-note{background:#10283D;border-color:#254A67;color:#B8D3E8}html[data-theme="dark"] .ps-note b{color:#7DD3FC}html[data-theme="dark"] .ps-preview-wrap{background:repeating-conic-gradient(#142638 0% 25%,#0E1D2B 0% 50%) 50%/22px 22px;border-color:#2B4A63}html[data-theme="dark"] .ps-result img{background:#F4F7FA}
+
+/* Unified blue icon language for the original V2 sidebar. */
+.nav .nav-group .nav-primary .ico,.rail-bottom button .ico{background:#EFF6FF!important;color:#2563EB!important;border:1px solid #DBEAFE!important;}
+.nav .nav-group .nav-primary:hover .ico,.rail-bottom button:hover .ico{background:#DBEAFE!important;color:#1D4ED8!important;}
+.nav .nav-group .nav-primary.active .ico{background:#2563EB!important;color:#FFFFFF!important;border-color:#2563EB!important;box-shadow:0 2px 7px rgba(37,99,235,.2)!important;}
+.nav .nav-group .nav-primary.active{color:#1D4ED8!important;}
+.nav .nav-icon,.rail-bottom .nav-icon{width:21px!important;height:21px!important;stroke-width:1.9!important;}
+.nav .nav-subnav button.active .nav-submark{background:#2563EB!important;box-shadow:0 0 0 3px #DBEAFE!important;}
