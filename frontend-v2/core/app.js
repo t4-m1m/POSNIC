@@ -1,7 +1,7 @@
 import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.62';
 import{api,get,post,put,patch}from'./api.js';
 import{state,basket,money,total,subtotal}from'./store.js';
-import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js';
+import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=2.0.0-rebrand.63-reference-ui';
 import{installKeyboard}from'./keyboard.js';
 import{renderHR,handleHRAction,handleHRSubmit,cleanupHRState}from'./hr.js';
 import{toast}from'./toast.js';
