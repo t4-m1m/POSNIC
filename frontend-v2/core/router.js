@@ -1,12 +1,12 @@
 // SamarinaPOS V2 navigation contract. Settings is pinned in the rail footer.
 export const modules = [
-  { id: 'caisse', icon: 'scanLine', label: 'Caisse', tabs: ['Vente', 'Historique des ventes'] },
-  { id: 'catalogue', icon: 'packageSearch', label: 'Catalogue & Stock', tabs: ['Catalogue Produits', 'Journal d’Inventaire', 'Alertes Stock Faible', 'Designer d’Étiquettes', 'Tableau de bord Catalogue', 'Studio IA Produit'] },
-  { id: 'achats', icon: 'shoppingCart', label: 'Achats', tabs: ['Nouvelle Réception / Facture', 'Historique des Achats'] },
-  { id: 'clients', icon: 'contactRound', label: 'Clients & Crédits', tabs: ['Répertoire Clients', 'Suivi Crédits & Dettes', 'Règlements TPE / BaridiMob', 'Versements'] },
-  { id: 'zr-express', icon: 'mapPin', label: 'ZR Express', tabs: ['Colis & Expéditions', 'Créer un Colis'] },
-  { id: 'rapports', icon: 'chartNoAxesCombined', label: 'Rapports & Clôture', tabs: ['Clôture de caisse · Ticket Studio', 'Tableau de bord & statistiques', 'Zakat'] },
-  { id: 'rh', icon: 'briefcaseBusiness', label: 'RH & Salaires', tabs: ['Employés & Paie'] },
+  { id: 'caisse', icon: 'terminal', label: 'Caisse', tabs: ['Vente', 'Historique des ventes'] },
+  { id: 'catalogue', icon: 'boxes', label: 'Catalogue & Stock', tabs: ['Catalogue Produits', 'Journal d’Inventaire', 'Alertes Stock Faible', 'Designer d’Étiquettes', 'Tableau de bord Catalogue', 'Studio IA Produit'] },
+  { id: 'achats', icon: 'truck', label: 'Achats', tabs: ['Nouvelle Réception / Facture', 'Historique des Achats'] },
+  { id: 'clients', icon: 'users', label: 'Clients & Crédits', tabs: ['Répertoire Clients', 'Suivi Crédits & Dettes', 'Règlements TPE / BaridiMob', 'Versements'] },
+  { id: 'zr-express', icon: 'route', label: 'ZR Express', tabs: ['Colis & Expéditions', 'Créer un Colis'] },
+  { id: 'rapports', icon: 'chart', label: 'Rapports & Clôture', tabs: ['Clôture de caisse · Ticket Studio', 'Tableau de bord & statistiques', 'Zakat'] },
+  { id: 'rh', icon: 'users', label: 'RH & Salaires', tabs: ['Employés & Paie'] },
   { id: 'parametres', icon: 'sliders', label: 'Paramètres', tabs: ['Boutique & Général', 'Imprimantes & Ticket Studio', 'WhatsApp & Notifications', 'ZR Express API', 'Vendeurs & Utilisateurs', 'Mises à jour', 'Copilote IA'] }
 ];
 export const isAdminRole = user => {
