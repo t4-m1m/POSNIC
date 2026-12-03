@@ -75,12 +75,14 @@ function summarizeCashRegisterSessions(sessions = [], start, end) {
       if (entry.opened < previousClose) { complete = false; unresolved += 1; }
       previousClose = Math.max(previousClose, entry.closed);
       if (!finite(session.opening_float)) { complete = false; unresolved += 1; }
-      if (!Array.isArray(session.cashInOutDetail)) {
+      // Legacy register records may omit this optional array; that means no manual movements.
+      const cashMovements = session.cashInOutDetail == null ? [] : session.cashInOutDetail;
+      if (!Array.isArray(cashMovements)) {
         complete = false;
         unresolved += 1;
         continue;
       }
-      for (const movement of session.cashInOutDetail) {
+      for (const movement of cashMovements) {
         const rawDate = movement.date || movement.created_at;
         const time = rawDate ? new Date(rawDate).getTime() : NaN;
         const cashInRaw = movement.cashin_amount ?? movement.cash_in ?? 0;
@@ -561,12 +563,14 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
     }
     if (initialCollected > total + 0.01) complete = false;
 
-    // Record the actual amount received (not the sale-recognition cap) on its
-    // real collection date, even while the F6 sale is pending or cancelled.
-    if (initialCollected > 0) {
-      const initialDate = row.initial_collected_at || row.created_at;
-      if (!initialDate || !Number.isFinite(timeOf(initialDate))) complete = false;
-      else if (inRange(initialDate)) add(cashMap, row.initial_method, initialCollected, 'cash');
+    // F6 deposits remain in the separate Versements register until settlement.
+    // Cancelled orders retain their actual receipt date because they never become sales.
+    if (status === 'cancelled' || status === 'cancelling') {
+      if (initialCollected > 0) {
+        const initialDate = row.initial_collected_at || row.created_at;
+        if (!initialDate || !Number.isFinite(timeOf(initialDate))) complete = false;
+        else if (inRange(initialDate)) add(cashMap, row.initial_method, initialCollected, 'cash');
+      }
     }
 
     if (status === 'settling') {
@@ -603,12 +607,12 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
     const finalAmount = Math.min(Math.max(0, total - initial), finalCollected);
     if (finalCollected > finalAmount + 0.01) complete = false;
 
-    // Physical collection of the actual final amount belongs to settlement day.
-    if (finalCollected > 0 && inRange(settlementDate))
-      add(cashMap, row.settlement?.method || row.settlement_started_method, finalCollected, 'cash');
-
-    // Recognize no more than the invoice total, only on settlement day.
+    // Reconcile the original deposit and final tender together on settlement day.
+    // Their original collection timestamps remain preserved in the Versements ledger.
     if (inRange(settlementDate)) {
+      if (initialCollected > 0) add(cashMap, row.initial_method, initialCollected, 'cash');
+      if (finalCollected > 0) add(cashMap, row.settlement?.method || row.settlement_started_method, finalCollected, 'cash');
+      // Recognize no more than the invoice total, only on settlement day.
       if (initial > 0) add(saleMap, row.initial_method, initial, 'sale');
       if (finalAmount > 0) add(saleMap, row.settlement?.method || row.settlement_started_method, finalAmount, 'sale');
     }
