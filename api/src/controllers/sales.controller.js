@@ -2048,15 +2048,16 @@ class SalesController extends BaseController {
         { $unwind: '$return_refund_transactions' },
         { $addFields: {
           reportRefundDate: { $convert: { input: { $ifNull: ['$return_refund_transactions.created_at', '$return_refund_transactions.return_date'] }, to: 'date', onError: null, onNull: null } },
-          reportRefundAmount: { $convert: { input: '$return_refund_transactions.amount', to: 'double', onError: 0, onNull: 0 } },
+          reportRefundAmount: { $convert: { input: '$return_refund_transactions.amount', to: 'double', onError: null, onNull: null } },
           reportRefundMethod: { $toLower: { $ifNull: ['$return_refund_transactions.refund_method', ''] } },
         } },
         { $match: { $expr: { $and: [
           { $gte: ['$reportRefundDate', new Date(filteredDateRange.start_date)] },
           { $lt: ['$reportRefundDate', new Date(filteredDateRange.end_date)] },
         ] } } },
-        { $group: { _id: '$reportRefundMethod', amount: { $sum: '$reportRefundAmount' } } },
+        { $group: { _id: '$reportRefundMethod', amount: { $sum: { $ifNull: ['$reportRefundAmount', 0] } }, invalidAmountCount: { $sum: { $cond: [{ $or: [{ $eq: ['$reportRefundAmount', null] }, { $lt: ['$reportRefundAmount', 0] }] }, 1, 0] } } } },
       ]).toArray();
+      const refundDataComplete = refundRows.every(row => Number(row.invalidAmountCount || 0) === 0 && ['cash','espèces','especes','tpe','card','bank_transfer','baridimob'].includes(String(row._id || '').trim().toLowerCase()));
       const refundLabels = { cash: 'CASH', tpe: 'TPE', card: 'TPE', bank_transfer: 'BaridiMob', baridimob: 'BaridiMob', '': 'Remboursement non classé' };
       refundRows.forEach((row) => {
         const amount = roundToTwo(row.amount || 0);
@@ -2458,7 +2459,7 @@ class SalesController extends BaseController {
         license: { $in: licenseValues }, branch_id: { $in: branchValues },
       }).project({ _id: 1, register_id: 1, register_opendate: 1, register_closedate: 1, opening_float: 1, cashInOutDetail: 1 }).toArray();
       const registerCash = accountingEngine.summarizeCashRegisterSessions(cashRegisterSessions, reportStart, reportEnd);
-      const cashDataComplete = salesDataComplete && paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && !expenseTenderUnknown && !refundCashUnknown &&
+      const cashDataComplete = salesDataComplete && paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && refundDataComplete && !expenseTenderUnknown && !refundCashUnknown &&
         payrollComplete && payrollCashClassificationComplete && registerCash.complete;
       const cashAccounting = accountingEngine.calculateDailyClose({
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
@@ -2485,9 +2486,10 @@ class SalesController extends BaseController {
         sales_cash_total: cashSalesGross,
         sales_cash_gross_total: cashSalesGross,
         delivery_cod_sales_total: deliveryCodSalesTotal,
-        cash_refunds_total: cashRefunds,
-        electronic_refunds_total: electronicRefunds,
-        cash_returns_total: totalRefundsSigned,
+        cash_refunds_total: refundDataComplete ? cashRefunds : null,
+        electronic_refunds_total: refundDataComplete ? electronicRefunds : null,
+        cash_returns_total: refundDataComplete ? totalRefundsSigned : null,
+        refund_data_complete: refundDataComplete,
         credit_cash_collections_total: debtCashCollections,
         versement_payment_details: versementPaymentDetails,
         versement_payment_total: versementPaymentTotal,
@@ -2501,6 +2503,7 @@ class SalesController extends BaseController {
 
           ...(expenseTenderUnknown ? ['One or more expenses have no reliable payment method.'] : []),
           ...(refundCashUnknown ? ['One or more refunds have no reliable payment method.'] : []),
+          ...(!refundDataComplete ? ['One or more refund amounts or tender methods are invalid or missing.'] : []),
           ...(!paymentDataComplete ? ['One or more sale payment events have no reliable date, method or amount.'] : []),
           ...(!debtPaymentDataComplete ? ['One or more debt collections have no reliable payment method.'] : []),
           ...(!versementDataComplete ? ['One or more Versement payments have no reliable payment method.'] : []),
@@ -2580,8 +2583,8 @@ class SalesController extends BaseController {
           { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['sales', 'sale line cost snapshots / catalogue fallback'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'net_profit_total', label: 'Bénéfice net', formula: 'Bénéfice brut − dépenses − salaires − acomptes − primes.', result: netProfitTotal, components: { gross_profit: grossProfitTotal, expenses: expensesTotal, salaries: salaryPaymentsTotal, advances: salaryAdvancesTotal, bonuses: salaryPrimesTotal }, sources: ['expenses', 'hr_transactions'], complete: dailyAccounting.profitDataComplete, warnings: [...(!expenseDataComplete ? ['Montant d’une dépense invalide.'] : []), ...(!payrollComplete ? ['Certaines opérations RH ne sont pas rattachées à cette agence.'] : [])] },
           { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesGross, components: paymentDetails.filter(row => accountingEngine.isCashTender(row.payment_mode)), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
-          { key: 'cash_refunds_total', label: 'Remboursements espèces', formula: 'Remboursements de retours réglés en espèces, déduits une seule fois du tiroir.', result: cashRefunds, sources: ['sales.return_refund_transactions'], complete: !refundCashUnknown, warnings: refundCashUnknown ? ['Un remboursement ne possède pas de mode de paiement fiable.'] : [] },
-          { key: 'electronic_refunds_total', label: 'Remboursements TPE / BaridiMob', formula: 'Remboursements de retours versés par les moyens électroniques.', result: electronicRefunds, sources: ['sales.return_refund_transactions'], complete: !refundCashUnknown, warnings: refundCashUnknown ? ['Un remboursement ne possède pas de mode de paiement fiable.'] : [] },
+          { key: 'cash_refunds_total', label: 'Remboursements espèces', formula: 'Remboursements de retours réglés en espèces, déduits une seule fois du tiroir.', result: refundDataComplete ? cashRefunds : null, sources: ['sales.return_refund_transactions'], complete: refundDataComplete && !refundCashUnknown, warnings: refundDataComplete && !refundCashUnknown ? [] : ['Un remboursement possède un montant ou un mode de paiement non fiable.'] },
+          { key: 'electronic_refunds_total', label: 'Remboursements TPE / BaridiMob', formula: 'Remboursements de retours versés par les moyens électroniques.', result: refundDataComplete ? electronicRefunds : null, sources: ['sales.return_refund_transactions'], complete: refundDataComplete && !refundCashUnknown, warnings: refundDataComplete && !refundCashUnknown ? [] : ['Un remboursement possède un montant ou un mode de paiement non fiable.'] },
           { key: 'delivery_cod_sales_total', label: 'Livraison / COD (hors caisse)', formula: 'Paiements de vente Livraison / COD ; exclus des espèces attendues.', result: deliveryCodSalesTotal, sources: ['sales.payments', 'sales.multi_payment', 'sales.payment_mode'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['La répartition COD peut être partielle.'] },
           { key: 'tpe_sales', label: 'Ventes réglées par TPE', formula: 'Somme des paiements de vente classés TPE.', result: roundToTwo(paymentDetails.filter(row => accountingEngine.normalizeTenderName(row.payment_mode) === 'TPE').reduce((sum, row) => sum + auditNumber(row.sale_payment), 0)), components: paymentDetails.filter(row => accountingEngine.normalizeTenderName(row.payment_mode) === 'TPE'), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['La répartition TPE peut être partielle.'] },
           { key: 'baridimob_sales', label: 'Ventes réglées par BaridiMob', formula: 'Somme des paiements de vente classés BaridiMob.', result: roundToTwo(paymentDetails.filter(row => accountingEngine.normalizeTenderName(row.payment_mode) === 'BaridiMob').reduce((sum, row) => sum + auditNumber(row.sale_payment), 0)), components: paymentDetails.filter(row => accountingEngine.normalizeTenderName(row.payment_mode) === 'BaridiMob'), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['La répartition BaridiMob peut être partielle.'] },
