@@ -1284,7 +1284,7 @@ class RegisterRepository {
         const salesCollection = await this.model.getCollection('sales');
         const sales = await salesCollection
           .find({ _id: { $in: saleIds } })
-          .project({ items: 1, sales_total: 1, grand_total: 1, total: 1, multi_payment: 1, payment_mode: 1, payment_status: 1, payment_pending: 1, paid_amount: 1 })
+          .project({ items: 1, sale_original_snapshot: 1, sale_original_total: 1, sales_total: 1, grand_total: 1, total: 1, multi_payment: 1, payment_mode: 1, payment_status: 1, payment_pending: 1, paid_amount: 1 })
           .toArray();
         sales.forEach((sale) => salesById.set(String(sale._id), sale));
       }
@@ -1292,22 +1292,62 @@ class RegisterRepository {
       data.register_sales = (data.register_sales || []).map((entry) => {
         const id = String((entry && (entry.sales_id || entry.sale_id)) || '');
         const sale = salesById.get(id);
-        if (!sale) return entry;
-        const items = Array.isArray(sale.items) ? sale.items : [];
-        const costTotal = items.reduce((sum, item) => {
-          const lineCost = Number(item && item.company_price_total);
-          if (item && item.company_price_total != null && Number.isFinite(lineCost)) return sum + lineCost;
-          const rawUnitCost = item && (item.company_price ?? item.purchase_cost ?? item.cost_price);
-          const unitCost = Number(rawUnitCost);
-          const quantity = Number((item && (item.quantity || item.qty)) || 1);
-          return sum + (rawUnitCost != null && Number.isFinite(unitCost) ? unitCost * quantity : 0);
-        }, 0);
-        const total = parseRegisterAmount(sale.sales_total ?? sale.grand_total ?? sale.total ?? entry.register_amount ?? 0);
+        if (!sale) {
+          return {
+            ...entry,
+            sales_total: null,
+            grand_total: null,
+            cost_total: null,
+            cost_data_complete: false,
+            financial_data_complete: false,
+            financial_data_issue: 'sale_record_missing',
+          };
+        }
+
+        // The immutable invoice snapshot is the authority for historical COGS.
+        // Current catalogue prices are never substituted for missing old costs.
+        const items = Array.isArray(sale.sale_original_snapshot?.items)
+          ? sale.sale_original_snapshot.items
+          : Array.isArray(sale.items) ? sale.items : [];
+        let costTotal = 0;
+        let costDataComplete = items.length > 0;
+        for (const item of items) {
+          const quantityRaw = item?.quantity ?? item?.item_quantity ?? item?.qty;
+          const quantity = quantityRaw === null || quantityRaw === undefined || quantityRaw === ''
+            ? NaN : Number(quantityRaw);
+          if (!Number.isFinite(quantity) || quantity <= 0) {
+            costDataComplete = false;
+            continue;
+          }
+          const lineCostRaw = item?.company_price_total;
+          const lineCost = lineCostRaw === null || lineCostRaw === undefined || lineCostRaw === ''
+            ? NaN : parseRegisterAmount(lineCostRaw);
+          if (Number.isFinite(lineCost) && lineCost >= 0) {
+            costTotal += lineCost;
+            continue;
+          }
+          const unitCostRaw = item?.company_price ?? item?.item_company_price ??
+            item?.purchase_cost ?? item?.cost_price;
+          const unitCost = unitCostRaw === null || unitCostRaw === undefined || unitCostRaw === ''
+            ? NaN : parseRegisterAmount(unitCostRaw);
+          if (Number.isFinite(unitCost) && unitCost >= 0) costTotal += unitCost * quantity;
+          else costDataComplete = false;
+        }
+
+        const totalRaw = sale.sale_original_total ?? sale.sales_total ?? sale.grand_total ?? sale.total;
+        const total = totalRaw === null || totalRaw === undefined || totalRaw === ''
+          ? null : parseRegisterAmount(totalRaw);
+        const salesDataComplete = total !== null && Number.isFinite(total) && total >= 0;
+        const financialDataComplete = salesDataComplete && costDataComplete;
         return {
           ...entry,
-          sales_total: total,
-          grand_total: total,
-          cost_total: costTotal,
+          sales_total: salesDataComplete ? total : null,
+          grand_total: salesDataComplete ? total : null,
+          cost_total: costDataComplete ? Math.round(costTotal * 100) / 100 : null,
+          cost_data_complete: costDataComplete,
+          sales_data_complete: salesDataComplete,
+          financial_data_complete: financialDataComplete,
+          financial_data_issue: !salesDataComplete ? 'sale_total_missing' : !costDataComplete ? 'historical_cost_missing' : null,
           multi_payment: sale.multi_payment || entry.multi_payment || {},
           payment_mode: sale.payment_mode || entry.register_paymentmode || 'Cash',
           payment_status: sale.payment_status || '',
