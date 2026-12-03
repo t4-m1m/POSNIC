@@ -490,8 +490,10 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
 
     const total = parseAmount(row.sale_total);
     const initialRaw = row.initial_recorded_amount ?? row.initial_amount ?? 0;
-    const initial = Number.isFinite(total) && total >= 0
-      ? Math.min(total, Math.max(0, parseAmount(initialRaw) || 0))
+    const initialParsed = initialRaw === null || initialRaw === undefined || initialRaw === ''
+      ? 0 : parseAmount(initialRaw);
+    const initial = Number.isFinite(total) && total >= 0 && Number.isFinite(initialParsed)
+      ? Math.min(total, Math.max(0, initialParsed))
       : NaN;
     if (!Number.isFinite(initial) || !Number.isFinite(total)) {
       complete = false;
