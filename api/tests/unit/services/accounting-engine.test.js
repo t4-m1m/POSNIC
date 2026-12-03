@@ -334,6 +334,15 @@ describe('sale payment event classification', () => {
     }], start, end);
     expect(result.complete).toBe(false);
   });
+
+  test('marks negative sale payment amounts incomplete instead of silently dropping them', () => {
+    const result = aggregateSalePaymentEvents([{
+      date: start,
+      payments: [{ amount: -25, method: 'cash', date: start }],
+    }], start, end);
+    expect(result.complete).toBe(false);
+    expect(result.details).toEqual([]);
+  });
 });
 
 
