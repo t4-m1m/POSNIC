@@ -57,3 +57,23 @@
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-good{background:#DDF6EB!important;color:#086344!important}
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-low{background:#FFF1CE!important;color:#805500!important}
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-empty{background:#FDE8E8!important;color:#9B2424!important}
+
+/* Sidebar refresh 65 — consistent iconography and quiet, accessible active navigation. */
+.rail .nav .nav-primary,.rail .rail-bottom button{color:#536A80!important;border-color:transparent!important;background:transparent!important;transition:background-color .16s ease,border-color .16s ease,color .16s ease!important}
+.rail .nav .nav-primary:hover,.rail .rail-bottom button:hover{background:#F4F8FD!important;border-color:#E6EFF8!important;color:#315F89!important}
+.rail .nav .nav-primary.active,.rail .rail-bottom .nav-primary.active{background:#EEF6FF!important;border-color:#D8E9F8!important;color:#24577F!important;font-weight:750!important;box-shadow:inset 3px 0 0 #8ABBE6!important}
+.rail .nav .nav-primary .ico,.rail .rail-bottom .ico{background:#F1F7FD!important;border:1px solid #E1EDF8!important;color:#3976A8!important;box-shadow:none!important}
+.rail .nav .nav-primary.active .ico,.rail .rail-bottom .nav-primary.active .ico{background:#E5F1FC!important;border-color:#D2E5F6!important;color:#2F6F9F!important;box-shadow:none!important}
+.rail .nav .nav-primary.active .nav-icon,.rail .rail-bottom button:focus-visible .nav-icon{stroke-width:2!important}
+.rail .nav .nav-icon,.rail .rail-bottom .nav-icon{width:21px!important;height:21px!important;stroke-width:1.85!important}
+.rail .nav .nav-subnav button.active{background:#F4F8FD!important;color:#315F89!important;font-weight:700!important}
+.rail .nav .nav-subnav button.active .nav-submark{background:#79AEDA!important;box-shadow:0 0 0 3px #E6F1FB!important}
+.rail .nav .nav-primary:focus-visible,.rail .rail-bottom button:focus-visible{outline:2px solid #A9CBEA!important;outline-offset:2px!important}
+.rail .nav .nav-primary.active:hover{background:#EAF4FE!important;border-color:#CFE3F5!important}
+#app .products-workspace #product-results .pos-card-visual,
+#app .products-workspace #product-results .quick-item.pos-card-compact>.pos-card-visual,
+#app .products-workspace #product-results .product-photo,
+#app .products-workspace #product-results .product-fallback,
+#app .products-workspace #product-results .product-monogram{background:#EAF4FF!important}
+#app .products-workspace #product-results .product-monogram{border-color:#D3E7F8!important;color:#174B78!important}
+#app .products-workspace #product-results .product-monogram small{color:#426987!important}
