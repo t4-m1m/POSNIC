@@ -445,6 +445,7 @@ function reconstructOutstandingAsOf({
   }
 
   for (const row of versements) {
+    if (['cancelled', 'cancelling'].includes(String(row.status || '').toLowerCase())) continue;
     const saleKey = String(row.sale_key || row.sale_id || '');
     const saleDate = row.sale_date || saleDates[saleKey];
     if (!saleDate || !Number.isFinite(new Date(saleDate).getTime())) {
@@ -530,7 +531,6 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
 
   for (const row of versements) {
     const status = String(row.status || '').toLowerCase();
-    if (['cancelling'].includes(status)) continue;
 
     const total = parseAmount(row.sale_total);
     const initialRaw = row.initial_recorded_amount ?? row.initial_amount ?? 0;
@@ -555,7 +555,7 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
       else if (inRange(initialDate)) add(cashMap, row.initial_method, initialCollected, 'cash');
     }
 
-    const settled = status === 'settled' || !!row.settlement?.settled_at || !!row.settled_at;
+    const settled = !['cancelled', 'cancelling'].includes(status) && (status === 'settled' || !!row.settlement?.settled_at || !!row.settled_at);
     if (!settled) continue;
 
     const settlementDate = row.settlement?.settled_at || row.settled_at;
