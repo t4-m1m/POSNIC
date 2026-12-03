@@ -183,6 +183,22 @@ describe('accounting engine historical receivables', () => {
     expect(result.complete).toBe(true);
   });
 
+  test('reverses a started F6 final payment from receivables but flags unfinished recovery', () => {
+    const result = reconstructOutstandingAsOf({
+      end,
+      versements: [{
+        status: 'settling', sale_key: 'F6-SETTLING', sale_date: '2026-11-20T10:00:00Z',
+        sale_total: 100, initial_amount: 30, initial_recorded_amount: 30,
+        initial_collected_at: '2026-11-20T10:00:00Z', remaining: 70,
+        settlement_started_at: '2026-11-22T10:00:00Z', settlement_started_amount: 70,
+        settlement_started_method: 'cash',
+      }],
+    });
+    expect(result.amount).toBe(0);
+    expect(result.complete).toBe(false);
+    expect(result.unresolved).toBe(1);
+  });
+
   test('does not leave receivables for a cancelled F6 order whose ledger is retained', () => {
     const result = reconstructOutstandingAsOf({
       end,
