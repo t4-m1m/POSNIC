@@ -2307,7 +2307,7 @@ class SalesController extends BaseController {
               $convert: { input: '$date', to: 'date', onError: null, onNull: null },
             },
             reportSalaryAmount: {
-              $convert: { input: '$amount', to: 'double', onError: 0, onNull: 0 },
+              $convert: { input: '$amount', to: 'double', onError: null, onNull: null },
             },
           },
         },
@@ -2324,8 +2324,9 @@ class SalesController extends BaseController {
         {
           $group: {
             _id: { worker_name: '$worker_name', method: { $ifNull: ['$method', ''] }, notes: { $ifNull: ['$notes', ''] } },
-            amount: { $sum: '$reportSalaryAmount' },
+            amount: { $sum: { $ifNull: ['$reportSalaryAmount', 0] } },
             count: { $sum: 1 },
+            invalidAmountCount: { $sum: { $cond: [{ $or: [{ $eq: ['$reportSalaryAmount', null] }, { $lt: ['$reportSalaryAmount', 0] }] }, 1, 0] } },
           },
         },
         { $sort: { '_id.worker_name': 1 } },
@@ -2336,6 +2337,7 @@ class SalesController extends BaseController {
         notes: String(row._id?.notes || ''),
         amount: roundToTwo(row.amount || 0),
         count: Number(row.count) || 0,
+        invalid_amount_count: Number(row.invalidAmountCount) || 0,
       }));
       const salaryPaymentsTotal = roundToTwo(
         salaryPaymentDetails.reduce((sum, row) => sum + row.amount, 0)
@@ -2344,7 +2346,7 @@ class SalesController extends BaseController {
         { $match: { license: { $in: licenseValues }, ...hrBranchScope, type: 'advance', cancelled_at: { $exists: false }, is_cancelled: { $ne: true } } },
         { $addFields: {
           reportAdvanceDate: { $convert: { input: '$date', to: 'date', onError: null, onNull: null } },
-          reportAdvanceAmount: { $convert: { input: '$amount', to: 'double', onError: 0, onNull: 0 } },
+          reportAdvanceAmount: { $convert: { input: '$amount', to: 'double', onError: null, onNull: null } },
         } },
         { $match: { $expr: { $and: [
           { $gte: ['$reportAdvanceDate', reportStart] },
@@ -2352,7 +2354,8 @@ class SalesController extends BaseController {
         ] } } },
         { $group: {
           _id: { worker_name: '$worker_name', method: { $ifNull: ['$method', ''] }, notes: { $ifNull: ['$notes', ''] } },
-          amount: { $sum: '$reportAdvanceAmount' }, count: { $sum: 1 },
+          amount: { $sum: { $ifNull: ['$reportAdvanceAmount', 0] } }, count: { $sum: 1 },
+          invalidAmountCount: { $sum: { $cond: [{ $or: [{ $eq: ['$reportAdvanceAmount', null] }, { $lt: ['$reportAdvanceAmount', 0] }] }, 1, 0] } },
         } },
         { $sort: { '_id.worker_name': 1 } },
       ]).toArray();
@@ -2362,6 +2365,7 @@ class SalesController extends BaseController {
         notes: String(row._id?.notes || ''),
         amount: roundToTwo(row.amount || 0),
         count: Number(row.count) || 0,
+        invalid_amount_count: Number(row.invalidAmountCount) || 0,
       }));
       const salaryAdvancesTotal = roundToTwo(salaryAdvanceDetails.reduce((sum, row) => sum + row.amount, 0));
 
@@ -2374,7 +2378,7 @@ class SalesController extends BaseController {
         } },
         { $addFields: {
           reportPrimeDate: { $convert: { input: '$date', to: 'date', onError: null, onNull: null } },
-          reportPrimeAmount: { $convert: { input: '$amount', to: 'double', onError: 0, onNull: 0 } },
+          reportPrimeAmount: { $convert: { input: '$amount', to: 'double', onError: null, onNull: null } },
         } },
         { $match: { $expr: { $and: [
           { $gte: ['$reportPrimeDate', reportStart] },
@@ -2382,7 +2386,8 @@ class SalesController extends BaseController {
         ] } } },
         { $group: {
           _id: { worker_name: '$worker_name', type: '$type', method: { $ifNull: ['$method', ''] }, notes: { $ifNull: ['$notes', ''] } },
-          amount: { $sum: '$reportPrimeAmount' }, count: { $sum: 1 },
+          amount: { $sum: { $ifNull: ['$reportPrimeAmount', 0] } }, count: { $sum: 1 },
+          invalidAmountCount: { $sum: { $cond: [{ $or: [{ $eq: ['$reportPrimeAmount', null] }, { $lt: ['$reportPrimeAmount', 0] }] }, 1, 0] } },
         } },
         { $sort: { '_id.worker_name': 1, '_id.type': 1 } },
       ]).toArray();
@@ -2393,12 +2398,14 @@ class SalesController extends BaseController {
         notes: String(row._id?.notes || ''),
         amount: roundToTwo(row.amount || 0),
         count: Number(row.count) || 0,
+        invalid_amount_count: Number(row.invalidAmountCount) || 0,
       }));
       const salaryPrimesTotal = roundToTwo(salaryPrimeDetails.reduce((sum, row) => sum + row.amount, 0));
       const payrollCashClassificationComplete = [
         ...salaryPaymentDetails, ...salaryAdvanceDetails, ...salaryPrimeDetails,
       ].every(row => String(row.method || '').trim() !== '');
-      const payrollComplete = payrollBranchComplete;
+      const payrollAmountDataComplete = [...salaryPaymentRows, ...salaryAdvanceRows, ...salaryPrimeRows].every(row => Number(row.invalidAmountCount || 0) === 0);
+      const payrollComplete = payrollBranchComplete && payrollAmountDataComplete;
       const dailyAccounting = accountingEngine.calculateDailyClose({
         salesTotal: Number.isFinite(Number(salesNetTotal)) ? salesNetTotal : null,
         costOfGoodsTotal,
@@ -2452,7 +2459,7 @@ class SalesController extends BaseController {
       }).project({ _id: 1, register_id: 1, register_opendate: 1, register_closedate: 1, opening_float: 1, cashInOutDetail: 1 }).toArray();
       const registerCash = accountingEngine.summarizeCashRegisterSessions(cashRegisterSessions, reportStart, reportEnd);
       const cashDataComplete = salesDataComplete && paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && !expenseTenderUnknown && !refundCashUnknown &&
-        payrollBranchComplete && payrollCashClassificationComplete && registerCash.complete;
+        payrollComplete && payrollCashClassificationComplete && registerCash.complete;
       const cashAccounting = accountingEngine.calculateDailyClose({
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
@@ -2499,6 +2506,7 @@ class SalesController extends BaseController {
           ...(!versementDataComplete ? ['One or more Versement payments have no reliable payment method.'] : []),
           ...(!registerCash.complete ? ['No reliable cash-register session or opening/movement history is available for this period.'] : []),
           ...(!payrollBranchComplete ? ['Legacy employee payments are not assigned to a branch.'] : []),
+          ...(!payrollAmountDataComplete ? ['One or more employee payment amounts are missing, invalid or negative.'] : []),
           ...(!payrollCashClassificationComplete ? ['One or more employee payments have no reliable tender method.'] : []),
         ],
         sales_count: salesCount,
@@ -2565,7 +2573,7 @@ class SalesController extends BaseController {
           { key: 'sales_total', label: 'Ventes nettes', formula: 'Ventes brutes − remises − retours.', result: salesNetTotal, rows: salesCount, sources: ['sales'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['L’historique des retours ou des ventes contient des données incomplètes.'] },
           { key: 'sales_count', label: 'Nombre de ventes', formula: 'Nombre de tickets de vente comptabilisés dans la période.', result: salesCount, sources: ['sales'], complete: true, warnings: [] },
           { key: 'expenses_total', label: 'Dépenses', formula: 'Somme des dépenses de type débit sur la période, hors entrées de fonds.', result: expensesTotal, components: { count: expensesCount }, sources: ['expenses.amount', 'expenses.type', 'expenses.date'], complete: expenseDataComplete, warnings: expenseDataComplete ? [] : ['Une dépense possède un montant invalide.'] },
-          { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollBranchComplete, warnings: payrollBranchComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence.'] },
+          { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
           { key: 'salary_advances_total', label: 'Acomptes employés', formula: 'Somme des transactions RH de type advance sur la période.', result: salaryAdvancesTotal, components: salaryAdvanceDetails, sources: ['hr_transactions[type=advance]'], complete: payrollBranchComplete, warnings: payrollBranchComplete ? [] : ['Des acomptes RH ne sont pas rattachés à cette agence.'] },
           { key: 'salary_primes_total', label: 'Primes employés', formula: 'Somme des transactions RH prime_weekly et prime_monthly sur la période.', result: salaryPrimesTotal, components: salaryPrimeDetails, sources: ['hr_transactions[type=prime_weekly|prime_monthly]'], complete: payrollBranchComplete, warnings: payrollBranchComplete ? [] : ['Des primes RH ne sont pas rattachées à cette agence.'] },
           { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des coûts historiques des lignes vendues + ajustements historiques validés − coût historique des retours.', result: costOfGoodsTotal, components: { known_or_estimated_sale_line_costs: costOfGoodsBase, edit_cost_adjustments: editCostAdjustmentTotal, returned_historical_cost_adjustment: returnCostAdjustmentTotal, estimated_lines: estimatedCostLines, unresolved_lines: unresolvedCostLines }, sources: ['sales.sale_original_snapshot.items', 'sales.items', 'sale_edit_adjustments', 'sales.items_return'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
