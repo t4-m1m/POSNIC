@@ -477,6 +477,7 @@ function reconstructOutstandingAsOf({
         // while flagging the receivable as provisional until recovery finishes.
         due = Math.max(0, due - startedAmount);
         complete = false;
+        unresolved += 1;
       }
     }
     total += Math.max(0, due - (editsAfter.get(saleKey) || 0) + (returnsAfter.get(saleKey) || 0));
