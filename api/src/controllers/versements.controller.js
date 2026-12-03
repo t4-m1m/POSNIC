@@ -421,6 +421,7 @@ exports.cancel = async (req,res) => {
       {_id:sale._id,versement_checkout:{$exists:true}},
       {$set:{
         versement_cancelled:true,
+        sale_process:'cancelled',
         sale_status:'cancelled',
         payment_status:'Cancelled',
         payment_pending:0,
