@@ -2032,7 +2032,8 @@ class SalesController extends BaseController {
         // recognizes them only when the full balance is settled and posts both
         // the initial tender and final tender to that settlement day.
         branch_id: { $in: branchValues },
-        status: { $nin: ['cancelled', 'cancelling'] },
+        // Include cancelled ledgers too: their deposits were real cash events,
+        // even though the cancelled order is not recognized as a sale.
         $or: [
           { initial_collected_at: { $gte: reportStart, $lt: reportEnd } },
           { initial_collected_at: { $exists: false }, created_at: { $gte: reportStart, $lt: reportEnd } },
