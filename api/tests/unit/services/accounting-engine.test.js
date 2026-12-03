@@ -150,6 +150,21 @@ describe('accounting engine daily close', () => {
     expect(result).toMatchObject({ openingBalance: 0, otherCashOutflows: 0, complete: true, unresolved: 0 });
   });
 
+  test('calculates expected drawer cash from sales, settled F6 and cash debt collections', () => {
+    const result = calculateDailyClose({
+      salesTotal: 363200, costOfGoodsTotal: 195094, costDataComplete: true,
+      expensesTotal: 0, salaryPaymentsTotal: 0, salaryAdvancesTotal: 0, salaryPrimesTotal: 0,
+      expensesComplete: true, payrollComplete: true, cashDataComplete: true,
+      cash: {
+        openingBalance: 0, otherCashOutflows: 0, cashSales: 275800,
+        cashVersements: 32400, cashCreditCollections: 3200,
+        cashExpenses: 0, cashSalaries: 0, cashAdvances: 0, cashBonuses: 0, cashRefunds: 0,
+      },
+    });
+    expect(result.cashExpected).toBe(311400);
+    expect(result.cashDataComplete).toBe(true);
+  });
+
   test('classifies credit and avoir returns separately from physical refunds', () => {
     const { classifyRefundTender } = require('../../../src/services/accounting-engine');
     expect(classifyRefundTender('cash')).toBe('CASH');
