@@ -228,7 +228,8 @@ function calculateDailyClose(input = {}) {
   const cost = asAmount(input.costOfGoodsTotal);
   const costAvailable = cost !== null && salesTotal !== null;
   const costComplete = input.costDataComplete === true && costAvailable;
-  const grossProfit = costAvailable ? round2(salesTotal - cost) : null;
+  // Never publish a profit figure from a partial or estimated COGS subtotal.
+  const grossProfit = costComplete ? round2(salesTotal - cost) : null;
 
   const expenses = asAmount(input.expensesTotal);
   const salaries = asAmount(input.salaryPaymentsTotal);
@@ -240,14 +241,16 @@ function calculateDailyClose(input = {}) {
     input.expensesComplete !== false &&
     input.payrollComplete !== false &&
     netProfitAvailable;
-  // Preserve the arithmetic result when inputs exist, while keeping the
-  // completeness flag separate so estimated/incomplete records are disclosed.
-  const netProfit = netProfitAvailable
+  // Net profit is an official figure only when every required input is
+  // complete. A partial amount is not safe to present as the store's profit.
+  const netProfit = profitComplete
     ? round2(grossProfit - expenses - salaries - advances - bonuses)
     : null;
 
   const cash = input.cash || {};
   const cashKeys = [
+    'openingBalance',
+    'otherCashOutflows',
     'cashSales',
     'cashVersements',
     'cashCreditCollections',
@@ -259,11 +262,11 @@ function calculateDailyClose(input = {}) {
   ];
   const cashInputsAvailable = cashKeys.every((key) => finite(cash[key]));
   const cashComplete = input.cashDataComplete === true && cashInputsAvailable;
-  // Always return the arithmetic result when every component has a numeric
-  // value. Completeness remains a separate trust flag: the UI can show the
-  // provisional amount and explain missing register/payment evidence.
-  const expectedCash = cashInputsAvailable
+  // Expected drawer cash includes the opening float and all classified
+  // non-ledger cash movements. Never show a provisional number as verified.
+  const expectedCash = cashComplete
     ? round2(
+        parseAmount(cash.openingBalance) +
         parseAmount(cash.cashSales) +
         parseAmount(cash.cashVersements) +
         parseAmount(cash.cashCreditCollections) -
@@ -271,7 +274,8 @@ function calculateDailyClose(input = {}) {
         parseAmount(cash.cashExpenses) -
         parseAmount(cash.cashSalaries) -
         parseAmount(cash.cashAdvances) -
-        parseAmount(cash.cashBonuses)
+        parseAmount(cash.cashBonuses) -
+        parseAmount(cash.otherCashOutflows)
       )
     : null;
 
@@ -449,7 +453,12 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
   const startTime = new Date(start).getTime(), endTime = new Date(end).getTime();
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime)
     throw new Error('Valid Versement payment-event date boundaries are required.');
-  const map = new Map();
+
+  // Sale recognition and physical cash collection are different timelines:
+  // the complete F6 sale is recognized on settlement day, while each tender
+  // affects the drawer only on the date that money was actually received.
+  const saleMap = new Map();
+  const cashMap = new Map();
   let complete = true;
   const timeOf = (value) => {
     if (value && typeof value === 'object' && !(value instanceof Date))
@@ -461,7 +470,7 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
     const time = timeOf(value);
     return Number.isFinite(time) && time >= startTime && time < endTime;
   };
-  const add = (method, amount) => {
+  const add = (map, method, amount, field) => {
     const value = parseAmount(amount);
     const tender = normalizeTenderName(method);
     if (!Number.isFinite(value) || value < 0 || !method || tender === 'Non classé') {
@@ -474,19 +483,10 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
     row.count += 1;
     map.set(tender, row);
   };
+
   for (const row of versements) {
-    if (['cancelled', 'cancelling'].includes(String(row.status || '').toLowerCase())) continue;
-    const settled = String(row.status || '').toLowerCase() === 'settled' ||
-      !!row.settlement?.settled_at || !!row.settled_at;
-    // A Versement is one sale, recognized only on the day its balance is fully
-    // settled. Earlier deposits must not appear in daily sales or cash closing.
-    if (!settled) continue;
-    const settlementDate = row.settlement?.settled_at || row.settled_at;
-    if (!settlementDate || !Number.isFinite(timeOf(settlementDate))) {
-      complete = false;
-      continue;
-    }
-    if (!inRange(settlementDate)) continue;
+    const status = String(row.status || '').toLowerCase();
+    if (['cancelling'].includes(status)) continue;
 
     const total = parseAmount(row.sale_total);
     const initialRaw = row.initial_recorded_amount ?? row.initial_amount ?? 0;
@@ -497,12 +497,23 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
       complete = false;
       continue;
     }
+
+    // Record the deposit as a cash movement on its real collection date,
+    // even while the F6 sale is still pending or has later been cancelled.
     if (initial > 0) {
       const initialDate = row.initial_collected_at || row.created_at;
       if (!initialDate || !Number.isFinite(timeOf(initialDate))) complete = false;
-      add(row.initial_method, initial);
+      else if (inRange(initialDate)) add(cashMap, row.initial_method, initial, 'cash');
     }
 
+    const settled = status === 'settled' || !!row.settlement?.settled_at || !!row.settled_at;
+    if (!settled) continue;
+
+    const settlementDate = row.settlement?.settled_at || row.settled_at;
+    if (!settlementDate || !Number.isFinite(timeOf(settlementDate))) {
+      complete = false;
+      continue;
+    }
     const settlementAmountRaw = row.settlement?.amount;
     const finalAmount = settlementAmountRaw !== undefined && settlementAmountRaw !== null && settlementAmountRaw !== ''
       ? parseAmount(settlementAmountRaw)
@@ -511,15 +522,28 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
       complete = false;
       continue;
     }
-    if (finalAmount > 0) add(row.settlement?.method || row.settlement_started_method, finalAmount);
+
+    // Physical collection of the final balance belongs to settlement day.
+    if (finalAmount > 0 && inRange(settlementDate))
+      add(cashMap, row.settlement?.method || row.settlement_started_method, finalAmount, 'cash');
+
+    // Recognize the full order only on the final settlement day. The initial
+    // deposit retains its original tender label in this sale breakdown.
+    if (inRange(settlementDate)) {
+      if (initial > 0) add(saleMap, row.initial_method, initial, 'sale');
+      if (finalAmount > 0) add(saleMap, row.settlement?.method || row.settlement_started_method, finalAmount, 'sale');
+    }
     const recognized = round2(initial + finalAmount);
     if (Math.abs(recognized - total) > 0.01) complete = false;
   }
-  const details = Array.from(map.values()).filter(row => row.amount > 0);
+
+  const details = Array.from(saleMap.values()).filter(row => row.amount > 0);
+  const cashDetails = Array.from(cashMap.values()).filter(row => row.amount > 0);
   return {
     details,
     total: round2(details.reduce((sum, row) => sum + row.amount, 0)),
-    cashTotal: round2(details.filter(row => isCashTender(row.payment_mode)).reduce((sum, row) => sum + row.amount, 0)),
+    cashDetails,
+    cashTotal: round2(cashDetails.filter(row => isCashTender(row.payment_mode)).reduce((sum, row) => sum + row.amount, 0)),
     complete,
   };
 }
