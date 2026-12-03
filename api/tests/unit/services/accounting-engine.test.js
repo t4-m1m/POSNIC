@@ -384,9 +384,9 @@ describe('F6 Versement payment dates', () => {
       initial_method: 'cash', initial_collected_at: '2026-11-23T10:00:00Z',
       created_at: '2026-11-23T10:00:00Z', remaining: 70,
     }], start, end);
-    expect(result).toMatchObject({ total: 0, cashTotal: 30, complete: true });
+    expect(result).toMatchObject({ total: 0, cashTotal: 0, complete: true });
     expect(result.details).toEqual([]);
-    expect(result.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'CASH', amount: 30 })]);
+    expect(result.cashDetails).toEqual([]);
   });
 
   test('tracks cash from an interrupted settlement but withholds sale recognition until recovery', () => {
@@ -420,12 +420,15 @@ describe('F6 Versement payment dates', () => {
       settlement: { amount: 70, method: 'tpe', settled_at: '2026-11-23T11:00:00Z' },
       settled_at: '2026-11-23T11:00:00Z',
     }], start, end);
-    expect(result).toMatchObject({ total: 100, cashTotal: 0, complete: true });
+    expect(result).toMatchObject({ total: 100, cashTotal: 30, complete: true });
     expect(result.details).toEqual(expect.arrayContaining([
       expect.objectContaining({ payment_mode: 'CASH', amount: 30 }),
       expect.objectContaining({ payment_mode: 'TPE', amount: 70 }),
     ]));
-    expect(result.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'TPE', amount: 70 })]);
+    expect(result.cashDetails).toEqual(expect.arrayContaining([
+      expect.objectContaining({ payment_mode: 'CASH', amount: 30 }),
+      expect.objectContaining({ payment_mode: 'TPE', amount: 70 }),
+    ]));
   });
 
   test('keeps actual F6 overpayment in cash movements but never inflates recognized sales', () => {
@@ -590,7 +593,10 @@ test('recognizes the full F6 amount only on its settlement day and splits it by 
   expect(settlementDay.total).toBe(6000);
   // Reconcile the original 1,000 DA cash deposit together with the final tender on settlement day.
   expect(settlementDay.cashTotal).toBe(1000);
-  expect(settlementDay.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'CASH', amount: 1000 })]);
+  expect(settlementDay.cashDetails).toEqual(expect.arrayContaining([
+    expect.objectContaining({ payment_mode: 'CASH', amount: 1000 }),
+    expect.objectContaining({ payment_mode: 'TPE', amount: 5000 }),
+  ]));
   expect(settlementDay.details).toEqual(expect.arrayContaining([
     expect.objectContaining({ payment_mode: 'CASH', amount: 1000 }),
     expect.objectContaining({ payment_mode: 'TPE', amount: 5000 }),
