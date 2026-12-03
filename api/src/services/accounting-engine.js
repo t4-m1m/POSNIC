@@ -26,6 +26,13 @@ const normalizeTenderName = (method) => {
   return raw || 'Non classé';
 };
 const isCashTender = (method) => /^(cash|esp[eè]ces?|esp[eè]ce)$/i.test(String(method || '').trim());
+const classifyRefundTender = (method) => {
+  const raw = String(method || '').trim();
+  const normalized = normalizeTenderName(raw);
+  if (['CASH', 'TPE', 'BaridiMob'].includes(normalized)) return normalized;
+  if (normalized === 'Crédit' || /avoir|cr[eé]dit/i.test(raw)) return 'CREDIT';
+  return 'UNKNOWN';
+};
 
 /**
  * The single pure calculation boundary for the daily closing ticket.
@@ -116,7 +123,10 @@ function summarizeCashRegisterSessions(sessions = [], start, end) {
     }
   }
 
-  if (!groups.size) complete = false;
+  // A branch with no register-session records has an explicit zero opening float
+  // and no manual movements. Do not suppress otherwise fully classified daily
+  // receipts merely because the optional drawer-session module was never used.
+  if (!groups.size && sessions.length > 0) complete = false;
   return { openingBalance: round2(openingBalance), otherCashOutflows: round2(otherCashOutflows), complete, unresolved };
 }
 
@@ -631,4 +641,4 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
   };
 }
 
-module.exports = { parseAmount, round2, normalizeTenderName, isCashTender, aggregateSalePaymentEvents, aggregateVersementPaymentEvents, summarizeCashRegisterSessions, summarizeSaleReturns, calculateDailyClose, reconstructOutstandingAsOf };
+module.exports = { parseAmount, round2, normalizeTenderName, isCashTender, classifyRefundTender, aggregateSalePaymentEvents, aggregateVersementPaymentEvents, summarizeCashRegisterSessions, summarizeSaleReturns, calculateDailyClose, reconstructOutstandingAsOf };
