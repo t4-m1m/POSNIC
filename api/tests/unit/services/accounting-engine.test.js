@@ -361,6 +361,17 @@ describe('F6 Versement payment dates', () => {
     expect(result.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'CASH', amount: 30 })]);
   });
 
+  test('keeps a cancelled F6 deposit as a real cash event without recognizing a sale', () => {
+    const result = aggregateVersementPaymentEvents([{
+      status: 'cancelled', sale_total: 100, initial_recorded_amount: 30,
+      initial_method: 'cash', initial_collected_at: '2026-11-23T10:00:00Z',
+      remaining: 70,
+    }], start, end);
+    expect(result.total).toBe(0);
+    expect(result.cashTotal).toBe(30);
+    expect(result.complete).toBe(true);
+  });
+
   test('recognizes the full sale on settlement day but only current-day cash in drawer', () => {
     const result = aggregateVersementPaymentEvents([{
       status: 'settled', sale_total: 100, initial_amount: 30, initial_recorded_amount: 30,
