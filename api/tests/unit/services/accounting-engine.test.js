@@ -22,7 +22,7 @@ describe('accounting engine daily close', () => {
     expect(result.netProfitTotal).toBe(200);
   });
 
-  test('shows provisional profit arithmetic when cost is known but not fully verified', () => {
+  test('withholds profit when historical cost is not fully verified', () => {
     const result = calculateDailyClose({
       salesTotal: 1000, costOfGoodsTotal: 600, costDataComplete: false,
       expensesTotal: 50, expensesComplete: true,
@@ -30,8 +30,8 @@ describe('accounting engine daily close', () => {
       payrollComplete: true,
     });
     expect(result.costOfGoodsTotal).toBe(600);
-    expect(result.grossProfitTotal).toBe(400);
-    expect(result.netProfitTotal).toBe(200);
+    expect(result.grossProfitTotal).toBeNull();
+    expect(result.netProfitTotal).toBeNull();
     expect(result.costDataComplete).toBe(false);
     expect(result.profitDataComplete).toBe(false);
   });
@@ -51,7 +51,7 @@ describe('accounting engine daily close', () => {
     expect(result.netProfitTotal).toBeNull();
   });
 
-  test('calculates daily expected cash from daily cash receipts less daily cash outflows', () => {
+  test('calculates expected drawer cash including opening float and net manual movements', () => {
     const result = calculateDailyClose({
       salesTotal: 1000,
       costOfGoodsTotal: 400,
@@ -75,7 +75,7 @@ describe('accounting engine daily close', () => {
         otherCashOutflows: 10,
       },
     });
-    expect(result.cashExpected).toBe(305);
+    expect(result.cashExpected).toBe(795);
   });
 
   test('uses cash register opening float plus pre-day cash movements and only manual same-day movements', () => {
@@ -128,7 +128,7 @@ describe('accounting engine daily close', () => {
         otherCashOutflows: 0,
       },
     });
-    expect(result.cashExpected).toBe(13200);
+    expect(result.cashExpected).toBeNull();
     expect(result.cashDataComplete).toBe(false);
   });
 
@@ -320,22 +320,24 @@ describe('F6 Versement payment dates', () => {
       initial_method: 'cash', initial_collected_at: '2026-11-23T10:00:00Z',
       created_at: '2026-11-23T10:00:00Z', remaining: 70,
     }], start, end);
-    expect(result).toMatchObject({ total: 0, cashTotal: 0, complete: true });
+    expect(result).toMatchObject({ total: 0, cashTotal: 30, complete: true });
     expect(result.details).toEqual([]);
+    expect(result.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'CASH', amount: 30 })]);
   });
 
-  test('recognizes the full sale and both tender portions on the final settlement day', () => {
+  test('recognizes the full sale on settlement day but only current-day cash in drawer', () => {
     const result = aggregateVersementPaymentEvents([{
       status: 'settled', sale_total: 100, initial_amount: 30, initial_recorded_amount: 30,
       initial_method: 'cash', initial_collected_at: '2026-11-22T10:00:00Z',
       settlement: { amount: 70, method: 'tpe', settled_at: '2026-11-23T11:00:00Z' },
       settled_at: '2026-11-23T11:00:00Z',
     }], start, end);
-    expect(result).toMatchObject({ total: 100, cashTotal: 30, complete: true });
+    expect(result).toMatchObject({ total: 100, cashTotal: 0, complete: true });
     expect(result.details).toEqual(expect.arrayContaining([
       expect.objectContaining({ payment_mode: 'CASH', amount: 30 }),
       expect.objectContaining({ payment_mode: 'TPE', amount: 70 }),
     ]));
+    expect(result.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'TPE', amount: 70 })]);
   });
 
   test('counts both deposit and final payment when both were received on the same day', () => {
@@ -443,13 +445,13 @@ describe('fourteen-day business accounting regression fixture', () => {
       expect(payments.details.reduce((sum, row) => sum + row.sale_payment, 0)).toBe(100);
       expect(result.grossProfitTotal).toBe(400);
       expect(result.netProfitTotal).toBe(200);
-      expect(result.cashExpected).toBe(305);
+      expect(result.cashExpected).toBe(805);
       return result;
     });
     expect(daily).toHaveLength(14);
     expect(daily.reduce((sum, row) => sum + row.grossProfitTotal, 0)).toBe(5600);
     expect(daily.reduce((sum, row) => sum + row.netProfitTotal, 0)).toBe(2800);
-    expect(daily.reduce((sum, row) => sum + row.cashExpected, 0)).toBe(4270);
+    expect(daily.reduce((sum, row) => sum + row.cashExpected, 0)).toBe(11270);
     const returned = summarizeSaleReturns([{
       sales_id: 'LEGACY-RETURN-14D',
       sale_original_snapshot: { items: [{ item_id: 'legacy-item', item_quantity: 2, company_price_total: 40 }] },
