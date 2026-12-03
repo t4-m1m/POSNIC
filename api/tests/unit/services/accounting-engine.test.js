@@ -583,16 +583,24 @@ test('recognizes the full F6 amount only on its settlement day and splits it by 
   }];
   const advanceDay = aggregateVersementPaymentEvents(versement, '2026-11-05T00:00:00Z', '2026-11-06T00:00:00Z');
   expect(advanceDay.total).toBe(0);
-  expect(advanceDay.cashTotal).toBe(1000);
-  expect(advanceDay.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'CASH', amount: 1000 })]);
+  // The deposit remains visible in Versements but is held out of the daily drawer total.
+  expect(advanceDay.cashTotal).toBe(0);
+  expect(advanceDay.cashDetails).toEqual([]);
   const settlementDay = aggregateVersementPaymentEvents(versement, '2026-11-07T00:00:00Z', '2026-11-08T00:00:00Z');
   expect(settlementDay.total).toBe(6000);
-  // The initial cash deposit is recognized as sale revenue on settlement day,
-  // but it must not be counted again as cash received on that day.
-  expect(settlementDay.cashTotal).toBe(0);
-  expect(settlementDay.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'TPE', amount: 5000 })]);
+  // Reconcile the original 1,000 DA cash deposit together with the final tender on settlement day.
+  expect(settlementDay.cashTotal).toBe(1000);
+  expect(settlementDay.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'CASH', amount: 1000 })]);
   expect(settlementDay.details).toEqual(expect.arrayContaining([
     expect.objectContaining({ payment_mode: 'CASH', amount: 1000 }),
     expect.objectContaining({ payment_mode: 'TPE', amount: 5000 }),
   ]));
+});
+
+
+test('treats omitted legacy cash movement arrays as empty when register opening is valid', () => {
+  const result = require('../../../src/services/accounting-engine').summarizeCashRegisterSessions([
+    { register_id: 'legacy-register', register_opendate: '2026-11-23T08:00:00Z', register_closedate: '2026-11-23T20:00:00Z', opening_float: 500 },
+  ], '2026-11-23T00:00:00Z', '2026-11-24T00:00:00Z');
+  expect(result).toMatchObject({ openingBalance: 500, otherCashOutflows: 0, complete: true, unresolved: 0 });
 });
