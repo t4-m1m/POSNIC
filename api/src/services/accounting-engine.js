@@ -18,8 +18,8 @@ const normalizeTenderName = (method) => {
   const raw = String(method || '').trim();
   const key = raw.toLowerCase().replaceAll(' ', '').replaceAll('_', '').replaceAll('-', '');
   if (['cash','especes','espèce','espèces'].includes(key)) return 'CASH';
-  if (['card','tpe','carte'].includes(key)) return 'TPE';
-  if (['banktransfer','baridimob','baridi'].includes(key)) return 'BaridiMob';
+  if (['card','creditcard','tpe','carte'].includes(key)) return 'TPE';
+  if (['banktransfer','baridimob','baridi','transfer','virement','virementbancaire'].includes(key)) return 'BaridiMob';
   if (['credit','crédit'].includes(key)) return 'Crédit';
   if (['other','autre'].includes(key)) return 'Autre';
   return raw || 'Non classé';
@@ -125,8 +125,8 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
   const add = (method, amount) => {
     const normalized = normalizeTenderName(method);
     const value = parseAmount(amount);
-    if (!normalized || normalized === 'Non classé' || !Number.isFinite(value)) { complete = false; return; }
-    if (normalized === 'Crédit' || value <= 0) return;
+    if (!normalized || normalized === 'Non classé' || !Number.isFinite(value) || value < 0) { complete = false; return; }
+    if (normalized === 'Crédit' || value === 0) return;
     const row = map.get(normalized) || { payment_mode: normalized, sale_payment: 0, count: 0 };
     row.sale_payment = round2(row.sale_payment + value);
     row.count += 1;
