@@ -555,7 +555,22 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
       else if (inRange(initialDate)) add(cashMap, row.initial_method, initialCollected, 'cash');
     }
 
-    const settled = !['cancelled', 'cancelling'].includes(status) && (status === 'settled' || !!row.settlement?.settled_at || !!row.settled_at);
+    if (status === 'settling') {
+      const startedAt = row.settlement_started_at;
+      const startedAmount = parseAmount(row.settlement_started_amount);
+      if (!startedAt || !Number.isFinite(timeOf(startedAt)) || !Number.isFinite(startedAmount) || startedAmount < 0) {
+        complete = false;
+      } else if (startedAmount > 0 && inRange(startedAt)) {
+        add(cashMap, row.settlement_started_method, startedAmount, 'cash');
+      }
+      // The drawer event is recorded, but the ledger has not completed its
+      // sale/stock commit. Keep the day's cash result unavailable until retry
+      // recovery finalizes this settlement.
+      complete = false;
+    }
+
+    const settled = !['cancelled', 'cancelling', 'settling'].includes(status) &&
+      (status === 'settled' || !!row.settlement?.settled_at || !!row.settled_at);
     if (!settled) continue;
 
     const settlementDate = row.settlement?.settled_at || row.settled_at;
