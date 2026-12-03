@@ -1772,7 +1772,8 @@ class SalesController extends BaseController {
 
       const unresolvedCostLines = productDetails.reduce((sum, item) => sum + Number(item.unresolved_cost_lines || 0), 0);
       const estimatedCostLines = productDetails.reduce((sum, item) => sum + Number(item.estimated_cost_lines || 0), 0);
-      let costDataComplete = unresolvedCostLines === 0 && estimatedCostLines === 0 && editCostDataComplete;
+      const salesWithoutItemLines = salesPayments.filter(sale => !Array.isArray(sale.items) || sale.items.length === 0).length;
+      let costDataComplete = unresolvedCostLines === 0 && estimatedCostLines === 0 && salesWithoutItemLines === 0 && editCostDataComplete;
       const costOfGoodsBase = roundToTwo(
         productDetails.reduce((sum, item) => sum + Number(item.product_cost || 0), 0)
       );
@@ -2535,12 +2536,14 @@ class SalesController extends BaseController {
         discount_total: discountTotal,
         cost_of_goods_total: costOfGoodsTotal,
         cost_data_complete: costDataComplete,
-        cost_data_estimated: estimatedCostLines > 0 || unresolvedCostLines > 0 || !editCostDataComplete || (returnAdjustmentTotal > 0 && !returnSummary.costComplete),
+        cost_data_estimated: estimatedCostLines > 0 || unresolvedCostLines > 0 || salesWithoutItemLines > 0 || !editCostDataComplete || (returnAdjustmentTotal > 0 && !returnSummary.costComplete),
         estimated_cost_lines: estimatedCostLines,
         unresolved_cost_lines: unresolvedCostLines,
+        sales_without_item_lines: salesWithoutItemLines,
         cost_data_warnings: [
           ...(estimatedCostLines ? [`${estimatedCostLines} sale line(s) use the current catalogue cost because no historical cost snapshot exists; COGS and profit are estimates.`] : []),
           ...(unresolvedCostLines ? [`No usable cost was found for ${unresolvedCostLines} sale line(s), even in the current catalogue.`] : []),
+          ...(salesWithoutItemLines ? [`${salesWithoutItemLines} sale(s) have no persisted item lines; historical COGS cannot be verified.`] : []),
           ...(!editCostDataComplete ? ['One or more sale modifications have no historical cost adjustment; the known base cost is shown without the missing adjustment.'] : []),
           ...(returnAdjustmentTotal > 0 && !returnSummary.costComplete ? ['One or more return lines have no persisted historical cost snapshot; returned COGS is partial.'] : []),
         ],
@@ -2590,7 +2593,7 @@ class SalesController extends BaseController {
           { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
           { key: 'salary_advances_total', label: 'Acomptes employés', formula: 'Somme des transactions RH de type advance sur la période.', result: salaryAdvancesTotal, components: salaryAdvanceDetails, sources: ['hr_transactions[type=advance]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des acomptes RH ne sont pas rattachés à cette agence ou un montant RH est invalide.'] },
           { key: 'salary_primes_total', label: 'Primes employés', formula: 'Somme des transactions RH prime_weekly et prime_monthly sur la période.', result: salaryPrimesTotal, components: salaryPrimeDetails, sources: ['hr_transactions[type=prime_weekly|prime_monthly]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des primes RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
-          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des coûts historiques des lignes vendues + ajustements historiques validés − coût historique des retours.', result: costOfGoodsTotal, components: { known_or_estimated_sale_line_costs: costOfGoodsBase, edit_cost_adjustments: editCostAdjustmentTotal, returned_historical_cost_adjustment: returnCostAdjustmentTotal, estimated_lines: estimatedCostLines, unresolved_lines: unresolvedCostLines }, sources: ['sales.sale_original_snapshot.items', 'sales.items', 'sale_edit_adjustments', 'sales.items_return'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
+          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des coûts historiques des lignes vendues + ajustements historiques validés − coût historique des retours.', result: costOfGoodsTotal, components: { known_or_estimated_sale_line_costs: costOfGoodsBase, edit_cost_adjustments: editCostAdjustmentTotal, returned_historical_cost_adjustment: returnCostAdjustmentTotal, estimated_lines: estimatedCostLines, unresolved_lines: unresolvedCostLines, sales_without_item_lines: salesWithoutItemLines }, sources: ['sales.sale_original_snapshot.items', 'sales.items', 'sale_edit_adjustments', 'sales.items_return'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['sales', 'sale line cost snapshots / catalogue fallback'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'net_profit_total', label: 'Bénéfice net', formula: 'Bénéfice brut − dépenses − salaires − acomptes − primes.', result: netProfitTotal, components: { gross_profit: grossProfitTotal, expenses: expensesTotal, salaries: salaryPaymentsTotal, advances: salaryAdvancesTotal, bonuses: salaryPrimesTotal }, sources: ['expenses', 'hr_transactions'], complete: dailyAccounting.profitDataComplete, warnings: [...(!expenseDataComplete ? ['Montant d’une dépense invalide.'] : []), ...(!payrollComplete ? ['Certaines opérations RH ne sont pas rattachées à cette agence.'] : [])] },
           { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesGross, components: paymentDetails.filter(row => accountingEngine.isCashTender(row.payment_mode)), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
@@ -2649,6 +2652,7 @@ class SalesController extends BaseController {
           cost_data_estimated: responseData.cost_data_estimated,
           estimated_cost_lines: responseData.estimated_cost_lines,
           unresolved_cost_lines: responseData.unresolved_cost_lines,
+          sales_without_item_lines: responseData.sales_without_item_lines,
           cost_data_warnings: responseData.cost_data_warnings,
           gross_profit_total: responseData.gross_profit_total,
           net_profit_total: responseData.net_profit_total,
