@@ -742,6 +742,28 @@ describe('RegisterRepository', () => {
     });
   });
 
+  describe('_versementTenderTotalsForSession', () => {
+    test('uses actual cash received for deposits, not the invoice-capped sale value', async () => {
+      const rows = [{
+        register_id: FAKE_REG,
+        status: 'pending',
+        sale_total: 100,
+        initial_recorded_amount: 120,
+        initial_method: 'cash',
+        initial_collected_at: '2026-11-23T10:00:00Z',
+      }];
+      const collection = { find: jest.fn(() => mkChain(rows)) };
+      modelMock.getCollection = jest.fn().mockResolvedValue(collection);
+      const result = await repo._versementTenderTotalsForSession({
+        _id: FAKE_ID,
+        register_id: FAKE_REG,
+        branch_id: FAKE_BRANCH,
+        register_opendate: '2026-11-23T00:00:00Z',
+      }, new Date('2026-11-24T00:00:00Z'));
+      expect(result.cash).toBe(120);
+    });
+  });
+
   describe('registerCountedAmount', () => {
     test('pushes new counted amount', async () => {
       col.findOne.mockResolvedValue(null);
