@@ -20,6 +20,17 @@ function parseRegisterAmount(value) {
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : 0;
 }
+function parseRegisterAmountStrict(value) {
+  if (value && typeof value === 'object') value = value.amount ?? value.value ?? value.total ?? value.paid ?? value.sale_payment ?? value.$numberDecimal ?? value.$numberLong;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  let raw = String(value ?? '').trim().replace(/[^0-9,.-]/g, '');
+  if (!raw) return null;
+  const dot = raw.lastIndexOf('.'), comma = raw.lastIndexOf(',');
+  if (dot >= 0 && comma >= 0) raw = comma > dot ? raw.split('.').join('').replace(',', '.') : raw.replace(/,/g, '');
+  else if (comma >= 0) raw = raw.length - comma - 1 <= 2 ? raw.replace(',', '.') : raw.replace(/,/g, '');
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 function returnedItemCount(sale) {
   const direct = sale?.returned_items_count ?? sale?.registerItems_return_count ?? sale?.items_return_count ?? sale?.number_of_items_return;
   if (direct !== undefined && direct !== null && direct !== '') return parseRegisterAmount(direct);
@@ -1320,23 +1331,20 @@ class RegisterRepository {
             continue;
           }
           const lineCostRaw = item?.company_price_total;
-          const lineCost = lineCostRaw === null || lineCostRaw === undefined || lineCostRaw === ''
-            ? NaN : parseRegisterAmount(lineCostRaw);
+          const lineCost = parseRegisterAmountStrict(lineCostRaw) ?? NaN;
           if (Number.isFinite(lineCost) && lineCost >= 0) {
             costTotal += lineCost;
             continue;
           }
           const unitCostRaw = item?.company_price ?? item?.item_company_price ??
             item?.purchase_cost ?? item?.cost_price;
-          const unitCost = unitCostRaw === null || unitCostRaw === undefined || unitCostRaw === ''
-            ? NaN : parseRegisterAmount(unitCostRaw);
+          const unitCost = parseRegisterAmountStrict(unitCostRaw) ?? NaN;
           if (Number.isFinite(unitCost) && unitCost >= 0) costTotal += unitCost * quantity;
           else costDataComplete = false;
         }
 
         const totalRaw = sale.sale_original_total ?? sale.sales_total ?? sale.grand_total ?? sale.total;
-        const total = totalRaw === null || totalRaw === undefined || totalRaw === ''
-          ? null : parseRegisterAmount(totalRaw);
+        const total = parseRegisterAmountStrict(totalRaw);
         const salesDataComplete = total !== null && Number.isFinite(total) && total >= 0;
         const financialDataComplete = salesDataComplete && costDataComplete;
         return {
