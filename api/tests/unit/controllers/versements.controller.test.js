@@ -139,6 +139,7 @@ describe('Versement cancellation audit preservation', () => {
     expect(row.remaining).toBe(5000);
     expect(row.history.map(event => event.type)).toEqual(['initial', 'cancelled']);
     expect(sale.versement_cancelled).toBe(true);
+    expect(sale.sale_process).toBe('cancelled');
     expect(sale.payment_status).toBe('Cancelled');
     expect(versements.deleteOne).not.toHaveBeenCalled();
     expect(sales.deleteOne).not.toHaveBeenCalled();
