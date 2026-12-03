@@ -138,9 +138,19 @@ describe('accounting engine daily close', () => {
     expect(result.complete).toBe(true);
   });
 
-  test('marks the drawer unavailable when no matching register session exists', () => {
+  test('uses a zero opening float when the branch has no register-session records', () => {
     const result = require('../../../src/services/accounting-engine').summarizeCashRegisterSessions([], '2026-11-23T00:00:00Z', new Date('2026-11-24T00:00:00Z'));
-    expect(result.complete).toBe(false);
+    expect(result).toMatchObject({ openingBalance: 0, otherCashOutflows: 0, complete: true, unresolved: 0 });
+  });
+
+  test('classifies credit and avoir returns separately from physical refunds', () => {
+    const { classifyRefundTender } = require('../../../src/services/accounting-engine');
+    expect(classifyRefundTender('cash')).toBe('CASH');
+    expect(classifyRefundTender('TPE')).toBe('TPE');
+    expect(classifyRefundTender('BaridiMob')).toBe('BaridiMob');
+    expect(classifyRefundTender('Crédit')).toBe('CREDIT');
+    expect(classifyRefundTender('Avoir')).toBe('CREDIT');
+    expect(classifyRefundTender('')).toBe('UNKNOWN');
   });
 
   test('returns a provisional cash total when amounts are known but register evidence is incomplete', () => {
