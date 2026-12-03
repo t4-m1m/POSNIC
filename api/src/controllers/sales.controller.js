@@ -2039,6 +2039,7 @@ class SalesController extends BaseController {
           { initial_collected_at: { $exists: false }, created_at: { $gte: reportStart, $lt: reportEnd } },
           { 'settlement.settled_at': { $gte: reportStart, $lt: reportEnd } },
           { 'settlement.settled_at': { $exists: false }, settled_at: { $gte: reportStart, $lt: reportEnd } },
+          { status: 'settling', settlement_started_at: { $gte: reportStart, $lt: reportEnd } },
         ],
       }).toArray();
       const versementSummary = accountingEngine.aggregateVersementPaymentEvents(
