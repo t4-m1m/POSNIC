@@ -10,7 +10,7 @@ const appCss = readFileSync(new URL('frontend-v2/styles/app.css', root), 'utf8')
 const appJs = readFileSync(new URL('frontend-v2/core/app.js', root), 'utf8');
 
 test('Aurora Glass is loaded after the existing V2 layout and scroll styles while Light remains the default', () => {
-  assert.match(index, /glass-theme\.css\?v=2\.0\.0-rebrand\.63/);
+  assert.match(index, /glass-theme\.css\?v=2\.0\.0-rebrand\.64/);
   assert.ok(index.indexOf('scroll-recovery.css') < index.indexOf('glass-theme.css'));
   assert.match(index, /data-theme="light"/);
 });
