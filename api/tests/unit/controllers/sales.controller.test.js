@@ -1061,7 +1061,7 @@ describe('SalesController', () => {
         // The controller derives gross profit from the actual sale-payment rows,
         // not productAgg.totalAmount. Keep the sales fixture consistent with the
         // product aggregate so this test exercises a 1,000 sale less 400 COGS.
-        salesPayments: [{ sales_total: 1000, total: 1000, items: [] }],
+        salesPayments: [{ sales_total: 1000, total: 1000, items: [{ quantity: 2, company_price_total: 400 }] }],
         taxAgg: [], cancellationAgg: [],
       });
       try {
@@ -1140,7 +1140,8 @@ describe('SalesController', () => {
         ...q, starting_date: '2025-11-05', ending_date: '2025-11-05',
       } }), depositDay);
       expect(depositDay.json.mock.calls[0][0].data.versement_payment_total).toBe(0);
-      expect(depositDay.json.mock.calls[0][0].data.versement_settlement_cash_total).toBe(0);
+      expect(depositDay.json.mock.calls[0][0].data.versement_settlement_cash_total).toBe(1000);
+      expect(depositDay.json.mock.calls[0][0].data.versement_cash_collected_total).toBe(1000);
 
       const settlementDay = mockRes();
       await ctrl.dailySalesReports(mockReq({ query: {
@@ -1149,7 +1150,8 @@ describe('SalesController', () => {
       const data = settlementDay.json.mock.calls[0][0].data;
       expect(data.sales_total).toBe(6000);
       expect(data.versement_payment_total).toBe(6000);
-      expect(data.versement_settlement_cash_total).toBe(6000);
+      expect(data.versement_settlement_cash_total).toBe(5000);
+      expect(data.versement_cash_collected_total).toBe(5000);
       expect(data.versement_payment_details).toEqual([
         expect.objectContaining({ payment_mode: 'CASH', amount: 6000, count: 2 }),
       ]);
@@ -1212,7 +1214,9 @@ describe('SalesController', () => {
       await ctrl.dailySalesReports(mockReq({ query: {
         ...q, starting_date: '2025-11-12', ending_date: '2025-11-12',
       } }), collectionDay);
-      const collectionData = collectionDay.json.mock.calls[0][0].data;
+      const collectionResponse = collectionDay.json.mock.calls[0][0];
+      expect(collectionResponse).toMatchObject({ type: 'success' });
+      const collectionData = collectionResponse.data;
       expect(collectionData.sales_total).toBe(0);
       expect(collectionData.sales_cash_total).toBe(0);
       expect(collectionData.debt_payment_total).toBe(3000);
