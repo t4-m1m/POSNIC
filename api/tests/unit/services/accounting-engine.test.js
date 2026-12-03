@@ -113,6 +113,13 @@ describe('accounting engine daily close', () => {
     expect(result.complete).toBe(true);
   });
 
+  test('does not let sessions closed before the report day invalidate its zero opening baseline', () => {
+    const result = require('../../../src/services/accounting-engine').summarizeCashRegisterSessions([
+      { register_id: 'register-old', register_opendate: '2026-11-20T08:00:00Z', register_closedate: '2026-11-22T20:00:00Z', opening_float: 100, cashInOutDetail: [] },
+    ], '2026-11-23T00:00:00Z', '2026-11-24T00:00:00Z');
+    expect(result).toMatchObject({ openingBalance: 0, otherCashOutflows: 0, complete: true, unresolved: 0 });
+  });
+
   test('does not add a second cashier session opening float for the same physical register', () => {
     const result = require('../../../src/services/accounting-engine').summarizeCashRegisterSessions([
       {
