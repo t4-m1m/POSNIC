@@ -81,6 +81,7 @@ describe('accounting engine daily close', () => {
   test('uses cash register opening float plus pre-day cash movements and only manual same-day movements', () => {
     const result = require('../../../src/services/accounting-engine').summarizeCashRegisterSessions([
       {
+        register_id: 'register-a',
         register_opendate: '2026-11-20T08:00:00Z',
         register_closedate: '2026-11-25T20:00:00Z',
         opening_float: 100,
@@ -102,12 +103,38 @@ describe('accounting engine daily close', () => {
     const result = require('../../../src/services/accounting-engine').summarizeCashRegisterSessions([
       { register_closedate: '2026-11-22T20:00:00Z' },
       {
+        register_id: 'register-a',
         register_opendate: '2026-11-23T08:00:00Z',
         opening_float: 250,
         cashInOutDetail: [],
       },
     ], '2026-11-23T00:00:00Z', '2026-11-24T00:00:00Z');
     expect(result.openingBalance).toBe(250);
+    expect(result.complete).toBe(true);
+  });
+
+  test('does not add a second cashier session opening float for the same physical register', () => {
+    const result = require('../../../src/services/accounting-engine').summarizeCashRegisterSessions([
+      {
+        _id: 'session-1', register_id: 'register-a',
+        register_opendate: '2026-11-22T08:00:00Z',
+        register_closedate: '2026-11-23T12:00:00Z',
+        opening_float: 100,
+        cashInOutDetail: [
+          { date: '2026-11-22T18:00:00Z', cashin_amount: 20, cashout_amount: 5, source: 'manual' },
+          { date: '2026-11-23T09:00:00Z', cashin_amount: 0, cashout_amount: 10, source: 'manual' },
+        ],
+      },
+      {
+        _id: 'session-2', register_id: 'register-a',
+        register_opendate: '2026-11-23T12:30:00Z',
+        register_closedate: '2026-11-23T20:00:00Z',
+        opening_float: 105,
+        cashInOutDetail: [],
+      },
+    ], '2026-11-23T00:00:00Z', '2026-11-24T00:00:00Z');
+    expect(result.openingBalance).toBe(115);
+    expect(result.otherCashOutflows).toBe(10);
     expect(result.complete).toBe(true);
   });
 
