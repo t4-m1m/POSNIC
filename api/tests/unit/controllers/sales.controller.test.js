@@ -1074,8 +1074,8 @@ describe('SalesController', () => {
         expect(data.expenses_total).toBe(1250);
         expect(data.salary_payments_total).toBe(6500);
         expect(data.salary_payment_details).toEqual([
-          { worker_name: 'Samir', method: 'cash', notes: '', amount: 4000, count: 1 },
-          { worker_name: 'Nadia', method: 'bank', notes: '', amount: 2500, count: 1 },
+          { worker_name: 'Samir', method: 'cash', notes: '', amount: 4000, count: 1, invalid_amount_count: 0 },
+          { worker_name: 'Nadia', method: 'bank', notes: '', amount: 2500, count: 1, invalid_amount_count: 0 },
         ]);
         expect(dbCollections.hr_transactions.aggregate).toHaveBeenCalled();
       } finally {
@@ -1215,6 +1215,7 @@ describe('SalesController', () => {
         ...q, starting_date: '2025-11-12', ending_date: '2025-11-12',
       } }), collectionDay);
       const collectionResponse = collectionDay.json.mock.calls[0][0];
+      if (collectionResponse.type !== 'success') throw new Error('Collection-day report failed: ' + JSON.stringify(collectionResponse));
       expect(collectionResponse).toMatchObject({ type: 'success' });
       const collectionData = collectionResponse.data;
       expect(collectionData.sales_total).toBe(0);
