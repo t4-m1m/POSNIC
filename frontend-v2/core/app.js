@@ -109,35 +109,20 @@ const val=(o,...keys)=>{for(const k of keys){const v=o?.[k];if(v!==undefined&&v!
 const customerIdOf=v=>String(v&&typeof v==='object'?(typeof v.toHexString==='function'?v.toHexString():(v._id??v.id??v.$oid??'')):(v??'')).trim();
 const updateBridge=()=>window.electronAPI?.update||window.electron?.update||null;
 const iconPaths={
- 'cash-register':'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V4h10v3M3 11h18M7 14h2m3 0h2m3 0h1M8 20v2m8-2v2"/><path d="M9 4v3m6-3v3"/>',
- 'package-search':'<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.3 7.7 7.7 4.4 7.7-4.4M12 12.1V21"/><circle cx="17.5" cy="16.5" r="3.5"/><path d="m20 19 2 2"/>',
- 'shopping-cart':'<path d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.5L22 8H6"/><circle cx="10" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M9 11h9"/>',
- 'contact-round':'<circle cx="12" cy="8" r="3.5"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="M19 5.5a3 3 0 0 1 0 5.8M20 15a5.5 5.5 0 0 1 2 4"/>',
- 'truck':'<path d="M2.5 6.5h12v11h-12zM14.5 10h4l3 3.5v4h-7z"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M16 10v4h5"/>',
- 'route':'<circle cx="5" cy="18.5" r="2.2"/><circle cx="19" cy="5.5" r="2.2"/><path d="M5 16v-3a4 4 0 0 1 4-4h6a4 4 0 0 0 4-4"/><path d="m10 12 2 2 2-2"/>',
- 'chart':'<path d="M3 3v18h18"/><path d="m7 15 4-4 3 2 5-7"/><path d="M16 6h3v3"/>',
- 'briefcase-business':'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/>',
- settings:'<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1 1.4 2.4-2.4 2.4-2.5-1.4a8 8 0 0 1-2 .8l-.7 2.7h-3.4l-.7-2.7a8 8 0 0 1-2-.8l-2.5 1.4-2.4-2.4L3.7 15a8 8 0 0 1-.8-2l-2.7-.7V9l2.7-.7a8 8 0 0 1 .8-2L2.3 3.9l2.4-2.4 2.5 1.4a8 8 0 0 1 2-.8L9.9-.6h3.4l.7 2.7a8 8 0 0 1 2 .8l2.5-1.4 2.4 2.4L19.5 6a8 8 0 0 1 .8 2l2.7.7v3.4l-2.7.7a8 8 0 0 1-.9 2.2Z"/>',
- smartphone:'<rect x="6.5" y="2" width="11" height="20" rx="2.3"/><path d="M10 5h4m-2 13.5h.01"/>',
- sunMoon:'<circle cx="12" cy="12" r="3.8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4"/><path d="M19 14a6 6 0 0 1-9 5 7 7 0 0 0 9-5Z"/>',
- logOut:'<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
- pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
- boxes:'<path d="m3 7 6-3 6 3-6 3-6-3Zm6 3v7m6-10v7l-6 3-6-3V7"/><path d="m13 14 4-2 4 2-4 2-4-2Zm4 2v5m4-7v5l-4 2-4-2v-5"/>',
- users:'<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5"/>',
- terminal:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
- sliders:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
- whatsapp:'<path d="M20.5 3.5A10 10 0 0 0 4.2 15.6L3 21l5.5-1.2A10 10 0 1 0 20.5 3.5Z"/><path d="M8.5 8.2c.3-.7.6-.7 1-.7h.4c.2 0 .4 0 .6.5l.8 1.8c.1.3.1.5-.1.7l-.6.7c-.2.2-.2.4 0 .7.5.9 1.3 1.6 2.2 2.1.3.2.5.2.7 0l.8-.9c.2-.2.4-.3.7-.2l1.8.9c.3.1.5.2.5.4 0 .2-.1 1.1-.7 1.6-.5.5-1.2.8-2 .7-1.1-.1-2.4-.7-3.7-1.8-1.5-1.3-2.4-2.8-2.7-3.9-.3-1.1 0-2 .3-2.6Z"/>',
- store:'<path d="M3 10h18l-1.2-6H4.2L3 10Z"/><path d="M5 10v10h14V10M9 20v-6h6v6"/><path d="M3 10a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0"/>',
- 'shopping-basket':'<path d="m3 10 2 10h14l2-10H3Z"/><path d="m8 10 4-7 4 7M8 14v3m4-3v3m4-3v3"/>',
- 'users-round':'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0m.5-5a5 5 0 0 1 5.5 5"/>',
- 'package-check':'<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.3 7.7 7.7 4.4 7.7-4.4M12 12v9m-3-5 2 2 4-4"/>',
- 'chart-no-axes-combined':'<path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-7"/><path d="M16 6h4v4"/>',
- 'briefcase':'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>',
- sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/>',
- 'message-circle':'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3H13a8 8 0 0 1 8 8v.5Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>',
- 'log-out':'<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>'
+ 'shopping-cart':'<path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18"/><path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25"/><circle cx="18" cy="20" r="2"/><circle cx="8" cy="20" r="2"/>',
+ 'package-search':'<path d="M12 22V12"/><path d="m20.27 18.27 1.73 1.73"/><path d="M21 10.498V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l.98-.559"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 8.997 5.148"/><circle cx="18.5" cy="16.5" r="2.5"/>',
+ 'package-plus':'<path d="M12 22V12"/><path d="M16 17h6"/><path d="M19 14v6"/><path d="M21 10.535V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.675-.955"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 8.997 5.148"/>',
+ 'users-round':'<path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/>',
+ truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+ 'chart-no-axes-combined':'<path d="M12 16v5"/><path d="M16 14.639V21"/><path d="M20 10.656V21"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18.463V21"/><path d="M8 14.656V21"/>',
+ 'briefcase-business':'<path d="M12 12h.01"/><path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M22 13a18.15 18.15 0 0 1-20 0"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+ smartphone:'<rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2"/><path d="m4.93 4.93 1.41 1.41M17.66 17.66l1.41 1.41"/><path d="M2 12h2m16 0h2"/><path d="m6.34 17.66-1.41 1.41m14.14-14.14-1.41 1.41"/>',
+ settings:'<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+ 'message-circle':'<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+ 'log-out':'<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>'
 };
-function iconSvg(name){return '<svg class="nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||iconPaths.boxes)+'</svg>';}
+function iconSvg(name){return '<svg class="nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||iconPaths['package-search'])+'</svg>';}
 
 function statCard(label,value,index=0){const icons=['chart','boxes','users','truck','terminal','route','sliders'];return `<div class="stat"><div class="label">${esc(label.replace(/_/g,' '))}</div><div class="value">${typeof value==='number'&&/(commandes|ventes|articles|stock faible|clients|tickets|quantité)/i.test(label)?esc(value):typeof value==='number'?money(value):esc(value)}</div><span class="stat-icon tone-${index%7}">${iconSvg(icons[index%icons.length])}</span></div>`;}
 const fmtDate=v=>{const raw=v?.$date?.$numberLong??v?.$date??v?.$numberLong??v;const d=new Date(raw);return Number.isNaN(d.getTime())?'Date non renseignée':d.toLocaleString('fr-FR');};

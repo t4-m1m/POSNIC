@@ -1,12 +1,12 @@
 // SamarinaPOS V2 navigation contract. Settings is pinned in the rail footer.
 export const modules = [
-  { id: 'caisse', icon: 'store', label: 'Caisse', tabs: ['Vente', 'Historique des ventes'] },
-  { id: 'catalogue', icon: 'boxes', label: 'Catalogue & Stock', tabs: ['Catalogue Produits', 'Journal d’Inventaire', 'Alertes Stock Faible', 'Designer d’Étiquettes', 'Tableau de bord Catalogue', 'Studio IA Produit'] },
-  { id: 'achats', icon: 'shopping-basket', label: 'Achats', tabs: ['Nouvelle Réception / Facture', 'Historique des Achats'] },
+  { id: 'caisse', icon: 'shopping-cart', label: 'Caisse', tabs: ['Vente', 'Historique des ventes'] },
+  { id: 'catalogue', icon: 'package-search', label: 'Catalogue & Stock', tabs: ['Catalogue Produits', 'Journal d’Inventaire', 'Alertes Stock Faible', 'Designer d’Étiquettes', 'Tableau de bord Catalogue', 'Studio IA Produit'] },
+  { id: 'achats', icon: 'package-plus', label: 'Achats', tabs: ['Nouvelle Réception / Facture', 'Historique des Achats'] },
   { id: 'clients', icon: 'users-round', label: 'Clients & Crédits', tabs: ['Répertoire Clients', 'Suivi Crédits & Dettes', 'Règlements TPE / BaridiMob', 'Versements'] },
-  { id: 'zr-express', icon: 'package-check', label: 'ZR Express', tabs: ['Colis & Expéditions', 'Créer un Colis'] },
+  { id: 'zr-express', icon: 'truck', label: 'ZR Express', tabs: ['Colis & Expéditions', 'Créer un Colis'] },
   { id: 'rapports', icon: 'chart-no-axes-combined', label: 'Rapports & Clôture', tabs: ['Clôture de caisse · Ticket Studio', 'Tableau de bord & statistiques', 'Zakat'] },
-  { id: 'rh', icon: 'briefcase', label: 'RH & Salaires', tabs: ['Employés & Paie'] },
+  { id: 'rh', icon: 'briefcase-business', label: 'RH & Salaires', tabs: ['Employés & Paie'] },
   { id: 'parametres', icon: 'settings', label: 'Paramètres', tabs: ['Boutique & Général', 'Imprimantes & Ticket Studio', 'WhatsApp & Notifications', 'ZR Express API', 'Vendeurs & Utilisateurs', 'Mises à jour', 'Copilote IA'] }
 ];
 export const isAdminRole = user => {

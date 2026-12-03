@@ -58,22 +58,86 @@
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-low{background:#FFF1CE!important;color:#805500!important}
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-empty{background:#FDE8E8!important;color:#9B2424!important}
 
-/* Sidebar refresh 65 — consistent iconography and quiet, accessible active navigation. */
-.rail .nav .nav-primary,.rail .rail-bottom button{color:#536A80!important;border-color:transparent!important;background:transparent!important;transition:background-color .16s ease,border-color .16s ease,color .16s ease!important}
-.rail .nav .nav-primary:hover,.rail .rail-bottom button:hover{background:#F4F8FD!important;border-color:#E6EFF8!important;color:#315F89!important}
-.rail .nav .nav-primary.active,.rail .rail-bottom .nav-primary.active{background:#EEF6FF!important;border-color:#D8E9F8!important;color:#24577F!important;font-weight:750!important;box-shadow:inset 3px 0 0 #8ABBE6!important}
-.rail .nav .nav-primary .ico,.rail .rail-bottom .ico{background:#F1F7FD!important;border:1px solid #E1EDF8!important;color:#3976A8!important;box-shadow:none!important}
-.rail .nav .nav-primary.active .ico,.rail .rail-bottom .nav-primary.active .ico{background:#E5F1FC!important;border-color:#D2E5F6!important;color:#2F6F9F!important;box-shadow:none!important}
-.rail .nav .nav-primary.active .nav-icon,.rail .rail-bottom button:focus-visible .nav-icon{stroke-width:2!important}
-.rail .nav .nav-icon,.rail .rail-bottom .nav-icon{width:21px!important;height:21px!important;stroke-width:1.85!important}
-.rail .nav .nav-subnav button.active{background:#F4F8FD!important;color:#315F89!important;font-weight:700!important}
-.rail .nav .nav-subnav button.active .nav-submark{background:#79AEDA!important;box-shadow:0 0 0 3px #E6F1FB!important}
-.rail .nav .nav-primary:focus-visible,.rail .rail-bottom button:focus-visible{outline:2px solid #A9CBEA!important;outline-offset:2px!important}
-.rail .nav .nav-primary.active:hover{background:#EAF4FE!important;border-color:#CFE3F5!important}
+
+/* SamarinaPOS V2.0.0-rebrand.66 — official Lucide navigation, optically centered. */
+.rail .nav .nav-primary,.rail .rail-bottom>button{
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;
+  gap:11px!important;min-height:46px!important;height:46px!important;
+  border:1px solid transparent!important;border-radius:11px!important;
+  background:transparent!important;color:#52677D!important;
+  box-shadow:none!important;transform:none!important;filter:none!important;
+  transition:background-color .15s ease,border-color .15s ease,color .15s ease!important;
+}
+.rail .nav .nav-primary:hover,.rail .rail-bottom>button:hover{
+  background:#F5F8FC!important;border-color:#E7EDF4!important;color:#385B7C!important;
+  box-shadow:none!important;transform:none!important;
+}
+.rail .nav .nav-primary.active,.rail .rail-bottom>button.active{
+  background:#F0F5FA!important;border-color:#E2EAF2!important;color:#234D70!important;
+  font-weight:750!important;box-shadow:inset 2px 0 0 #86A9C8!important;
+  transform:none!important;filter:none!important;
+}
+.rail .nav .nav-primary .ico,.rail .rail-bottom>button .ico{
+  box-sizing:border-box!important;display:grid!important;place-items:center!important;
+  flex:0 0 36px!important;width:36px!important;height:36px!important;min-width:36px!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:9px!important;
+  background:#F3F7FB!important;color:#557895!important;
+  box-shadow:none!important;transform:none!important;filter:none!important;
+}
+.rail .nav .nav-primary.active .ico,.rail .rail-bottom>button.active .ico{
+  background:#E8F0F7!important;color:#315E82!important;border:0!important;
+  box-shadow:none!important;transform:none!important;
+}
+.rail .nav .nav-icon,.rail .rail-bottom .nav-icon{
+  display:block!important;width:21px!important;height:21px!important;min-width:21px!important;
+  stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important;stroke-linejoin:round!important;
+  fill:none!important;transform:none!important;filter:none!important;
+}
+.rail .nav .nav-label,.rail .rail-bottom .nav-label{
+  min-width:0!important;line-height:1.25!important;letter-spacing:0!important;
+}
+.rail .nav .nav-subnav button.active{
+  background:#F4F7FA!important;color:#315A7C!important;font-weight:700!important;
+}
+.rail .nav .nav-subnav button.active .nav-submark{
+  background:#8AA9C4!important;box-shadow:none!important;
+}
+.rail .nav .nav-primary:focus-visible,.rail .rail-bottom>button:focus-visible{
+  outline:2px solid #B8CADA!important;outline-offset:2px!important;
+}
+.rail .nav .nav-primary.active:hover,.rail .rail-bottom>button.active:hover{
+  background:#EDF3F8!important;border-color:#DCE7F0!important;box-shadow:inset 2px 0 0 #86A9C8!important;
+}
+.rail .nav .nav-primary:active,.rail .rail-bottom>button:active{
+  transform:none!important;box-shadow:none!important;
+}
+/* Cashier catalogue: every thumbnail state uses a visible ice-blue image well. */
 #app .products-workspace #product-results .pos-card-visual,
-#app .products-workspace #product-results .quick-item.pos-card-compact>.pos-card-visual,
-#app .products-workspace #product-results .product-photo,
-#app .products-workspace #product-results .product-fallback,
-#app .products-workspace #product-results .product-monogram{background:#EAF4FF!important}
-#app .products-workspace #product-results .product-monogram{border-color:#D3E7F8!important;color:#174B78!important}
-#app .products-workspace #product-results .product-monogram small{color:#426987!important}
+#app .products-workspace #product-results .pos-card-visual>.product-photo,
+#app .products-workspace #product-results .pos-card-visual>.product-image-fallback,
+#app .products-workspace #product-results .pos-card-visual .smart-product-badge,
+#app .products-workspace #product-results .pos-card-visual .product-monogram{
+  background:#E6F2FD!important;
+}
+#app .products-workspace #product-results .pos-card-visual{
+  border:1px solid #D2E4F3!important;border-radius:10px!important;
+}
+#app .products-workspace #product-results .pos-card-visual>.product-photo{
+  object-fit:contain!important;border-radius:9px!important;
+}
+#app .products-workspace #product-results .pos-card-visual>.product-image-fallback{
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;
+  border-radius:9px!important;
+}
+#app .products-workspace #product-results .pos-card-visual>.product-image-fallback[hidden]{display:none!important}
+#app .products-workspace #product-results .pos-card-visual .smart-product-badge{
+  width:100%!important;height:100%!important;display:flex!important;flex-direction:column!important;
+  align-items:center!important;justify-content:center!important;gap:5px!important;
+  padding:7px!important;background:transparent!important;color:#315E82!important;
+}
+#app .products-workspace #product-results .pos-card-visual .smart-product-badge svg{
+  width:42px!important;height:38px!important;stroke:#5C86A9!important;fill:none!important;
+}
+#app .products-workspace #product-results .pos-card-visual .smart-product-badge>b{color:#244D70!important}
+#app .products-workspace #product-results .pos-card-visual .smart-product-badge>small{color:#64819A!important}
