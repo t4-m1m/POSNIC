@@ -1,7 +1,7 @@
 import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.62';
 import{api,get,post,put,patch}from'./api.js';
 import{state,basket,money,total,subtotal}from'./store.js';
-import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=2.0.0-rebrand.63-blue-icons';
+import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=2.0.0-rebrand.64-blue-sidebar';
 import{installKeyboard}from'./keyboard.js';
 import{renderHR,handleHRAction,handleHRSubmit,cleanupHRState}from'./hr.js';
 import{toast}from'./toast.js';
@@ -109,22 +109,22 @@ const val=(o,...keys)=>{for(const k of keys){const v=o?.[k];if(v!==undefined&&v!
 const customerIdOf=v=>String(v&&typeof v==='object'?(typeof v.toHexString==='function'?v.toHexString():(v._id??v.id??v.$oid??'')):(v??'')).trim();
 const updateBridge=()=>window.electronAPI?.update||window.electron?.update||null;
 const iconPaths={
- 'cash-register':'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h2m3 0h2m3 0h1M8 20v2m8-2v2"/><path d="M8 4V2h8v2"/>',
- 'package-search':'<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.3 7.7 7.7 4.5 7.7-4.5M12 12.2V21"/><circle cx="17.5" cy="15.5" r="2.5"/><path d="m19.3 17.3 1.7 1.7"/>',
- 'shopping-cart':'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h2l2.5 12.5a2 2 0 0 0 2 1.5h9a2 2 0 0 0 2-1.6L21 8H5"/>',
- 'contact-round':'<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M19 5h2m-1-1v2"/>',
- 'truck':'<path d="M2.5 6h11v11h-11zM13.5 10h4l4 4v3h-8z"/><circle cx="7" cy="19" r="2"/><circle cx="17.5" cy="19" r="2"/>',
- 'route':'<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M5 17v-5a4 4 0 0 1 4-4h6a4 4 0 0 0 4-4"/>' ,
- 'chart':'<path d="M3 3v18h18"/><path d="M7 15v-3m5 3V7m5 8V5"/>',
- 'briefcase-business':'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/>',
- settings:'<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/>',
- smartphone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+ 'cash-register':'<rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M3 10h18M7 14h2m3 0h2m3 0h1M8 20v2m8-2v2"/><path d="M8 5V3h8v2"/>',
+ 'package-search':'<path d="m12 2.8 8.5 4.7v9L12 21.2l-8.5-4.7v-9L12 2.8Z"/><path d="m3.8 7.7 8.2 4.6 8.2-4.6M12 12.3v8.9"/><path d="M8.5 5 17 9.7"/>',
+ 'shopping-cart':'<circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M2.5 3.5h2l2.4 12a2 2 0 0 0 2 1.6h9a2 2 0 0 0 2-1.6L21.5 8H5.1"/>',
+ 'contact-round':'<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 6.1M17 14.3a5.8 5.8 0 0 1 4.2 5.6"/>',
+ 'truck':'<path d="M2.5 6h11.8v11H2.5zM14.3 10h4l3.2 3.6V17h-7.2z"/><circle cx="7" cy="19" r="2"/><circle cx="17.5" cy="19" r="2"/><path d="M16 10v4h5"/>',
+ 'route':'<circle cx="5" cy="18.5" r="2.2"/><circle cx="19" cy="5.5" r="2.2"/><path d="M5 16.3v-4.1a4 4 0 0 1 4-4h6a4 4 0 0 0 4-4"/><path d="M10 12h4"/>',
+ 'chart':'<path d="M3 3v18h18"/><rect x="6.5" y="12" width="3" height="6" rx=".7"/><rect x="11.5" y="8" width="3" height="10" rx=".7"/><rect x="16.5" y="5" width="3" height="13" rx=".7"/>',
+ 'briefcase-business':'<rect x="3" y="7" width="18" height="14" rx="2.2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2"/>',
+ settings:'<path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.9 1.2 1-.0 2.1-1.9 1.1-1.4-.7a7.8 7.8 0 0 1-1.6.9l-.3 1.6h-2.2l-.3-1.6a7.8 7.8 0 0 1-1.6-.9l-1.4.7L8 17l.0-2.1 1.2-1a7.7 7.7 0 0 1 0-1.8l-1.2-1L8 9l1.9-1.1 1.4.7a7.8 7.8 0 0 1 1.6-.9l.3-1.6h2.2l.3 1.6a7.8 7.8 0 0 1 1.6.9l1.4-.7L20.6 9l.0 2.1-1.2 1a7.7 7.7 0 0 1 0 1.8Z"/>',
+ smartphone:'<rect x="6.5" y="2" width="11" height="20" rx="2.2"/><path d="M10 5h4m-2 13.5h.01"/>',
  sunMoon:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19 14a6 6 0 0 1-9 5.2A7 7 0 0 0 19 14Z"/>',
  logOut:'<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
- pin:'<path d="m16 3 5 5-4 1-4 4 1 4-2 2-3-5-5-3 2-2 4 1 4-4 2-3Z"/><path d="m3 21 6-6"/>'
+ pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>'
 };
-iconPaths.whatsapp='<path d="M20.5 3.5A10 10 0 0 0 4.2 15.6L3 21l5.5-1.2A10 10 0 1 0 20.5 3.5Z"/><path d="M8.5 8.2c.3-.7.6-.7 1-.7h.4c.2 0 .4 0 .6.5l.8 1.8c.1.3.1.5-.1.7l-.6.7c-.2.2-.2.4 0 .7.5.9 1.3 1.6 2.2 2.1.3.2.5.2.7 0l.8-.9c.2-.2.4-.3.7-.2l1.8.9c.3.1.5.2.5.4 0 .2-.1 1.1-.7 1.6-.5.5-1.2.8-2 .7-1.1-.1-2.4-.7-3.7-1.8-1.5-1.3-2.4-2.8-2.7-3.9-.3-1.1 0-2 .3-2.6Z"/>';
-function iconSvg(name){return '<svg class="nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||iconPaths.boxes)+'</svg>';}
+iconPaths.whatsapp='<path d="M20.5 3.5A10 10 0 0 0 4.2 15.6L3 21l5.5-1.2A10 10 0 1 0 20.5 3.5Z"/><path d="M8.5 8.2c.3-.7.6-.7 1-.7h.4c.2 0 .4 0 .6.5l.8 1.8c.1.3.1.5-.1.7l-.6.7c-.2.2-.2.4 0 .7.5.9 1.3 1.6 2.2 2.1.3.2.5.2.7 0l.8-.9c.2-.2.4-.3.7-.2l1.8.9c.3.1.5.2.5.4 0 .2-.1 1.1-.7 1.6-.5.5-1.2.8-2 .7-1.1-.1-2.4-.7-3.7-1.8-1.5-1.3-2.4-2.8-2.7-3.9-.3-1.1 0-2 .3-2.6Z"/>;
+function iconSvg(name){return '<svg class="nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||iconPaths.boxes)+'</svg>';}
 
 function statCard(label,value,index=0){const icons=['chart','boxes','users','truck','terminal','route','sliders'];return `<div class="stat"><div class="label">${esc(label.replace(/_/g,' '))}</div><div class="value">${typeof value==='number'&&/(commandes|ventes|articles|stock faible|clients|tickets|quantité)/i.test(label)?esc(value):typeof value==='number'?money(value):esc(value)}</div><span class="stat-icon tone-${index%7}">${iconSvg(icons[index%icons.length])}</span></div>`;}
 const fmtDate=v=>{const raw=v?.$date?.$numberLong??v?.$date??v?.$numberLong??v;const d=new Date(raw);return Number.isNaN(d.getTime())?'Date non renseignée':d.toLocaleString('fr-FR');};
