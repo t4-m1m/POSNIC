@@ -2811,7 +2811,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
 
   const productPipeline = [
     { $match: match },
-    { $addFields: { items: { $ifNull: ['$sale_original_snapshot.items', '$items'] } } },
+    { $addFields: { items: { $cond: [{ $and: [{ $isArray: '$sale_original_snapshot.items' }, { $gt: [{ $size: '$sale_original_snapshot.items' }, 0] }] }, '$sale_original_snapshot.items', '$items'] } } },
     { $unwind: '$items' },
     // Prefer immutable sale-line cost snapshots. Legacy tickets without one
     // fall back to the catalogue cost as a clearly flagged estimate.
@@ -3008,7 +3008,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
 
   const taxPipeline = [
     { $match: match },
-    { $addFields: { items: { $ifNull: ['$sale_original_snapshot.items', '$items'] } } },
+    { $addFields: { items: { $cond: [{ $and: [{ $isArray: '$sale_original_snapshot.items' }, { $gt: [{ $size: '$sale_original_snapshot.items' }, 0] }] }, '$sale_original_snapshot.items', '$items'] } } },
     { $unwind: '$items' },
     {
       $addFields: {
@@ -3083,7 +3083,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
       ...plain,
       sales_total: snapshot.sales_total ?? plain.sale_original_total ?? plain.sales_total,
       total: snapshot.total ?? plain.sale_original_total ?? plain.total,
-      items: Array.isArray(snapshot.items) ? snapshot.items : plain.items,
+      items: Array.isArray(snapshot.items) && snapshot.items.length ? snapshot.items : plain.items,
       multi_payment: snapshot.multi_payment ?? plain.multi_payment,
       payment_mode: snapshot.payment_mode ?? plain.payment_mode,
       payment_status: snapshot.payment_status ?? plain.payment_status,
