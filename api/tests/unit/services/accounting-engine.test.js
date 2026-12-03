@@ -340,6 +340,18 @@ describe('F6 Versement payment dates', () => {
     expect(result.cashDetails).toEqual([expect.objectContaining({ payment_mode: 'TPE', amount: 70 })]);
   });
 
+  test('keeps actual F6 overpayment in cash movements but never inflates recognized sales', () => {
+    const result = aggregateVersementPaymentEvents([{
+      status: 'settled', sale_total: 100, initial_recorded_amount: 120,
+      initial_method: 'cash', initial_collected_at: '2026-11-23T09:00:00Z',
+      settlement: { amount: 0, method: 'none', settled_at: '2026-11-23T11:00:00Z' },
+    }], start, end);
+    expect(result.total).toBe(100);
+    expect(result.cashTotal).toBe(120);
+    expect(result.complete).toBe(false);
+    expect(result.details).toEqual([expect.objectContaining({ payment_mode: 'CASH', amount: 100 })]);
+  });
+
   test('counts both deposit and final payment when both were received on the same day', () => {
     const result = aggregateVersementPaymentEvents([{
       status: 'settled', sale_total: 100, initial_amount: 30, initial_recorded_amount: 30,
