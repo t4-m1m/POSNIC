@@ -123,7 +123,7 @@ const iconPaths={
  logOut:'<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
  pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>'
 };
-iconPaths.whatsapp='<path d="M20.5 3.5A10 10 0 0 0 4.2 15.6L3 21l5.5-1.2A10 10 0 1 0 20.5 3.5Z"/><path d="M8.5 8.2c.3-.7.6-.7 1-.7h.4c.2 0 .4 0 .6.5l.8 1.8c.1.3.1.5-.1.7l-.6.7c-.2.2-.2.4 0 .7.5.9 1.3 1.6 2.2 2.1.3.2.5.2.7 0l.8-.9c.2-.2.4-.3.7-.2l1.8.9c.3.1.5.2.5.4 0 .2-.1 1.1-.7 1.6-.5.5-1.2.8-2 .7-1.1-.1-2.4-.7-3.7-1.8-1.5-1.3-2.4-2.8-2.7-3.9-.3-1.1 0-2 .3-2.6Z"/>;
+iconPaths.whatsapp='<path d="M20.5 3.5A10 10 0 0 0 4.2 15.6L3 21l5.5-1.2A10 10 0 1 0 20.5 3.5Z"/><path d="M8.5 8.2c.3-.7.6-.7 1-.7h.4c.2 0 .4 0 .6.5l.8 1.8c.1.3.1.5-.1.7l-.6.7c-.2.2-.2.4 0 .7.5.9 1.3 1.6 2.2 2.1.3.2.5.2.7 0l.8-.9c.2-.2.4-.3.7-.2l1.8.9c.3.1.5.2.5.4 0 .2-.1 1.1-.7 1.6-.5.5-1.2.8-2 .7-1.1-.1-2.4-.7-3.7-1.8-1.5-1.3-2.4-2.8-2.7-3.9-.3-1.1 0-2 .3-2.6Z"/>';
 function iconSvg(name){return '<svg class="nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[name]||iconPaths.boxes)+'</svg>';}
 
 function statCard(label,value,index=0){const icons=['chart','boxes','users','truck','terminal','route','sliders'];return `<div class="stat"><div class="label">${esc(label.replace(/_/g,' '))}</div><div class="value">${typeof value==='number'&&/(commandes|ventes|articles|stock faible|clients|tickets|quantité)/i.test(label)?esc(value):typeof value==='number'?money(value):esc(value)}</div><span class="stat-icon tone-${index%7}">${iconSvg(icons[index%icons.length])}</span></div>`;}
