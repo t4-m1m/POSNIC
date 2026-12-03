@@ -935,7 +935,7 @@ class RegisterRepository {
         const method = tender(row.initial_method);
         const raw = parseRegisterAmount(row.initial_recorded_amount ?? row.initial_amount);
         const saleTotal = parseRegisterAmount(row.sale_total);
-        const amount = saleTotal > 0 ? Math.min(saleTotal, Math.max(0, raw)) : Math.max(0, raw);
+        const amount = Math.max(0, raw); // drawer movement is the actual money received, not the invoice-capped sale amount
         if (method && amount > 0) totals[method] += amount;
       }
       const settlementDate = row.settlement?.settled_at || row.settled_at;
