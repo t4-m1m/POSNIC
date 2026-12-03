@@ -129,6 +129,7 @@ const mkChain = (result) => ({
   skip: jest.fn().mockReturnThis(),
   limit: jest.fn().mockReturnThis(),
   select: jest.fn().mockReturnThis(),
+  project: jest.fn().mockReturnThis(),
   toArray: jest.fn().mockResolvedValue(result),
 });
 const mkAgg = (result) => ({ toArray: jest.fn().mockResolvedValue(result) });
