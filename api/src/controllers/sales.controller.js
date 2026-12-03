@@ -1998,9 +1998,9 @@ class SalesController extends BaseController {
         const total = sale.sales_total ?? sale.total;
         const original = sale.sale_original_total;
         const returned = sale.items_return_total ?? sale.return_total;
-        return total !== null && total !== undefined && total !== '' && Number.isFinite(parseAuditNumber(total)) &&
-          (original === null || original === undefined || original === '' || Number.isFinite(parseAuditNumber(original))) &&
-          (returned === null || returned === undefined || returned === '' || Number.isFinite(parseAuditNumber(returned)));
+        return total !== null && total !== undefined && total !== '' && Number.isFinite(parseAuditNumber(total)) && parseAuditNumber(total) >= 0 &&
+          (original === null || original === undefined || original === '' || (Number.isFinite(parseAuditNumber(original)) && parseAuditNumber(original) >= 0)) &&
+          (returned === null || returned === undefined || returned === '' || (Number.isFinite(parseAuditNumber(returned)) && parseAuditNumber(returned) >= 0));
       }) && editAdjustmentRows.every(row =>
         row.amount !== null && row.amount !== undefined && row.amount !== '' && Number.isFinite(parseAuditNumber(row.amount))
       );
@@ -2091,7 +2091,7 @@ class SalesController extends BaseController {
           { $gte: ['$reportCreditDate', new Date(filteredDateRange.start_date)] },
           { $lt: ['$reportCreditDate', new Date(filteredDateRange.end_date)] },
         ] } } },
-        { $group: { _id: '$reportCreditMethod', amount: { $sum: { $ifNull: ['$reportCreditAmount', 0] } }, count: { $sum: 1 }, invalidAmountCount: { $sum: { $cond: [{ $eq: ['$reportCreditAmount', null] }, 1, 0] } } } },
+        { $group: { _id: '$reportCreditMethod', amount: { $sum: { $ifNull: ['$reportCreditAmount', 0] } }, count: { $sum: 1 }, invalidAmountCount: { $sum: { $cond: [{ $or: [{ $eq: ['$reportCreditAmount', null] }, { $lt: ['$reportCreditAmount', 0] }] }, 1, 0] } } } },
         { $sort: { _id: 1 } },
       ]).toArray();
       const debtPaymentDetails = debtPaymentRows.map((row) => ({
@@ -2279,7 +2279,7 @@ class SalesController extends BaseController {
       // not suppress profit for every later day; dated in-day expenses still
       // require a valid amount and tender classification.
       const expenseDataComplete = expenseDocsInDay.every(row =>
-        row.amount !== null && row.amount !== undefined && row.amount !== '' && Number.isFinite(parseAuditNumber(row.amount))
+        row.amount !== null && row.amount !== undefined && row.amount !== '' && Number.isFinite(parseAuditNumber(row.amount)) && parseAuditNumber(row.amount) >= 0
       );
 
       const branchCount = await db.collection('branches').countDocuments({ license: { $in: licenseValues } });
