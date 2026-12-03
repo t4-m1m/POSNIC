@@ -2047,6 +2047,7 @@ class SalesController extends BaseController {
       const versementPaymentDetails = versementSummary.details;
       const versementPaymentTotal = versementSummary.total;
       const versementCashTotal = versementSummary.cashTotal;
+      const versementCollectionDetails = versementSummary.cashDetails;
       const refundRows = await db.collection('sales').aggregate([
         { $match: { branch_id: { $in: branchValues }, license: { $in: licenseValues } } },
         { $unwind: '$return_refund_transactions' },
@@ -2499,6 +2500,8 @@ class SalesController extends BaseController {
         credit_cash_collections_total: debtCashCollections,
         versement_payment_details: versementPaymentDetails,
         versement_payment_total: versementPaymentTotal,
+        versement_cash_collected_total: versementCashTotal,
+        versement_collection_details: versementCollectionDetails,
         delivery_payout_cash_total: deliveryPayoutCash,
         versement_settlement_cash_total: versementCashTotal,
         cash_expected: cashAccounting.cashExpected,
@@ -2596,7 +2599,8 @@ class SalesController extends BaseController {
           { key: 'baridimob_sales', label: 'Ventes réglées par BaridiMob', formula: 'Somme des paiements de vente classés BaridiMob.', result: roundToTwo(paymentDetails.filter(row => accountingEngine.normalizeTenderName(row.payment_mode) === 'BaridiMob').reduce((sum, row) => sum + auditNumber(row.sale_payment), 0)), components: paymentDetails.filter(row => accountingEngine.normalizeTenderName(row.payment_mode) === 'BaridiMob'), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['La répartition BaridiMob peut être partielle.'] },
           { key: 'delivery_payout_cash_total', label: 'Livraison ZR encaissée', formula: 'Somme des versements COD marqués encaissés pendant la période.', result: deliveryPayoutCash, sources: ['zr_delivery_payouts.amount', 'zr_delivery_payouts.paid_at'], complete: true, warnings: [] },
           { key: 'payment_details', label: 'Répartition des paiements de vente', formula: 'Somme des événements de paiement de chaque vente, classés par mode.', result: paymentDetails.reduce((sum, row) => sum + auditNumber(row.sale_payment), 0), components: paymentDetails, sources: ['sales.payments', 'sales.multi_payment', 'sales.payment_mode'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['Un événement de paiement n’a pas de date, de mode ou de montant fiable.'] },
-          { key: 'versement_payment_total', label: 'Paiements de versement', formula: 'Somme des règlements Versement enregistrés pendant la période.', result: versementPaymentTotal, components: versementPaymentDetails, sources: ['versements', 'versement settlement ledger'], complete: versementDataComplete, warnings: versementDataComplete ? [] : ['Un règlement Versement ne possède pas de mode de paiement fiable.'] },
+          { key: 'versement_payment_total', label: 'Ventes F6 réglées', formula: 'Montant complet de chaque commande F6, reconnu uniquement à la date du règlement final. Les acomptes antérieurs restent dans leurs dates réelles pour le calcul de caisse.', result: versementPaymentTotal, components: versementPaymentDetails, sources: ['sale_versements', 'sales.versement_checkout'], complete: versementDataComplete, warnings: versementDataComplete ? [] : ['Un règlement Versement ne possède pas de date, montant ou mode fiable.'] },
+          { key: 'versement_cash_collected_total', label: 'Versements réellement encaissés en espèces', formula: 'Somme des acomptes et soldes F6 reçus en espèces pendant cette journée, chacun à sa date réelle d’encaissement. Aucun acompte antérieur n’est recompté le jour du règlement final.', result: versementCashTotal, components: versementCollectionDetails, sources: ['sale_versements.initial_collected_at', 'sale_versements.settlement.settled_at'], complete: versementDataComplete, warnings: versementDataComplete ? [] : ['Un mouvement F6 ne possède pas de date, montant ou mode fiable.'] },
           { key: 'cash_returns_total', label: 'Retours', formula: 'Somme des remboursements de la période, affichée en négatif et déduite directement des espèces des ventes.', result: totalRefundsSigned, sources: ['sales.return_refund_transactions'], complete: !refundCashUnknown, warnings: refundCashUnknown ? ['Un remboursement ne possède pas de mode de paiement fiable.'] : [] },
           { key: 'debt_payment_total', label: 'Encaissements de crédits', formula: 'Somme des règlements de dettes clients reçus pendant la période.', result: debtPaymentTotal, components: debtPaymentDetails, sources: ['credit_payments', 'customer debt ledger'], complete: debtPaymentDataComplete, warnings: debtPaymentDataComplete ? [] : ['Un encaissement de crédit ne possède pas de mode de paiement fiable.'] },
           { key: 'outstanding_amount', label: 'Crédit restant à encaisser', formula: 'Solde des dettes antérieures à la clôture + règlements postérieurs réintégrés − modifications et retours postérieurs.', result: outstandingDataComplete ? roundToTwo(outstandingAmount) : null, components: { unresolved_records: outstandingResult.unresolved + futureReturnEvents.length, versements: linkedVersements.length, orphan_versements: orphanVersements.length }, sources: ['customer debt ledger', 'credit_payments', 'sale_edit_adjustments', 'sales.items_return', 'versements', 'sales'], complete: outstandingDataComplete, warnings: responseData.outstanding_data_warnings },
@@ -2662,6 +2666,8 @@ class SalesController extends BaseController {
           debt_payment_data_complete: responseData.debt_payment_data_complete,
           versement_payment_details: responseData.versement_payment_details,
           versement_payment_total: responseData.versement_payment_total,
+          versement_cash_collected_total: responseData.versement_cash_collected_total,
+          versement_collection_details: responseData.versement_collection_details,
           versement_data_complete: responseData.versement_data_complete,
           delivery_payout_cash_total: responseData.delivery_payout_cash_total,
           outstanding_amount: responseData.outstanding_amount,
