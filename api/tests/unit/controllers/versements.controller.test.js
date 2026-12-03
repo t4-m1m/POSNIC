@@ -79,6 +79,76 @@ describe('Versement deferred inventory contract', () => {
   });
 });
 
+describe('Versement cancellation audit preservation', () => {
+  test('cancels the F6 order without deleting its sale or original deposit ledger', async () => {
+    const row = {
+      _id: new ObjectId('507f1f77bcf86cd799439023'),
+      sale_key: 'F6-CANCEL-0001',
+      sale_object_id: SALE_ID,
+      branch_id: new ObjectId(BRANCH),
+      status: 'pending',
+      sale_total: 6000,
+      initial_amount: 1000,
+      initial_recorded_amount: 1000,
+      initial_method: 'cash',
+      initial_collected_at: new Date('2026-11-23T10:00:00Z'),
+      remaining: 5000,
+      stock_deferred: true,
+      history: [{ type: 'initial', amount: 1000, method: 'cash', at: new Date('2026-11-23T10:00:00Z') }],
+    };
+    const sale = {
+      _id: SALE_ID,
+      sales_id: 'F6-CANCEL-0001',
+      versement_checkout: { stock_deferred: true },
+      items: [],
+    };
+    const versements = {
+      findOne: jest.fn(async () => row),
+      updateOne: jest.fn(async (filter, update) => {
+        if (update.$set) Object.assign(row, update.$set);
+        if (update.$push?.history) row.history.push(update.$push.history);
+        return { modifiedCount: 1 };
+      }),
+      deleteOne: jest.fn(),
+    };
+    const sales = {
+      findOne: jest.fn(async () => sale),
+      updateOne: jest.fn(async (filter, update) => {
+        Object.assign(sale, update.$set || {});
+        return { matchedCount: 1, modifiedCount: 1 };
+      }),
+      deleteOne: jest.fn(),
+    };
+    const db = {
+      collection: jest.fn((name) => name === 'sale_versements' ? versements : name === 'sales' ? sales : ({ findOne: jest.fn(), updateOne: jest.fn() })),
+    };
+    const req = {
+      db,
+      params: { id: String(row._id) },
+      body: { reason: 'Customer cancelled order' },
+      tenantContext: { branchId: BRANCH },
+      user: { username: 'Cashier' },
+    };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await controller.cancel(req, res);
+
+    expect(row.status).toBe('cancelled');
+    expect(row.initial_recorded_amount).toBe(1000);
+    expect(row.initial_method).toBe('cash');
+    expect(row.remaining).toBe(5000);
+    expect(row.history.map(event => event.type)).toEqual(['initial', 'cancelled']);
+    expect(sale.versement_cancelled).toBe(true);
+    expect(sale.payment_status).toBe('Cancelled');
+    expect(versements.deleteOne).not.toHaveBeenCalled();
+    expect(sales.deleteOne).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0]).toMatchObject({
+      type: 'success',
+      data: { status: 'cancelled' },
+    });
+  });
+});
+
 describe('Versements interrupted settlement recovery', () => {
   test('finalizes the ledger and appends one settlement history event when the linked sale was settled', async () => {
     const h = makeHarness({ settled: true });
