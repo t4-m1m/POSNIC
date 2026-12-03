@@ -938,10 +938,14 @@ class RegisterRepository {
         const amount = Math.max(0, raw); // drawer movement is the actual money received, not the invoice-capped sale amount
         if (method && amount > 0) totals[method] += amount;
       }
-      const settlementDate = row.settlement?.settled_at || row.settled_at;
-      const settlementRegister = row.settlement_register_id || row.settlement?.register_id || row.register_id;
-      const settled = String(row.status || '').toLowerCase() === 'settled' || !!row.settlement?.settled_at;
-      if (settled && belongs(settlementRegister) && inSession(settlementDate)) {
+      const status = String(row.status || '').toLowerCase();
+      const settlementDate = row.settlement?.settled_at || row.settled_at ||
+        (status === 'settling' ? row.settlement_started_at : null);
+      const settlementRegister = row.settlement_register_id || row.settlement?.register_id ||
+        row.settlement_started_register_id || row.register_id;
+      const hasSettlementCashEvent = ['settled', 'settling'].includes(status) ||
+        !!row.settlement?.settled_at || !!row.settled_at;
+      if (hasSettlementCashEvent && belongs(settlementRegister) && inSession(settlementDate)) {
         const method = tender(row.settlement?.method || row.settlement_started_method);
         const amount = parseRegisterAmount(row.settlement?.amount ?? row.settlement_started_amount);
         if (method && amount > 0) totals[method] += amount;
