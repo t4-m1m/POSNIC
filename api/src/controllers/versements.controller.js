@@ -348,7 +348,8 @@ exports.cancel = async (req,res) => {
     if (!ObjectId.isValid(String(req.params.id))) return fail(res,400,'Invalid versement reference.');
     const id=new ObjectId(req.params.id), collection=db.collection(COLLECTION);
     const current=await collection.findOne({_id:id});
-    if (!current) return res.json({type:'success',message:'Versement already removed.',data:{id:String(id)}});
+    if (!current) return res.json({type:'success',message:'Versement not found; no new changes were made.',data:{id:String(id)}});
+    if (current.status==='cancelled') return res.json({type:'success',message:'Versement already cancelled; its financial history is preserved.',data:{id:String(id),status:'cancelled'}});
     if (current.status==='settled'||current.status==='settling') return fail(res,409,'A settled or settling versement cannot be cancelled.');
     if (!['pending','cancelling'].includes(current.status)) return fail(res,409,'This versement cannot be cancelled.');
     const reason=String(req.body?.reason||'Deleted from Versements register').trim().slice(0,500);
@@ -411,9 +412,36 @@ exports.cancel = async (req,res) => {
       await stockLogs.updateOne({_id:logId},{$setOnInsert:log},{upsert:true});
     }
     }
-    await db.collection('sales').deleteOne({_id:sale._id,versement_checkout:{$exists:true}});
-    await collection.deleteOne({_id:id,status:'cancelling'});
-    return res.json({type:'success',message:'Versement deleted and reserved stock restored.',data:{id:String(id)}});
+    const cancelledAt = new Date();
+    // Keep both the original F6 sale and its payment ledger. Deleting these
+    // documents erased the customer's deposit history and made historical
+    // cash reconciliation impossible. Cancelled records are excluded from
+    // sales/receivables, but their real deposit remains auditable.
+    const saleUpdate = await db.collection('sales').updateOne(
+      {_id:sale._id,versement_checkout:{$exists:true}},
+      {$set:{
+        versement_cancelled:true,
+        sale_status:'cancelled',
+        payment_status:'Cancelled',
+        payment_pending:0,
+        partial_balance:0,
+        partial_check:'false',
+        cancelled_at:cancelledAt,
+        cancellation_reason:reason,
+      }}
+    );
+    if (!saleUpdate.matchedCount) throw new Error('Linked F6 sale could not be marked cancelled; ledger retained for retry.');
+    const ledgerUpdate = await collection.updateOne(
+      {_id:id,status:'cancelling'},
+      {$set:{
+        status:'cancelled',
+        cancelled_at:cancelledAt,
+        cancellation_reason:reason,
+        cancelled_remaining:current.remaining,
+      },$push:{history:{type:'cancelled',amount:0,method:'none',at:cancelledAt,by:actor(req)}}}
+    );
+    if (!ledgerUpdate.modifiedCount) throw new Error('Versement cancellation ledger could not be finalized; retry safely.');
+    return res.json({type:'success',message:'Versement annulé · historique financier conservé · stock réservé restitué.',data:{id:String(id),status:'cancelled'}});
   } catch(e) {
     console.error('[versements] cancel',e);
     return fail(res,500,'Unable to delete the versement completely. It remains available for a safe retry; stock restoration is idempotent.');
