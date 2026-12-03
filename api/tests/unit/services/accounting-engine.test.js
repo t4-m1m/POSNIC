@@ -183,6 +183,18 @@ describe('accounting engine historical receivables', () => {
     expect(result.complete).toBe(true);
   });
 
+  test('does not leave receivables for a cancelled F6 order whose ledger is retained', () => {
+    const result = reconstructOutstandingAsOf({
+      end,
+      versements: [{
+        status: 'cancelled', sale_key: 'F6-CANCELLED', sale_date: '2026-11-20T10:00:00Z',
+        sale_total: 100, initial_amount: 30, initial_recorded_amount: 30,
+        initial_collected_at: '2026-11-20T10:00:00Z', remaining: 70,
+      }],
+    });
+    expect(result).toMatchObject({ amount: 0, complete: true, unresolved: 0 });
+  });
+
   test('adds collections once across multiple debt rows', () => {
     const result = reconstructOutstandingAsOf({
       end,
