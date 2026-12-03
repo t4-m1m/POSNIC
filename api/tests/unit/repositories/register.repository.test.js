@@ -751,6 +751,17 @@ describe('RegisterRepository', () => {
         initial_recorded_amount: 120,
         initial_method: 'cash',
         initial_collected_at: '2026-11-23T10:00:00Z',
+      }, {
+        register_id: FAKE_REG,
+        status: 'settling',
+        sale_total: 100,
+        initial_recorded_amount: 30,
+        initial_method: 'cash',
+        initial_collected_at: '2026-11-22T10:00:00Z',
+        settlement_started_register_id: FAKE_REG,
+        settlement_started_at: '2026-11-23T11:00:00Z',
+        settlement_started_amount: 70,
+        settlement_started_method: 'cash',
       }];
       const collection = { find: jest.fn(() => mkChain(rows)) };
       modelMock.getCollection = jest.fn().mockResolvedValue(collection);
@@ -760,7 +771,7 @@ describe('RegisterRepository', () => {
         branch_id: FAKE_BRANCH,
         register_opendate: '2026-11-23T00:00:00Z',
       }, new Date('2026-11-24T00:00:00Z'));
-      expect(result.cash).toBe(120);
+      expect(result.cash).toBe(190);
     });
   });
 
