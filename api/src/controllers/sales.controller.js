@@ -1772,7 +1772,7 @@ class SalesController extends BaseController {
 
       const unresolvedCostLines = productDetails.reduce((sum, item) => sum + Number(item.unresolved_cost_lines || 0), 0);
       const estimatedCostLines = productDetails.reduce((sum, item) => sum + Number(item.estimated_cost_lines || 0), 0);
-      let costDataComplete = unresolvedCostLines === 0 && editCostDataComplete;
+      let costDataComplete = unresolvedCostLines === 0 && estimatedCostLines === 0 && editCostDataComplete;
       const costOfGoodsBase = roundToTwo(
         productDetails.reduce((sum, item) => sum + Number(item.product_cost || 0), 0)
       );
@@ -2007,9 +2007,15 @@ class SalesController extends BaseController {
       }
       if (returnAdjustmentTotal > 0) {
         salesNetTotal = roundToTwo(salesNetTotal - returnAdjustmentTotal);
-        costOfGoodsTotal = roundToTwo(costOfGoodsTotal - returnCostAdjustmentTotal);
-        if (!returnSummary.costComplete) costDataComplete = false;
+        if (returnSummary.costComplete && costDataComplete && costOfGoodsTotal !== null) {
+          costOfGoodsTotal = roundToTwo(costOfGoodsTotal - returnCostAdjustmentTotal);
+        } else {
+          costDataComplete = false;
+        }
       }
+      // Do not publish catalogue-cost estimates or incomplete return/edit
+      // adjustments as the official historical COGS total.
+      if (!costDataComplete) costOfGoodsTotal = null;
       const grossSalesTotal = roundToTwo(salesNetTotal + returnAdjustmentTotal + discountTotal);
       // F6 is recognized as one complete sale on its final settlement day.
       // Earlier deposits remain in the versement ledger for customer balances,
@@ -2507,7 +2513,7 @@ class SalesController extends BaseController {
         discount_total: discountTotal,
         cost_of_goods_total: costOfGoodsTotal,
         cost_data_complete: costDataComplete,
-        cost_data_estimated: estimatedCostLines > 0 || !editCostDataComplete || returnAdjustmentTotal > 0,
+        cost_data_estimated: estimatedCostLines > 0 || unresolvedCostLines > 0 || !editCostDataComplete || (returnAdjustmentTotal > 0 && !returnSummary.costComplete),
         estimated_cost_lines: estimatedCostLines,
         unresolved_cost_lines: unresolvedCostLines,
         cost_data_warnings: [
@@ -2562,7 +2568,7 @@ class SalesController extends BaseController {
           { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollBranchComplete, warnings: payrollBranchComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence.'] },
           { key: 'salary_advances_total', label: 'Acomptes employés', formula: 'Somme des transactions RH de type advance sur la période.', result: salaryAdvancesTotal, components: salaryAdvanceDetails, sources: ['hr_transactions[type=advance]'], complete: payrollBranchComplete, warnings: payrollBranchComplete ? [] : ['Des acomptes RH ne sont pas rattachés à cette agence.'] },
           { key: 'salary_primes_total', label: 'Primes employés', formula: 'Somme des transactions RH prime_weekly et prime_monthly sur la période.', result: salaryPrimesTotal, components: salaryPrimeDetails, sources: ['hr_transactions[type=prime_weekly|prime_monthly]'], complete: payrollBranchComplete, warnings: payrollBranchComplete ? [] : ['Des primes RH ne sont pas rattachées à cette agence.'] },
-          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des coûts des lignes vendues + ajustements de coût des modifications.', result: costOfGoodsTotal, components: { sale_line_costs: costOfGoodsBase, edit_cost_adjustments: editCostAdjustmentTotal, estimated_lines: estimatedCostLines, unresolved_lines: unresolvedCostLines }, sources: ['sales.sale_original_snapshot.items', 'sales.items', 'items.company_price / cost_price (estimation de secours)', 'sale_edit_adjustments'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
+          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des coûts historiques des lignes vendues + ajustements historiques validés − coût historique des retours.', result: costOfGoodsTotal, components: { known_or_estimated_sale_line_costs: costOfGoodsBase, edit_cost_adjustments: editCostAdjustmentTotal, returned_historical_cost_adjustment: returnCostAdjustmentTotal, estimated_lines: estimatedCostLines, unresolved_lines: unresolvedCostLines }, sources: ['sales.sale_original_snapshot.items', 'sales.items', 'sale_edit_adjustments', 'sales.items_return'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['sales', 'sale line cost snapshots / catalogue fallback'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'net_profit_total', label: 'Bénéfice net', formula: 'Bénéfice brut − dépenses − salaires − acomptes − primes.', result: netProfitTotal, components: { gross_profit: grossProfitTotal, expenses: expensesTotal, salaries: salaryPaymentsTotal, advances: salaryAdvancesTotal, bonuses: salaryPrimesTotal }, sources: ['expenses', 'hr_transactions'], complete: dailyAccounting.profitDataComplete, warnings: [...(!expenseDataComplete ? ['Montant d’une dépense invalide.'] : []), ...(!payrollComplete ? ['Certaines opérations RH ne sont pas rattachées à cette agence.'] : [])] },
           { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesGross, components: paymentDetails.filter(row => accountingEngine.isCashTender(row.payment_mode)), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
@@ -2582,7 +2588,7 @@ class SalesController extends BaseController {
         consistency_checks: [
           { label: 'Bénéfice brut = ventes − coût', expected: salesNetTotal !== null && costOfGoodsTotal !== null ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null, actual: grossProfitTotal, passed: salesNetTotal !== null && costOfGoodsTotal !== null && grossProfitTotal !== null ? Math.abs(roundToTwo(salesNetTotal - costOfGoodsTotal) - grossProfitTotal) <= 0.01 : null },
           { label: 'Bénéfice net = bénéfice brut − charges', expected: grossProfitTotal !== null ? roundToTwo(grossProfitTotal - expensesTotal - salaryPaymentsTotal - salaryAdvancesTotal - salaryPrimesTotal) : null, actual: netProfitTotal, passed: grossProfitTotal !== null && netProfitTotal !== null ? Math.abs(roundToTwo(grossProfitTotal - expensesTotal - salaryPaymentsTotal - salaryAdvancesTotal - salaryPrimesTotal) - netProfitTotal) <= 0.01 : null },
-          { label: 'Coût marchandises = coût lignes + ajustements', expected: roundToTwo(costOfGoodsBase + editCostAdjustmentTotal), actual: costOfGoodsTotal, passed: costOfGoodsTotal !== null ? Math.abs(roundToTwo(costOfGoodsBase + editCostAdjustmentTotal) - costOfGoodsTotal) <= 0.01 : null },
+          { label: 'Coût marchandises = coûts historiques + ajustements validés', expected: costDataComplete ? roundToTwo(costOfGoodsBase + editCostAdjustmentTotal - returnCostAdjustmentTotal) : null, actual: costOfGoodsTotal, passed: costDataComplete && costOfGoodsTotal !== null ? Math.abs(roundToTwo(costOfGoodsBase + editCostAdjustmentTotal - returnCostAdjustmentTotal) - costOfGoodsTotal) <= 0.01 : null },
           { label: 'Paiements de versement = détail des règlements', expected: roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: versementPaymentTotal, passed: Math.abs(roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - versementPaymentTotal) <= 0.01 },
           { label: 'Encaissements crédits = détail des règlements', expected: roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: debtPaymentTotal, passed: Math.abs(roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - debtPaymentTotal) <= 0.01 },
           { label: 'Solde de caisse = fond initial + entrées − sorties', expected: roundToTwo(cashSalesGross + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash), actual: cashAccounting.cashExpected, passed: cashAccounting.cashExpected !== null ? Math.abs(roundToTwo(cashSalesGross + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash) - cashAccounting.cashExpected) <= 0.01 : null },
