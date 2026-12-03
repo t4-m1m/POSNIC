@@ -466,6 +466,19 @@ function reconstructOutstandingAsOf({
         complete = false; unresolved += 1;
       } else if (after(settlementDate)) due += parseAmount(row.settlement.amount) || 0;
     }
+    if (String(row.status || '').toLowerCase() === 'settling') {
+      const startedAt = row.settlement_started_at;
+      const startedAmount = parseAmount(row.settlement_started_amount);
+      if (!startedAt || !Number.isFinite(new Date(startedAt).getTime()) || !Number.isFinite(startedAmount) || startedAmount < 0) {
+        complete = false; unresolved += 1;
+      } else if (!after(startedAt)) {
+        // The final tender was taken before this close but the ledger commit
+        // is still recovering. Reverse it from the stored remaining balance,
+        // while flagging the receivable as provisional until recovery finishes.
+        due = Math.max(0, due - startedAmount);
+        complete = false;
+      }
+    }
     total += Math.max(0, due - (editsAfter.get(saleKey) || 0) + (returnsAfter.get(saleKey) || 0));
   }
 
