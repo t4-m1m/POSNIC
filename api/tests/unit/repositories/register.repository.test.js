@@ -548,6 +548,70 @@ describe('RegisterRepository', () => {
   });
 
   describe('cashRegisterOpenManualModel', () => {
+    test('does not convert a missing linked sale into zero-cost or zero-revenue data', async () => {
+      col.findOne.mockResolvedValue({
+        _id: FAKE_ID,
+        register_sales: [{ sales_id: FAKE_ID, register_amount: 250 }],
+      });
+      col.find.mockReturnValue(mkChain([]));
+      modelMock.getCollection = jest.fn().mockResolvedValue(col);
+      const r = await repo.getCashRegisterModel(FAKE_ID);
+      expect(r.status).toBe(true);
+      expect(r.data.register_sales[0]).toMatchObject({
+        sales_total: null,
+        cost_total: null,
+        cost_data_complete: false,
+        financial_data_complete: false,
+        financial_data_issue: 'sale_record_missing',
+      });
+    });
+
+    test('uses immutable invoice line costs and never invents a cost from missing history', async () => {
+      col.findOne.mockResolvedValue({
+        _id: FAKE_ID,
+        register_sales: [{ sales_id: FAKE_ID, register_amount: 250 }],
+      });
+      col.find.mockReturnValue(mkChain([{
+        _id: FAKE_ID,
+        sale_original_total: 250,
+        sale_original_snapshot: { items: [
+          { quantity: 2, company_price_total: 100 },
+        ] },
+        items: [{ quantity: 2 }],
+      }]));
+      modelMock.getCollection = jest.fn().mockResolvedValue(col);
+      const r = await repo.getCashRegisterModel(FAKE_ID);
+      expect(r.status).toBe(true);
+      expect(r.data.register_sales[0]).toMatchObject({
+        sales_total: 250,
+        cost_total: 100,
+        cost_data_complete: true,
+        financial_data_complete: true,
+      });
+    });
+
+    test('marks missing historical item cost unavailable instead of assuming zero or quantity one', async () => {
+      col.findOne.mockResolvedValue({
+        _id: FAKE_ID,
+        register_sales: [{ sales_id: FAKE_ID, register_amount: 250 }],
+      });
+      col.find.mockReturnValue(mkChain([{
+        _id: FAKE_ID,
+        sales_total: 250,
+        items: [{ item_quantity: 2 }],
+      }]));
+      modelMock.getCollection = jest.fn().mockResolvedValue(col);
+      const r = await repo.getCashRegisterModel(FAKE_ID);
+      expect(r.status).toBe(true);
+      expect(r.data.register_sales[0]).toMatchObject({
+        sales_total: 250,
+        cost_total: null,
+        cost_data_complete: false,
+        financial_data_complete: false,
+        financial_data_issue: 'historical_cost_missing',
+      });
+    });
+
     test('error when not found', async () => {
       col.findOne.mockResolvedValue(null);
       modelMock.getCollection = jest.fn().mockResolvedValue(col);
