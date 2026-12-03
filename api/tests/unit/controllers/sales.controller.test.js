@@ -1215,7 +1215,6 @@ describe('SalesController', () => {
         ...q, starting_date: '2025-11-12', ending_date: '2025-11-12',
       } }), collectionDay);
       const collectionResponse = collectionDay.json.mock.calls[0][0];
-      if (collectionResponse.type !== 'success') throw new Error('Collection-day report failed: ' + JSON.stringify(collectionResponse));
       expect(collectionResponse).toMatchObject({ type: 'success' });
       const collectionData = collectionResponse.data;
       expect(collectionData.sales_total).toBe(0);
