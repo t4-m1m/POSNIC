@@ -2100,7 +2100,7 @@ class SalesController extends BaseController {
         count: Number(row.count) || 0,
       }));
       const debtPaymentTotal = roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + row.amount, 0));
-      const debtPaymentDataComplete = debtPaymentRows.every(row => !!row._id && Number(row.invalidAmountCount || 0) === 0);
+      const debtPaymentDataComplete = debtPaymentRows.every(row => !!row._id && Number(row.invalidAmountCount || 0) === 0 && knownCashBookTenders.includes(accountingEngine.normalizeTenderName(row._id)));
 
       // Debt created by bills in this report period. This is receivable,
       // not money collected, so it is separate from payment_details.
@@ -2266,9 +2266,11 @@ class SalesController extends BaseController {
         return Number.isFinite(date.getTime()) && date >= reportStart && date < reportEnd &&
           !['credit','income','money in'].includes(type);
       });
+      const knownCashBookTenders = ['CASH', 'TPE', 'BaridiMob', 'Autre', 'Crédit'];
       const expenseTenderUnknown = expenseDocsInDay.some(row =>
         row.payment_source !== 'personal' &&
-        !String(row.payment_mode || row.payment_method || row.method || '').trim() && auditNumber(row.amount) > 0
+        auditNumber(row.amount) > 0 &&
+        !knownCashBookTenders.includes(accountingEngine.normalizeTenderName(row.payment_mode || row.payment_method || row.method || ''))
       );
       const cashExpenses = roundToTwo(expenseDocsInDay.reduce((sum, row) => {
         const method = row.payment_mode || row.payment_method || row.method || '';
@@ -2408,7 +2410,7 @@ class SalesController extends BaseController {
       const salaryPrimesTotal = roundToTwo(salaryPrimeDetails.reduce((sum, row) => sum + row.amount, 0));
       const payrollCashClassificationComplete = [
         ...salaryPaymentDetails, ...salaryAdvanceDetails, ...salaryPrimeDetails,
-      ].every(row => String(row.method || '').trim() !== '');
+      ].every(row => knownCashBookTenders.includes(accountingEngine.normalizeTenderName(row.method || '')));
       const payrollAmountDataComplete = [...salaryPaymentRows, ...salaryAdvanceRows, ...salaryPrimeRows].every(row => Number(row.invalidAmountCount || 0) === 0);
       const payrollComplete = payrollBranchComplete && payrollAmountDataComplete;
       const dailyAccounting = accountingEngine.calculateDailyClose({
