@@ -2065,7 +2065,7 @@ class SalesController extends BaseController {
         ] } } },
         { $group: { _id: '$reportRefundMethod', amount: { $sum: { $ifNull: ['$reportRefundAmount', 0] } }, invalidAmountCount: { $sum: { $cond: [{ $or: [{ $eq: ['$reportRefundAmount', null] }, { $lt: ['$reportRefundAmount', 0] }] }, 1, 0] } } } },
       ]).toArray();
-      const refundDataComplete = refundRows.every(row => Number(row.invalidAmountCount || 0) === 0 && ['cash','espèces','especes','tpe','card','bank_transfer','baridimob'].includes(String(row._id || '').trim().toLowerCase()));
+      const refundDataComplete = refundRows.every(row => Number(row.invalidAmountCount || 0) === 0 && ['CASH', 'TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id || '')));
       const refundLabels = { cash: 'CASH', tpe: 'TPE', card: 'TPE', bank_transfer: 'BaridiMob', baridimob: 'BaridiMob', '': 'Remboursement non classé' };
       refundRows.forEach((row) => {
         const amount = roundToTwo(row.amount || 0);
