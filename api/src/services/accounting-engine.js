@@ -33,8 +33,10 @@ const isCashTender = (method) => /^(cash|esp[eè]ces?|esp[eè]ce)$/i.test(String
  */
 function summarizeCashRegisterSessions(sessions = [], start, end) {
   const startTime = new Date(start).getTime(), endTime = new Date(end).getTime();
-  if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) throw new Error('Valid cash-register date boundaries are required.');
-  let openingBalance = 0, otherCashOutflows = 0, complete = true, unresolved = 0, matched = 0;
+  if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime)
+    throw new Error('Valid cash-register date boundaries are required.');
+
+  let openingBalance = 0, otherCashOutflows = 0, complete = true, unresolved = 0;
   const canonicalSources = new Set([
     'sale', 'sales', 'sale_payment', 'cash_sale', 'cash_sales',
     'expense', 'salary_payment', 'advance', 'prime',
@@ -43,35 +45,75 @@ function summarizeCashRegisterSessions(sessions = [], start, end) {
     'customer_debt_payment', 'customer_credit_payment',
     'versement', 'refund', 'zr_delivery_payout',
   ]);
+  const groups = new Map();
+
   for (const session of sessions) {
     const closed = session.register_closedate ? new Date(session.register_closedate).getTime() : Infinity;
-    // Ignore clearly unrelated historical sessions before validating their
-    // opening metadata. Old closed sessions must not poison today's close.
     if (Number.isFinite(closed) && closed < startTime) continue;
     const opened = session.register_opendate ? new Date(session.register_opendate).getTime() : NaN;
     if (Number.isFinite(opened) && opened >= endTime) continue;
     if (!Number.isFinite(opened)) { complete = false; unresolved += 1; continue; }
-    matched += 1;
-    if (!finite(session.opening_float)) { complete = false; unresolved += 1; }
-    else openingBalance += parseAmount(session.opening_float);
-    if (!Array.isArray(session.cashInOutDetail)) { complete = false; unresolved += 1; continue; }
-    for (const entry of session.cashInOutDetail) {
-      const time = entry.date || entry.created_at ? new Date(entry.date || entry.created_at).getTime() : NaN;
-      const cashIn = parseAmount(entry.cashin_amount ?? entry.cash_in ?? 0) || 0;
-      const cashOut = parseAmount(entry.cashout_amount ?? entry.cash_out ?? 0) || 0;
-      if (!Number.isFinite(time)) { if (cashIn || cashOut) { complete = false; unresolved += 1; } continue; }
-      if (time < opened) continue;
-      if (time < startTime) openingBalance += cashIn - cashOut;
-      else if (time < endTime) {
-        const source = String(entry.source || entry.origin || entry.category || '').trim().toLowerCase().replaceAll(' ', '_').replaceAll('-', '_');
-        const isLedgerTrackedSource = canonicalSources.has(source) ||
-          /^versement(?:_|$)/.test(source) ||
-          /^(?:credit|debt|customer_credit|customer_debt)_(?:settlement|payment|collection)$/.test(source);
-        if (!isLedgerTrackedSource) otherCashOutflows += cashOut - cashIn;
+
+    const registerId = session.register_id ? String(session.register_id) : '';
+    if (!registerId) { complete = false; unresolved += 1; }
+    const key = registerId || 'unlinked-session:' + String(session._id || groups.size);
+    const group = groups.get(key) || [];
+    group.push({ session, opened, closed });
+    groups.set(key, group);
+  }
+
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.opened - b.opened);
+    const first = group[0];
+    if (!finite(first.session.opening_float)) { complete = false; unresolved += 1; }
+    else openingBalance += parseAmount(first.session.opening_float);
+
+    let previousClose = -Infinity;
+    for (const entry of group) {
+      const session = entry.session;
+      if (entry.opened < previousClose) { complete = false; unresolved += 1; }
+      previousClose = Math.max(previousClose, entry.closed);
+      if (!finite(session.opening_float)) { complete = false; unresolved += 1; }
+      if (!Array.isArray(session.cashInOutDetail)) {
+        complete = false;
+        unresolved += 1;
+        continue;
+      }
+      for (const movement of session.cashInOutDetail) {
+        const rawDate = movement.date || movement.created_at;
+        const time = rawDate ? new Date(rawDate).getTime() : NaN;
+        const cashInRaw = movement.cashin_amount ?? movement.cash_in ?? 0;
+        const cashOutRaw = movement.cashout_amount ?? movement.cash_out ?? 0;
+        const cashIn = finite(cashInRaw) ? parseAmount(cashInRaw) : NaN;
+        const cashOut = finite(cashOutRaw) ? parseAmount(cashOutRaw) : NaN;
+        if (!Number.isFinite(cashIn) || !Number.isFinite(cashOut) || cashIn < 0 || cashOut < 0) {
+          complete = false;
+          unresolved += 1;
+          continue;
+        }
+        if (!Number.isFinite(time)) {
+          if (cashIn || cashOut) { complete = false; unresolved += 1; }
+          continue;
+        }
+        if (time < entry.opened) continue;
+
+        // Only the first session for a physical register establishes the day's
+        // opening cash. Later session opening_float values are hand-off counts,
+        // not fresh cash, so adding them would double-count the same drawer.
+        if (entry === first && time < startTime) openingBalance += cashIn - cashOut;
+        else if (time >= startTime && time < endTime) {
+          const source = String(movement.source || movement.origin || movement.category || '')
+            .trim().toLowerCase().replaceAll(' ', '_').replaceAll('-', '_');
+          const tracked = canonicalSources.has(source) ||
+            /^versement(?:_|$)/.test(source) ||
+            /^(?:credit|debt|customer_credit|customer_debt)_(?:settlement|payment|collection)$/.test(source);
+          if (!tracked) otherCashOutflows += cashOut - cashIn;
+        }
       }
     }
   }
-  if (!matched) complete = false;
+
+  if (!groups.size) complete = false;
   return { openingBalance: round2(openingBalance), otherCashOutflows: round2(otherCashOutflows), complete, unresolved };
 }
 
