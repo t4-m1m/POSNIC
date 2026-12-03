@@ -492,20 +492,23 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
     const initialRaw = row.initial_recorded_amount ?? row.initial_amount ?? 0;
     const initialParsed = initialRaw === null || initialRaw === undefined || initialRaw === ''
       ? 0 : parseAmount(initialRaw);
-    const initial = Number.isFinite(total) && total >= 0 && Number.isFinite(initialParsed)
-      ? Math.min(total, Math.max(0, initialParsed))
+    const initialCollected = Number.isFinite(initialParsed) && initialParsed >= 0
+      ? initialParsed : NaN;
+    const initial = Number.isFinite(total) && total >= 0 && Number.isFinite(initialCollected)
+      ? Math.min(total, initialCollected)
       : NaN;
     if (!Number.isFinite(initial) || !Number.isFinite(total)) {
       complete = false;
       continue;
     }
+    if (initialCollected > total + 0.01) complete = false;
 
-    // Record the deposit as a cash movement on its real collection date,
-    // even while the F6 sale is still pending or has later been cancelled.
-    if (initial > 0) {
+    // Record the actual amount received (not the sale-recognition cap) on its
+    // real collection date, even while the F6 sale is pending or cancelled.
+    if (initialCollected > 0) {
       const initialDate = row.initial_collected_at || row.created_at;
       if (!initialDate || !Number.isFinite(timeOf(initialDate))) complete = false;
-      else if (inRange(initialDate)) add(cashMap, row.initial_method, initial, 'cash');
+      else if (inRange(initialDate)) add(cashMap, row.initial_method, initialCollected, 'cash');
     }
 
     const settled = status === 'settled' || !!row.settlement?.settled_at || !!row.settled_at;
@@ -517,20 +520,21 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
       continue;
     }
     const settlementAmountRaw = row.settlement?.amount;
-    const finalAmount = settlementAmountRaw !== undefined && settlementAmountRaw !== null && settlementAmountRaw !== ''
+    const finalCollected = settlementAmountRaw !== undefined && settlementAmountRaw !== null && settlementAmountRaw !== ''
       ? parseAmount(settlementAmountRaw)
       : Math.max(0, total - initial);
-    if (!Number.isFinite(finalAmount) || finalAmount < 0) {
+    if (!Number.isFinite(finalCollected) || finalCollected < 0) {
       complete = false;
       continue;
     }
+    const finalAmount = Math.min(Math.max(0, total - initial), finalCollected);
+    if (finalCollected > finalAmount + 0.01) complete = false;
 
-    // Physical collection of the final balance belongs to settlement day.
-    if (finalAmount > 0 && inRange(settlementDate))
-      add(cashMap, row.settlement?.method || row.settlement_started_method, finalAmount, 'cash');
+    // Physical collection of the actual final amount belongs to settlement day.
+    if (finalCollected > 0 && inRange(settlementDate))
+      add(cashMap, row.settlement?.method || row.settlement_started_method, finalCollected, 'cash');
 
-    // Recognize the full order only on the final settlement day. The initial
-    // deposit retains its original tender label in this sale breakdown.
+    // Recognize no more than the invoice total, only on settlement day.
     if (inRange(settlementDate)) {
       if (initial > 0) add(saleMap, row.initial_method, initial, 'sale');
       if (finalAmount > 0) add(saleMap, row.settlement?.method || row.settlement_started_method, finalAmount, 'sale');
