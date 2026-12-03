@@ -2104,6 +2104,7 @@ class SalesController extends BaseController {
         count: Number(row.count) || 0,
       }));
       const debtPaymentTotal = roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + row.amount, 0));
+      const knownCashBookTenders = ['CASH', 'TPE', 'BaridiMob', 'Autre', 'Crédit'];
       const debtPaymentDataComplete = debtPaymentRows.every(row => !!row._id && Number(row.invalidAmountCount || 0) === 0 && knownCashBookTenders.includes(accountingEngine.normalizeTenderName(row._id)));
 
       // Debt created by bills in this report period. This is receivable,
@@ -2270,7 +2271,6 @@ class SalesController extends BaseController {
         return Number.isFinite(date.getTime()) && date >= reportStart && date < reportEnd &&
           !['credit','income','money in'].includes(type);
       });
-      const knownCashBookTenders = ['CASH', 'TPE', 'BaridiMob', 'Autre', 'Crédit'];
       const expenseTenderUnknown = expenseDocsInDay.some(row =>
         row.payment_source !== 'personal' &&
         auditNumber(row.amount) > 0 &&
