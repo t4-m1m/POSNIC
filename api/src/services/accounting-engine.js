@@ -123,10 +123,9 @@ function summarizeCashRegisterSessions(sessions = [], start, end) {
     }
   }
 
-  // A branch with no register-session records has an explicit zero opening float
-  // and no manual movements. Do not suppress otherwise fully classified daily
-  // receipts merely because the optional drawer-session module was never used.
-  if (!groups.size && sessions.length > 0) complete = false;
+  // No session overlapping this reporting day means no opening float or manual
+  // movements can be attributed to the day. Treat those optional inputs as zero;
+  // malformed sessions that overlap the day are still marked incomplete above.
   return { openingBalance: round2(openingBalance), otherCashOutflows: round2(otherCashOutflows), complete, unresolved };
 }
 
