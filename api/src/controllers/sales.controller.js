@@ -1996,7 +1996,11 @@ class SalesController extends BaseController {
       const returnCostAdjustmentTotal = returnSummary.cost;
       let salesDataComplete = salesPayments.every(sale => {
         const total = sale.sales_total ?? sale.total;
-        return total !== null && total !== undefined && total !== '' && Number.isFinite(parseAuditNumber(total));
+        const original = sale.sale_original_total;
+        const returned = sale.items_return_total ?? sale.return_total;
+        return total !== null && total !== undefined && total !== '' && Number.isFinite(parseAuditNumber(total)) &&
+          (original === null || original === undefined || original === '' || Number.isFinite(parseAuditNumber(original))) &&
+          (returned === null || returned === undefined || returned === '' || Number.isFinite(parseAuditNumber(returned)));
       }) && editAdjustmentRows.every(row =>
         row.amount !== null && row.amount !== undefined && row.amount !== '' && Number.isFinite(parseAuditNumber(row.amount))
       );
@@ -2209,7 +2213,7 @@ class SalesController extends BaseController {
       const outstandingDataComplete = outstandingResult.complete && futureReturnEvents.length === 0 && returnHistoryComplete;
       // The historical return audit is only available after the linked sale records are loaded.
       // Apply it before using completeness to decide whether cost/profit figures are trustworthy.
-      salesDataComplete = salesDataComplete && returnHistoryComplete;
+      salesDataComplete = salesDataComplete && returnHistoryComplete && returnSummary.complete;
       if (!salesDataComplete) {
         costDataComplete = false;
         costOfGoodsTotal = null;
