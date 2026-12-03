@@ -2449,7 +2449,7 @@ class SalesController extends BaseController {
       const primeCash = roundToTwo(salaryPrimeDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.method) ? auditNumber(row.amount) : 0), 0));
       const cashRegisterSessions = await db.collection('cashregister').find({
         license: { $in: licenseValues }, branch_id: { $in: branchValues },
-      }).project({ register_opendate: 1, register_closedate: 1, opening_float: 1, cashInOutDetail: 1 }).toArray();
+      }).project({ _id: 1, register_id: 1, register_opendate: 1, register_closedate: 1, opening_float: 1, cashInOutDetail: 1 }).toArray();
       const registerCash = accountingEngine.summarizeCashRegisterSessions(cashRegisterSessions, reportStart, reportEnd);
       const cashDataComplete = salesDataComplete && paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && !expenseTenderUnknown && !refundCashUnknown &&
         payrollBranchComplete && payrollCashClassificationComplete && registerCash.complete;
