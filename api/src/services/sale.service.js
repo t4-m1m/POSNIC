@@ -2811,7 +2811,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
 
   const productPipeline = [
     { $match: match },
-    { $addFields: { items: { $cond: [{ $and: [{ $isArray: '$sale_original_snapshot.items' }, { $gt: [{ $size: '$sale_original_snapshot.items' }, 0] }] }, '$sale_original_snapshot.items', '$items'] } } },
+    { $addFields: { items: { $cond: [{ $isArray: '$sale_original_snapshot.items' }, { $cond: [{ $gt: [{ $size: '$sale_original_snapshot.items' }, 0] }, '$sale_original_snapshot.items', '$items'] }, '$items'] } } },
     { $unwind: '$items' },
     // Prefer immutable sale-line cost snapshots. Legacy tickets without one
     // fall back to the catalogue cost as a clearly flagged estimate.
@@ -3008,7 +3008,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
 
   const taxPipeline = [
     { $match: match },
-    { $addFields: { items: { $cond: [{ $and: [{ $isArray: '$sale_original_snapshot.items' }, { $gt: [{ $size: '$sale_original_snapshot.items' }, 0] }] }, '$sale_original_snapshot.items', '$items'] } } },
+    { $addFields: { items: { $cond: [{ $isArray: '$sale_original_snapshot.items' }, { $cond: [{ $gt: [{ $size: '$sale_original_snapshot.items' }, 0] }, '$sale_original_snapshot.items', '$items'] }, '$items'] } } },
     { $unwind: '$items' },
     {
       $addFields: {
