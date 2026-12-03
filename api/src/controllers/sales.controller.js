@@ -2065,7 +2065,11 @@ class SalesController extends BaseController {
         ] } } },
         { $group: { _id: '$reportRefundMethod', amount: { $sum: { $ifNull: ['$reportRefundAmount', 0] } }, invalidAmountCount: { $sum: { $cond: [{ $or: [{ $eq: ['$reportRefundAmount', null] }, { $lt: ['$reportRefundAmount', 0] }] }, 1, 0] } } } },
       ]).toArray();
-      const refundDataComplete = refundRows.every(row => Number(row.invalidAmountCount || 0) === 0 && ['CASH', 'TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id || '')));
+      const refundDataComplete = refundRows.every(row => Number(row.invalidAmountCount || 0) === 0 && accountingEngine.classifyRefundTender(row._id) !== 'UNKNOWN');
+      // A return credited back to the customer's account reduces receivables;
+      // it is not a physical cash/electronic refund and must not block drawer math.
+      const creditReturnAdjustmentTotal = roundToTwo(refundRows.reduce((sum, row) =>
+        sum + (accountingEngine.classifyRefundTender(row._id) === 'CREDIT' ? auditNumber(row.amount) : 0), 0));
       const refundLabels = { cash: 'CASH', tpe: 'TPE', card: 'TPE', bank_transfer: 'BaridiMob', baridimob: 'BaridiMob', '': 'Remboursement non classé' };
       refundRows.forEach((row) => {
         const amount = roundToTwo(row.amount || 0);
@@ -2445,7 +2449,7 @@ class SalesController extends BaseController {
         { $group: { _id: null, amount: { $sum: '$amount' } } },
       ]).toArray();
       const deliveryPayoutCash = roundToTwo(deliveryPayoutRows.length ? deliveryPayoutRows[0].amount || 0 : 0);
-      const refundCashUnknown = refundRows.some(row => auditNumber(row.amount) > 0 && !['CASH', 'TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)));
+      const refundCashUnknown = refundRows.some(row => auditNumber(row.amount) > 0 && accountingEngine.classifyRefundTender(row._id) === 'UNKNOWN');
       const cashRefunds = roundToTwo(refundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row._id) ? auditNumber(row.amount) : 0), 0));
       const debtCashCollections = roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? auditNumber(row.amount) : 0), 0));
       const isDeliveryCodTender = method => /livraison|(?:^|[\s/])cod(?:$|[\s/])|zr\s*express/i.test(String(method || '').trim());
@@ -2458,7 +2462,8 @@ class SalesController extends BaseController {
       const cashSales = roundToTwo(cashSalesGross - cashRefunds);
       const electronicRefunds = roundToTwo(refundRows.reduce((sum, row) =>
         sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)) ? auditNumber(row.amount) : 0), 0));
-      const totalRefundsSigned = roundToTwo(-refundRows.reduce((sum, row) => sum + auditNumber(row.amount), 0));
+      const totalRefundsSigned = roundToTwo(-refundRows.reduce((sum, row) =>
+        sum + (accountingEngine.classifyRefundTender(row._id) === 'CREDIT' ? 0 : auditNumber(row.amount)), 0));
       // Returns are reported separately through cash_returns_total. Do not
       // inject them into debt_payment_details, which is reserved for actual
       // customer credit collections.
@@ -2499,6 +2504,7 @@ class SalesController extends BaseController {
         cash_refunds_total: refundDataComplete ? cashRefunds : null,
         electronic_refunds_total: refundDataComplete ? electronicRefunds : null,
         cash_returns_total: refundDataComplete ? totalRefundsSigned : null,
+        credit_return_adjustment_total: refundDataComplete ? creditReturnAdjustmentTotal : null,
         refund_data_complete: refundDataComplete,
         credit_cash_collections_total: debtCashCollections,
         versement_payment_details: versementPaymentDetails,
@@ -2607,6 +2613,7 @@ class SalesController extends BaseController {
           { key: 'versement_payment_total', label: 'Ventes F6 réglées', formula: 'Montant complet de chaque commande F6, reconnu uniquement à la date du règlement final. Les acomptes antérieurs restent dans leurs dates réelles pour le calcul de caisse.', result: versementPaymentTotal, components: versementPaymentDetails, sources: ['sale_versements', 'sales.versement_checkout'], complete: versementDataComplete, warnings: versementDataComplete ? [] : ['Un règlement Versement ne possède pas de date, montant ou mode fiable.'] },
           { key: 'versement_cash_collected_total', label: 'Versements réellement encaissés en espèces', formula: 'Somme des acomptes et soldes F6 classés espèces, regroupés sur la date du règlement final. L’historique conserve la date réelle de chaque versement ; la clôture compte la vente complète une seule fois.', result: versementCashTotal, components: versementCollectionDetails, sources: ['sale_versements.initial_collected_at', 'sale_versements.settlement.settled_at'], complete: versementDataComplete, warnings: versementDataComplete ? [] : ['Un mouvement F6 ne possède pas de date, montant ou mode fiable.'] },
           { key: 'cash_returns_total', label: 'Retours', formula: 'Somme des remboursements de la période, affichée en négatif et déduite directement des espèces des ventes.', result: totalRefundsSigned, sources: ['sales.return_refund_transactions'], complete: !refundCashUnknown, warnings: refundCashUnknown ? ['Un remboursement ne possède pas de mode de paiement fiable.'] : [] },
+          { key: 'credit_return_adjustment_total', label: 'Réduction crédit / avoir', formula: 'Somme des retours imputés au compte client sous forme d’avoir ; aucun mouvement physique de caisse.', result: refundDataComplete ? creditReturnAdjustmentTotal : null, sources: ['sales.return_refund_transactions[refund_method=credit|avoir]'], complete: refundDataComplete, warnings: refundDataComplete ? [] : ['Un retour possède un montant ou un mode de règlement non fiable.'] },
           { key: 'debt_payment_total', label: 'Encaissements de crédits', formula: 'Somme des règlements de dettes clients reçus pendant la période.', result: debtPaymentTotal, components: debtPaymentDetails, sources: ['credit_payments', 'customer debt ledger'], complete: debtPaymentDataComplete, warnings: debtPaymentDataComplete ? [] : ['Un encaissement de crédit ne possède pas de mode de paiement fiable.'] },
           { key: 'outstanding_amount', label: 'Crédit restant à encaisser', formula: 'Solde des dettes antérieures à la clôture + règlements postérieurs réintégrés − modifications et retours postérieurs.', result: outstandingDataComplete ? roundToTwo(outstandingAmount) : null, components: { unresolved_records: outstandingResult.unresolved + futureReturnEvents.length, versements: linkedVersements.length, orphan_versements: orphanVersements.length }, sources: ['customer debt ledger', 'credit_payments', 'sale_edit_adjustments', 'sales.items_return', 'versements', 'sales'], complete: outstandingDataComplete, warnings: responseData.outstanding_data_warnings },
           { key: 'cash_expected', label: 'Espèces nettes attendues en caisse', formula: 'Fond de caisse initial + mouvements antérieurs + ventes CASH + versements CASH reçus ce jour + encaissements de dettes CASH − remboursements CASH − dépenses CASH − salaires CASH − acomptes CASH − primes CASH − sorties manuelles nettes. TPE, BaridiMob et Livraison / COD sont exclus.', result: cashAccounting.cashExpected, components: { cash_sales: cashSalesGross, cash_versements: versementCashTotal, cash_credit_collections: debtCashCollections, cash_expenses: cashExpenses, cash_salaries: salaryCash, cash_advances: advanceCash, cash_bonuses: primeCash, cash_refunds: cashRefunds, excluded_delivery_cod_sales: deliveryCodSalesTotal, excluded_zr_delivery_payouts: deliveryPayoutCash, opening_balance_reported_separately: registerCash.openingBalance, other_cash_movements_reported_separately: registerCash.otherCashOutflows }, sources: ['sales.payments', 'versements', 'credit_payments', 'expenses', 'hr_transactions'], complete: cashAccounting.cashDataComplete, warnings: responseData.cash_data_warnings },
@@ -2659,6 +2666,7 @@ class SalesController extends BaseController {
           profit_data_complete: responseData.profit_data_complete,
           expenses_total: responseData.expenses_total,
           cash_returns_total: responseData.cash_returns_total,
+          credit_return_adjustment_total: responseData.credit_return_adjustment_total,
           cash_refunds_total: responseData.cash_refunds_total,
           electronic_refunds_total: responseData.electronic_refunds_total,
           refund_data_complete: responseData.refund_data_complete,
