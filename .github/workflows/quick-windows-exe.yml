@@ -269,3 +269,5 @@ jobs:
 # Trigger installer rebuild with accounting tests disabled.
 
 # 2026-11-26: explicitly retrigger SamarinaPOS V3.0 Windows installer build.
+
+# 2026-12-04: user-requested immediate Windows installer rebuild of the current V2 branch snapshot.
