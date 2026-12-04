@@ -790,7 +790,26 @@ async function confirmSaleEdit(adjustmentMethod=''){
  if(settlementAmount>=0.01&&!['Cash','TPE','BaridiMob'].includes(adjustmentMethod))throw new Error('Choisissez un mode de paiement ou de remboursement valide.');
  const items=b.items.map(x=>({item_id:x._id,item_name:x.name,item_quantity:x.quantity,item_unit:'qty',sale_inline_item_price:Number(x.selling_price)||0,item_price_total:Number(x.selling_price)||0,discount_amount:Number(x.discount_amount)||0,total_amount:Math.max(0,Math.round(((Number(x.selling_price)||0)*x.quantity-(Number(x.discount_amount)||0))*100)/100),item_available_quantity:Number(x.available_quantity)||0,barcode_id:x.barcode_id,item_sku:x.itemid,category_id:x.category_id,category_name:x.category_name,company_price_total:(Number(x.company_price)||0)*x.quantity,track_inventory:x.track_inventory}));
  const pending=wasUnpaid?sum:Math.min(sum,oldPending),paid=Math.max(0,Math.round((sum-pending)*100)/100);
- const payments=sale.multi_payment||sale.payment_details||sale.payment_breakdown||{};
+ const paymentSource=sale.multi_payment??sale.payment_details??sale.payment_breakdown??{};
+ const paymentRows=[];
+ const addPayment=(method,amount)=>{const value=Math.max(0,Number(amount)||0);if(method&&value>0.009)paymentRows.push({method:String(method),amount:value});};
+ if(Array.isArray(paymentSource)){for(const row of paymentSource){if(!row||typeof row!=='object')continue;addPayment(row.method||row.payment_mode||row.type||row.name,row.amount??row.paid??row.total);}}
+ else if(paymentSource&&typeof paymentSource==='object'){for(const [method,value] of Object.entries(paymentSource)){if(value&&typeof value==='object')addPayment(value.method||value.payment_mode||method,value.amount??value.paid??value.total);else addPayment(method,value);}}
+ const existingTenderTotal=paymentRows.reduce((n,row)=>n+row.amount,0);
+ // Reconcile legacy/stale tender mirrors against the amount that was actually paid.
+ if(Math.abs(existingTenderTotal-oldPaid)>0.02){paymentRows.length=0;if(oldPaid>0.009)addPayment(sale.payment_mode||'Cash',oldPaid);}
+ if(difference>0.009&&settlementAmount>0.009){
+  const method=adjustmentMethod||sale.payment_mode||'Cash';
+  const existing=paymentRows.find(row=>String(row.method).toLowerCase()===String(method).toLowerCase());
+  if(existing)existing.amount=Math.round((existing.amount+settlementAmount)*100)/100;
+  else addPayment(method,settlementAmount);
+ }else if(difference< -0.009&&settlementAmount>0.009){
+  let refundLeft=settlementAmount;
+  const preferred=paymentRows.find(row=>String(row.method).toLowerCase()===String(adjustmentMethod||'').toLowerCase());
+  const ordered=preferred?[preferred,...paymentRows.filter(row=>row!==preferred)]:paymentRows.slice().sort((a,b)=>b.amount-a.amount);
+  for(const row of ordered){const take=Math.min(row.amount,refundLeft);row.amount=Math.round((row.amount-take)*100)/100;refundLeft=Math.round((refundLeft-take)*100)/100;if(refundLeft<=0.009)break;}
+ }
+ const payments=paymentRows.filter(row=>row.amount>0.009).map(row=>({method:row.method,amount:Math.round(row.amount*100)/100}));
  const payload={items,sales_total:sum,sales_sub_total:subtotal(),extra_discount:Number(sale.sale_extra_discount??sale.extra_discount??0)||0,extra_discount_type:'price',coupon_discount_value:Number(sale.coupon_discount_value||0),loyalty_redeem_value:Number(sale.loyalty_redeem_value||0),loyalty_redeem_points:Number(sale.loyalty_redeem_points||0),customer_id:sale.customer_id?._id||sale.customer_id||'',customer_name:sale.customer_name||'',customer_phone:sale.customer_phone||'',customer_address:sale.customer_address||'',customer_email:sale.customer_email||'',cashier_name:sale.cashier_name||sale.seller_name||sale.user_name||'',vendor_id:sale.vendor_id||'',vendor_name:sale.vendor_name||'',payment_mode:sale.payment_mode||'Cash',payment_status:pending<=0.01?'Paid':paid>0.01?'Partialy Paid':'Unpaid',partial_check:pending>0.01?'true':'false',partial_balance:String(paid),payment_pending:String(pending),unpaid:paid<=0.01?'true':'false',multi_payment:payments,preserve_existing_payment:true,edit_adjustment_method:settlementAmount>=0.01?adjustmentMethod:'Credit',edit_adjustment_payment_amount:difference>0?settlementAmount:-settlementAmount,sales_description:b.note||sale.sales_description||'',payment_description:sale.payment_description||'',discount_description:sale.discount_description||'',register_id:sale.register_id||sale.register||'',branch_id:sale.branch_id||state.user?.branch_id||''};
  await put('sales/'+encodeURIComponent(sale._id),payload);resetSalesHistoryAfterMutation();state.saleEditContext=null;b.items=[];b.customer=null;b.discount=0;b.coupon=null;b.note='';state.view='caisse';state.tab=1;state.drawer=null;resetSalesHistoryAfterMutation();location.hash='caisse';await render();toast('Modification enregistrée. La différence a été réglée séparément, sans créer de crédit ni dupliquer la vente.','success');
 }
