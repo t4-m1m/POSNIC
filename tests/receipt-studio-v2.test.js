@@ -447,7 +447,7 @@ test('receipt left and right spacing controls live in block properties and refre
   assert.match(app, /const applyReceiptStackProperty=\(event\)=>/);
   assert.match(app, /refreshReceiptStackPreview\(\);/);
   assert.match(app, /root\.addEventListener\('change',event=>\{applyReceiptStackProperty\(event\);\}/);
-  assert.match(app, /padding-left:'\+block\.paddingLeft\+'px;padding-right:'\+block\.paddingRight\+'px/);
+  assert.match(app, /padding-left:'\+block\.paddingLeft\+'px!important;padding-right:'\+block\.paddingRight\+'px!important/);
 });
 
 test('legacy sale edit COGS can be reconstructed from line buying prices and quantities', () => {
@@ -456,4 +456,13 @@ test('legacy sale edit COGS can be reconstructed from line buying prices and qua
   assert.match(service, /line\?\.company_price_total \?\? line\?\.item_company_price_total/);
   assert.match(service, /Number\(unitRaw\) \* qty/);
   assert.match(service, /cost_data_complete: costAdjustment !== null/);
+});
+
+test('new and edit item purchase cost auto-fills company price from EUR price times exchange rate plus DZD charges', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
+  assert.match(app, /costForm\.elements\.purchase_price_eur/);
+  assert.match(app, /eur\*rate\+extra/);
+  assert.match(app, /field\.value=cost\.toFixed\(2\)/);
+  assert.match(app, /costForm\.querySelector\('#purchase-cost-preview,#item-cost-preview'\)/);
+  assert.match(app, /root\.addEventListener\('input',e=>\{const costForm=e\.target\.closest\('#new-item-form,#item-form'\)/);
 });
