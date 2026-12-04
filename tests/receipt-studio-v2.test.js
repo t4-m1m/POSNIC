@@ -356,3 +356,28 @@ test('V2 cashier selector resolves accent-folded matrix cells and adds exact SKU
   assert.match(app, /variantId:id/);
   assert.doesNotMatch(app, /Aucune taille configurée pour cette couleur/);
 });
+
+
+test('receipt blocks expose persistent independent left and right print padding', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
+  assert.match(app, /data-receipt-stack-prop="paddingLeft"/);
+  assert.match(app, /data-receipt-stack-prop="paddingRight"/);
+  assert.match(app, /padding-left:'\+block\.paddingLeft\+'px;padding-right:'\+block\.paddingRight\+'px/);
+  assert.match(app, /paddingLeft:Math\.max\(0,Math\.min\(40/);
+  assert.match(app, /paddingRight:Math\.max\(0,Math\.min\(40/);
+});
+
+test('receipt logo no longer reserves a fixed oversized print or preview frame', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
+  assert.doesNotMatch(app, /\.receipt-stack-image\{height:180px!important;min-height:180px!important;max-height:180px!important/);
+  assert.doesNotMatch(app, /\.receipt-stack-image\{[^}]*height:220px!important;min-height:220px!important;max-height:220px!important/);
+  assert.match(app, /logoMaxHeight:Math\.max\(60,Math\.min\(220,Number\(b\.logoMaxHeight\)\|\|140\)\)/);
+});
+
+test('label print locks the physical page and uses clamped editor coordinates', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
+  assert.match(app, /coord=\(value,fallback\)=>Number\.isFinite\(Number\(value\)\)/);
+  assert.match(app, /position:absolute;box-sizing:border-box;left:'\+coord\(e\.x,0\)\+'%/);
+  assert.match(app, /width:'\+width\+'mm!important;height:'\+height\+'mm!important/);
+  assert.match(app, /\.designer-object\{position:absolute!important;display:flex!important/);
+});
