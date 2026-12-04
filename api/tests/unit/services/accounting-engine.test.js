@@ -202,6 +202,47 @@ describe('accounting engine daily close', () => {
   });
 });
 
+describe('catalogue-authoritative return costs', () => {
+  test('deducts returned quantities using the current Catalogue Buying Price, not stale ticket cost', () => {
+    const result = summarizeSaleReturns([
+      {
+        sales_id: 'SALE-1',
+        items: [{ item_id: 'item-1', item_quantity: 2, company_price: 1780 }],
+        items_return: [{
+          returnArray: {
+            returnDate: '2026-11-23T10:00:00.000Z',
+            itemsTotalAmount: 5000,
+            returnValue: [{ item_id: 'item-1', item_quantity: 2, company_price_total: 3560 }],
+          },
+        }],
+      },
+    ], '2026-11-23T00:00:00.000Z', '2026-11-24T00:00:00.000Z', {
+      catalogueCosts: new Map([['item-1', 3100]]),
+    });
+    expect(result.cost).toBe(6200);
+    expect(result.costComplete).toBe(true);
+  });
+
+  test('marks a returned line incomplete when its catalogue item cannot be resolved', () => {
+    const result = summarizeSaleReturns([
+      {
+        sales_id: 'SALE-2',
+        items: [{ item_id: 'missing-item', item_quantity: 1, company_price: 230 }],
+        items_return: [{
+          returnArray: {
+            returnDate: '2026-11-23T10:00:00.000Z',
+            itemsTotalAmount: 100,
+            returnValue: [{ item_id: 'missing-item', item_quantity: 1, company_price: 230 }],
+          },
+        }],
+      },
+    ], '2026-11-23T00:00:00.000Z', '2026-11-24T00:00:00.000Z', {
+      catalogueCosts: new Map(),
+    });
+    expect(result.costComplete).toBe(false);
+  });
+});
+
 describe('accounting engine historical receivables', () => {
   const end = new Date('2026-11-23T00:00:00.000Z');
 

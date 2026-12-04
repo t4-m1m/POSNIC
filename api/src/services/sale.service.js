@@ -3153,19 +3153,9 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
           $sum: { $cond: [{ $eq: ['$reportLineCost', null] }, 1, 0] },
         },
         estimatedCostLines: {
-          $sum: {
-            $cond: [
-              {
-                $and: [
-                  { $eq: ['$reportHistoricalLineTotal', null] },
-                  { $eq: ['$reportHasHistoricalUnitCost', false] },
-                  { $eq: ['$reportHasCurrentUnitCost', false] },
-                ],
-              },
-              1,
-              0,
-            ],
-          },
+          // The Catalogue is the cost authority. A historical line snapshot is
+          // not a substitute when the current item cannot be resolved.
+          $sum: { $cond: [{ $eq: ['$reportHasCurrentUnitCost', false] }, 1, 0] },
         },
         totalTax: { $sum: '$reportTax' },
         totalDiscount: { $sum: '$reportDiscount' },

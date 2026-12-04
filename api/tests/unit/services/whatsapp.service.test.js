@@ -43,6 +43,14 @@ jest.mock('fs', () => ({
   rmSync: jest.fn(),
 }));
 
+jest.mock('@whiskeysockets/baileys', () => ({
+  default: jest.fn(),
+  useMultiFileAuthState: jest.fn(),
+  fetchLatestBaileysVersion: jest.fn(),
+  Browsers: { macOS: () => ['Mac OS', 'Chrome', '10.15.7'] },
+  DisconnectReason: { loggedOut: 401, restartRequired: 515 },
+}));
+
 jest.mock('whatsapp-web.js', () => {
   const mockInstance = {
     on: jest.fn(),
@@ -70,6 +78,7 @@ jest.spyOn(console, 'warn').mockImplementation(() => {});
 const fs = require('fs');
 const qrcode = require('qrcode');
 const { Client, LocalAuth } = require('whatsapp-web.js');
+const baileys = require('@whiskeysockets/baileys');
 const mockClient = Client.__mockInstance;
 
 // Service is loaded AFTER mocks — constructor receives mocked fs
@@ -103,6 +112,9 @@ describe('WhatsAppService (singleton, extends EventEmitter)', () => {
     mockClient.sendMessage.mockResolvedValue(undefined);
     fs.existsSync.mockReturnValue(true);
     qrcode.toDataURL.mockResolvedValue('data:image/png;base64,mockqrdataurl');
+    baileys.default.mockReset();
+    baileys.useMultiFileAuthState.mockReset();
+    baileys.fetchLatestBaileysVersion.mockReset();
 
     // Reset in-memory state between tests
     service.clients.clear();
@@ -133,6 +145,25 @@ describe('WhatsAppService (singleton, extends EventEmitter)', () => {
   // ── initializeClient ───────────────────────────────────────────────────────
 
   describe('initializeClient', () => {
+    test('retries a WhatsApp 405 with the latest supported Web version without deleting the linked auth', async () => {
+      const socket = { ev: { on: jest.fn() }, end: jest.fn(), requestPairingCode: jest.fn() };
+      baileys.useMultiFileAuthState.mockResolvedValue({
+        state: { creds: { registered: true } },
+        saveCreds: jest.fn().mockResolvedValue(undefined),
+      });
+      baileys.fetchLatestBaileysVersion.mockResolvedValue({ version: [2, 3000, 1015901307], isLatest: true });
+      baileys.default.mockReturnValue(socket);
+      service.connectionErrors.set(CLIENT_KEY, { code: 405, message: 'WebSocket rejected' });
+
+      const result = await service.initializeClient(DEVICE_ID, BRANCH_ID);
+
+      expect(result.status).toBe(true);
+      expect(baileys.fetchLatestBaileysVersion).toHaveBeenCalledTimes(1);
+      expect(baileys.default).toHaveBeenCalledWith(expect.objectContaining({
+        version: [2, 3000, 1015901307],
+      }));
+      expect(fs.rmSync).not.toHaveBeenCalled();
+    });
     test('retries a WhatsApp 405 with the latest supported Web version', async () => {
       service.connectionErrors.set(CLIENT_KEY, { code: 405, message: 'WebSocket rejected' });
       const originalConnect = service._connect;

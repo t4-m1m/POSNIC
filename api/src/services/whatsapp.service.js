@@ -41,7 +41,6 @@ class WhatsAppService extends EventEmitter {
     this.connecting = new Map();
     this.reconnectTimers = new Map();
     this.reconnectAttempts = new Map();
-    this.latestWebVersion = null;
     this.queues = new Map();
     this.lastSentAt = new Map();
     const legacyUserDataPath = process.env.APPDATA
@@ -175,11 +174,8 @@ class WhatsAppService extends EventEmitter {
       let webVersion = null;
       if (retryWithLatestVersion && typeof baileys.fetchLatestBaileysVersion === 'function') {
         try {
-          if (!this.latestWebVersion) {
-            const latest = await baileys.fetchLatestBaileysVersion();
-            if (Array.isArray(latest?.version)) this.latestWebVersion = latest.version;
-          }
-          webVersion = this.latestWebVersion;
+          const latest = await baileys.fetchLatestBaileysVersion();
+          if (Array.isArray(latest?.version)) webVersion = latest.version;
         } catch (error) {
           console.warn('[WhatsApp] Could not fetch the current Web version after 405; using the package-pinned version:', error.message);
         }

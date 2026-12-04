@@ -256,8 +256,11 @@ function summarizeSaleReturns(sales = [], start, end, { catalogueCosts = new Map
         const original = originalById.get(itemKey(line));
         const catalogueUnitCost = catalogueCosts instanceof Map ? catalogueCosts.get(itemKey(line)) : undefined;
         const soldQty = parseAmount(original?.item_quantity ?? original?.quantity);
-        let unitCost = finite(catalogueUnitCost) ? parseAmount(catalogueUnitCost) : null;
-        if (unitCost === null && original && Number.isFinite(soldQty) && soldQty > 0) {
+        const hasCatalogueCostMap = catalogueCosts instanceof Map;
+        let unitCost = hasCatalogueCostMap
+          ? (catalogueCosts.has(itemKey(line)) && finite(catalogueUnitCost) ? parseAmount(catalogueUnitCost) : null)
+          : null;
+        if (!hasCatalogueCostMap && unitCost === null && original && Number.isFinite(soldQty) && soldQty > 0) {
           const originalTotalCost = parseAmount(original.company_price_total);
           const originalUnitCost = parseAmount(original.company_price ?? original.item_company_price);
           if (Number.isFinite(originalTotalCost)) unitCost = originalTotalCost / soldQty;
