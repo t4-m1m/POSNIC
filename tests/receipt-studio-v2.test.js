@@ -404,7 +404,7 @@ test('F1/F2 ticket edits settle only the signed difference and print the dated a
   const controller = fs.readFileSync(path.join(__dirname, '../api/src/controllers/sales.controller.js'), 'utf8');
   const accountingEngine = fs.readFileSync(path.join(__dirname, '../api/src/services/accounting-engine.js'), 'utf8');
   assert.match(app, /difference=Math\.round\(\(sum-oldTotal\)\*100\)\/100/);
-  assert.match(app, /oldStatus==='paid'\\?oldTotal/);
+  assert.match(app, /oldStatus==='paid'[?]oldTotal/);
   assert.match(app, /apply-sale-edit-adjustment/);
   assert.match(app, /edit_adjustment_method:/);
   assert.match(app, /Remboursement effectif/);
