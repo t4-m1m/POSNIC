@@ -2479,6 +2479,7 @@ class SalesController extends BaseController {
       const editRefundRows = editAdjustmentRows.filter(row => row.is_refund === true || (Number(row.payment_amount ?? 0) < -0.01 && String(row.payment_mode || '').toLowerCase() !== 'credit'));
       const editRefundUnknown = editRefundRows.some(row => accountingEngine.classifyRefundTender(row.payment_mode) === 'UNKNOWN');
       const refundCashUnknown = editRefundUnknown || refundRows.some(row => auditNumber(row.amount) > 0 && accountingEngine.classifyRefundTender(row._id) === 'UNKNOWN');
+      const completeRefundData = refundDataComplete && !editRefundUnknown;
       const cashRefunds = roundToTwo(
         refundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row._id) ? auditNumber(row.cash_outflow_amount) : 0), 0) +
         editRefundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? Math.abs(auditNumber(row.payment_amount)) : 0), 0)
@@ -2537,11 +2538,11 @@ class SalesController extends BaseController {
         sales_cash_total: cashSalesGross,
         sales_cash_gross_total: cashSalesGross,
         delivery_cod_sales_total: deliveryCodSalesTotal,
-        cash_refunds_total: refundDataComplete ? cashRefunds : null,
-        electronic_refunds_total: refundDataComplete ? electronicRefunds : null,
-        cash_returns_total: refundDataComplete ? totalRefundsSigned : null,
-        credit_return_adjustment_total: refundDataComplete ? creditReturnAdjustmentTotal : null,
-        refund_data_complete: refundDataComplete,
+        cash_refunds_total: completeRefundData ? cashRefunds : null,
+        electronic_refunds_total: completeRefundData ? electronicRefunds : null,
+        cash_returns_total: completeRefundData ? totalRefundsSigned : null,
+        credit_return_adjustment_total: completeRefundData ? creditReturnAdjustmentTotal : null,
+        refund_data_complete: completeRefundData,
         credit_cash_collections_total: debtCashCollections,
         versement_payment_details: versementPaymentDetails,
         versement_payment_total: versementPaymentTotal,
@@ -2558,7 +2559,7 @@ class SalesController extends BaseController {
 
           ...(expenseTenderUnknown ? ['One or more expenses have no reliable payment method.'] : []),
           ...(refundCashUnknown ? ['One or more refunds have no reliable payment method.'] : []),
-          ...(!refundDataComplete ? ['One or more refund amounts or tender methods are invalid or missing.'] : []),
+          ...(!completeRefundData ? ['One or more refund amounts or tender methods are invalid or missing.'] : []),
           ...(!paymentDataComplete ? ['One or more sale payment events have no reliable date, method or amount.'] : []),
           ...(!debtPaymentDataComplete ? ['One or more debt collections have no reliable payment method.'] : []),
           ...(!versementDataComplete ? ['One or more Versement payments have no reliable payment method.'] : []),
