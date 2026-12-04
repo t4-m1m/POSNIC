@@ -214,7 +214,7 @@ test('Windows print-window reuse reloads the complete HTML document and waits fo
  assert.ok(app.includes('data-receipt-studio'));
  const pageLayout=fs.readFileSync(path.join(__dirname,'..','src/receipt-page-layout.js'),'utf8');
  assert.ok(pageLayout.includes('.receipt-stack-paper[data-receipt-studio="true"]'));
- assert.ok(pageLayout.includes('.rd-document,.receipt-stack-paper{height:auto!important'));
+ assert.ok(pageLayout.includes('.rd-document,.receipt-stack-paper,.receipt-artboard{width:'));
  assert.ok(hardware.includes('data-receipt-studio\\s*='));
 });
 
@@ -363,15 +363,15 @@ test('receipt blocks expose persistent independent left and right print padding'
   assert.match(app, /data-receipt-stack-prop="paddingLeft"/);
   assert.match(app, /data-receipt-stack-prop="paddingRight"/);
   assert.match(app, /padding-left:'\+block\.paddingLeft\+'px;padding-right:'\+block\.paddingRight\+'px/);
-  assert.match(app, /paddingLeft:Math\.max\(0,Math\.min\(40/);
-  assert.match(app, /paddingRight:Math\.max\(0,Math\.min\(40/);
+  assert.match(app, /paddingLeft:Math\.max\(0,Math\.min\(80/);
+  assert.match(app, /paddingRight:Math\.max\(0,Math\.min\(80/);
 });
 
 test('receipt logo no longer reserves a fixed oversized print or preview frame', () => {
   const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
   assert.doesNotMatch(app, /\.receipt-stack-image\{height:180px!important;min-height:180px!important;max-height:180px!important/);
   assert.doesNotMatch(app, /\.receipt-stack-image\{[^}]*height:220px!important;min-height:220px!important;max-height:220px!important/);
-  assert.match(app, /logoMaxHeight:Math\.max\(60,Math\.min\(220,Number\(b\.logoMaxHeight\)\|\|140\)\)/);
+  assert.match(app, /logoMaxHeight:Math\.max\(40,Math\.min\(160,Number\(b\.logoMaxHeight\)\|\|80\)\)/);
 });
 
 test('label print locks the physical page and uses clamped editor coordinates', () => {
@@ -396,4 +396,25 @@ test('receipt print page centers printable head width on physical roll and prese
   assert.match(app, /logoMaxHeight:Math\.max\(40,Math\.min\(160/);
   assert.match(app, /transform-origin:top left/);
   assert.match(app, /align-items:'\+\(e\.align==='left'\?'flex-start':e\.align==='right'\?'flex-end':'center'\)/);
+});
+
+test('F1/F2 ticket edits settle only the signed difference and print the dated adjustment', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
+  const service = fs.readFileSync(path.join(__dirname, '../api/src/services/sale.service.js'), 'utf8');
+  const controller = fs.readFileSync(path.join(__dirname, '../api/src/controllers/sales.controller.js'), 'utf8');
+  assert.match(app, /difference=Math\.round\(\(sum-oldTotal\)\*100\)\/100/);
+  assert.match(app, /apply-sale-edit-adjustment/);
+  assert.match(app, /edit_adjustment_method:/);
+  assert.match(app, /Remboursement effectif/);
+  assert.match(app, /MODIFICATION DU TICKET/);
+  assert.match(service, /Never synthesize a Credit tender on an edit/);
+  assert.doesNotMatch(service, /This walk-in ticket cannot be changed into a credit sale/);
+  assert.match(service, /last_edit_adjustment:/);
+  assert.match(service, /const editRecordedAt = id !== '' \\? new Date\\(\\) : mongo_date/);
+  assert.match(service, /payment_amount: editAdjustmentPaymentAmount/);
+  assert.doesNotMatch(service, /recordedPreviousTotal - legacyReturnedTotal/);
+  assert.match(service, /Compare the current net ticket total with the new net ticket total/);
+  assert.match(service, /payment_mode: editAdjustmentMethod \|\| 'Credit'/);
+  assert.match(controller, /is_edit_adjustment: true/);
+  assert.match(controller, /editRefundRows\.reduce/);
 });

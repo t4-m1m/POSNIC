@@ -1794,7 +1794,11 @@ class SalesController extends BaseController {
         filteredDateRange.start_date, filteredDateRange.end_date
       );
       const paymentDetails = paymentEventSummary.details;
-      const paymentDataComplete = paymentEventSummary.complete;
+      const editAdjustmentTenderComplete = editAdjustmentRows.every(row =>
+        Math.abs(Number(row.amount) || 0) < 0.01 ||
+        ['cash', 'tpe', 'baridimob', 'credit'].includes(String(row.payment_mode || '').trim().toLowerCase())
+      );
+      const paymentDataComplete = paymentEventSummary.complete && editAdjustmentTenderComplete;
 
       // Payment aggregation, dine/table and tax aggregations are provided
       // via salesService.getDailySalesReportAggregates above.
@@ -1958,7 +1962,19 @@ class SalesController extends BaseController {
           : auditNumber(saleDoc.sales_total ?? saleDoc.total) + auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
         return sum + invoiceBase;
       }, 0) + editAdjustmentTotal);
-      if (Math.abs(editAdjustmentTotal) >= 0.01) paymentDetails.push({ payment_mode: 'Crédit · modification', sale_payment: editAdjustmentTotal, credit_adjustment: editAdjustmentTotal });
+      editAdjustmentRows.forEach(row => {
+        const amount = roundToTwo(Number(row.amount) || 0);
+        const paymentAmount = roundToTwo(row.payment_amount === undefined ? 0 : Number(row.payment_amount) || 0);
+        if (Math.abs(amount) < 0.01 && Math.abs(paymentAmount) < 0.01) return;
+        const tender = accountingEngine.normalizeTenderName(row.payment_mode || 'Credit');
+        paymentDetails.push({
+          payment_mode: tender,
+          sale_payment: paymentAmount,
+          is_refund: paymentAmount < -0.01 && row.is_refund !== false && tender !== 'Crédit',
+          is_edit_adjustment: true,
+          credit_adjustment: tender === 'Crédit' ? amount : undefined,
+        });
+      });
       const discountTotal = roundToTwo(itemDiscountTotal + totalSaleExtraDiscount);
       grossProfitTotal = Number.isFinite(Number(salesNetTotal)) && Number.isFinite(Number(costOfGoodsTotal)) ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null;
 
@@ -2460,8 +2476,13 @@ class SalesController extends BaseController {
         { $group: { _id: null, amount: { $sum: '$amount' } } },
       ]).toArray();
       const deliveryPayoutCash = roundToTwo(deliveryPayoutRows.length ? deliveryPayoutRows[0].amount || 0 : 0);
-      const refundCashUnknown = refundRows.some(row => auditNumber(row.amount) > 0 && accountingEngine.classifyRefundTender(row._id) === 'UNKNOWN');
-      const cashRefunds = roundToTwo(refundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row._id) ? auditNumber(row.cash_outflow_amount) : 0), 0));
+      const editRefundRows = editAdjustmentRows.filter(row => row.is_refund === true || (Number(row.payment_amount ?? 0) < -0.01 && String(row.payment_mode || '').toLowerCase() !== 'credit'));
+      const editRefundUnknown = editRefundRows.some(row => accountingEngine.classifyRefundTender(row.payment_mode) === 'UNKNOWN');
+      const refundCashUnknown = editRefundUnknown || refundRows.some(row => auditNumber(row.amount) > 0 && accountingEngine.classifyRefundTender(row._id) === 'UNKNOWN');
+      const cashRefunds = roundToTwo(
+        refundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row._id) ? auditNumber(row.cash_outflow_amount) : 0), 0) +
+        editRefundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? Math.abs(auditNumber(row.payment_amount)) : 0), 0)
+      );
       const debtCashCollections = roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? auditNumber(row.amount) : 0), 0));
       const isDeliveryCodTender = method => /livraison|(?:^|[\s/])cod(?:$|[\s/])|zr\s*express/i.test(String(method || '').trim());
       const deliveryCodSalesTotal = roundToTwo(paymentDetails.filter(row => !row.is_refund && isDeliveryCodTender(row.payment_mode))
@@ -2471,10 +2492,14 @@ class SalesController extends BaseController {
         return sum + (accountingEngine.isCashTender(method) ? auditNumber(row.sale_payment) : 0);
       }, 0));
       const cashSales = roundToTwo(cashSalesGross - cashRefunds);
-      const electronicRefunds = roundToTwo(refundRows.reduce((sum, row) =>
-        sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)) ? auditNumber(row.amount) : 0), 0));
-      const totalRefundsSigned = roundToTwo(-refundRows.reduce((sum, row) =>
-        sum + (accountingEngine.classifyRefundTender(row._id) === 'CREDIT' ? 0 : auditNumber(row.amount)), 0));
+      const electronicRefunds = roundToTwo(
+        refundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)) ? auditNumber(row.amount) : 0), 0) +
+        editRefundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row.payment_mode)) ? Math.abs(auditNumber(row.payment_amount)) : 0), 0)
+      );
+      const totalRefundsSigned = roundToTwo(
+        -refundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row._id) === 'CREDIT' ? 0 : auditNumber(row.amount)), 0) -
+        editRefundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row.payment_mode) === 'CREDIT' ? 0 : Math.abs(auditNumber(row.amount))), 0)
+      );
       // Returns are reported separately through cash_returns_total. Do not
       // inject them into debt_payment_details, which is reserved for actual
       // customer credit collections.

@@ -1077,8 +1077,9 @@ const processSale = async (
     }
 
     if (data.preserve_existing_payment === true && existingSale) {
-      // A ticket modification is not a second payment event. Keep collected
-      // tenders and derive the new outstanding balance from the saved amount.
+      // Editing a ticket is a dated price adjustment, never a new credit sale.
+      // Keep the old receivable (if any) and the original tender breakdown;
+      // the signed difference is separately collected/refunded on edit date.
       const oldStatus = String(existingSale.payment_status || '').trim().toLowerCase();
       const oldTotal = Number(existingSale.sales_total ?? existingSale.total ?? existingSale.items_total) || 0;
       const oldPending = Math.max(0, Number(existingSale.payment_pending ?? existingSale.balance) || 0);
@@ -1091,42 +1092,22 @@ const processSale = async (
         partialCheck = false; partialBalance = 0; paymentStatus = 'Unpaid';
         paymentPending = finalSaleTotAmount; paidAmount = 0; balance = finalSaleTotAmount;
         data.unpaid = 'true'; data.partial_check = 'false'; data.partial_balance = 0;
-        data.multi_payment = existingSale.multi_payment || {};
       } else {
-        const due = Math.max(0, finalSaleTotAmount - oldPaid);
-        // Editing a saved ticket must never be blocked by checkout-only
-        // walk-in/credit restrictions. Keep the original collected amount and
-        // store any increase as the ticket's outstanding balance.
-        partialCheck = due > 0.01; partialBalance = Math.min(oldPaid, finalSaleTotAmount);
-        paymentStatus = due > 0.01 ? 'Partialy Paid' : 'Paid';
+        // Existing unpaid balance is not changed by the immediate difference
+        // collection/refund. Never synthesize a Credit tender on an edit.
+        const due = Math.min(finalSaleTotAmount, oldPending);
+        partialCheck = due > 0.01;
+        partialBalance = Math.max(0, round2(finalSaleTotAmount - due, 2));
+        paymentStatus = due <= 0.01 ? 'Paid' : partialBalance > 0.01 ? 'Partialy Paid' : 'Unpaid';
         paymentPending = due; paidAmount = partialBalance; balance = due;
-        data.unpaid = 'false'; data.partial_check = partialCheck ? 'true' : 'false';
+        data.unpaid = paymentStatus === 'Unpaid' ? 'true' : 'false';
+        data.partial_check = partialCheck ? 'true' : 'false';
         data.partial_balance = partialBalance;
-        const previousPayments = existingSale.multi_payment;
-        if (Array.isArray(previousPayments)) {
-          const preserved = previousPayments.filter((entry) => !/^credit$/i.test(String(entry?.method || entry?.payment_mode || '')));
-          if (due > 0.01) preserved.push({ method: 'Credit', payment_mode: 'Credit', amount: due });
-          data.multi_payment = preserved;
-        } else {
-          const preserved = previousPayments && typeof previousPayments === 'object' ? { ...previousPayments } : {};
-          Object.keys(preserved).forEach((method) => { if (/^credit$/i.test(String(method))) delete preserved[method]; });
-          if (due > 0.01) preserved.Credit = due;
-          data.multi_payment = preserved;
-        }
       }
+      data.multi_payment = existingSale.multi_payment || {};
       data.payment_mode = existingSale.payment_mode || data.payment_mode;
       data.wallet_amount = Number(existingSale.wallet_amount) || 0;
       data.wallet_check = data.wallet_amount > 0 ? 'true' : 'false';
-    }
-
-    // A walk-in ticket can be edited without opening a customer account, but
-    // the edit may not silently turn its settled sale into a new receivable.
-    // The cashier must collect the increase through a real payment instead.
-    if (isStandaloneTicketModification && isWalkIn && paymentPending > 0.01) {
-      return {
-        status: false,
-        message: 'This walk-in ticket cannot be changed into a credit sale. Reduce the edited total or collect the difference in full before saving.',
-      };
     }
 
     // KOT Logic
@@ -1342,6 +1323,31 @@ const processSale = async (
           context.branchSettings?.country || data.customer_country
         );
 
+    // A modification's signed difference is its own dated financial event.
+    // Compare the current net ticket total with the new net ticket total.
+    // Returns are already a separate dated event; never subtract them again here.
+    const editPreviousTotal = id !== '' ? Math.max(0, round2(
+      Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2
+    )) : 0;
+    const editAdjustmentAmount = id !== '' ? round2(Number(salesTotalForDoc || 0) - editPreviousTotal, 2) : 0;
+    const editRecordedAt = id !== '' ? new Date() : mongo_date;
+    const adjustmentTenderMap = { cash: 'Cash', tpe: 'TPE', baridimob: 'BaridiMob', credit: 'Credit' };
+    const rawAdjustmentTender = String(data.edit_adjustment_method || '').trim();
+    const editAdjustmentMethod = adjustmentTenderMap[rawAdjustmentTender.toLowerCase()] || '';
+    const requestedPaymentAmount = Number(data.edit_adjustment_payment_amount);
+    const editAdjustmentPaymentAmount = Number.isFinite(requestedPaymentAmount)
+      ? Math.sign(editAdjustmentAmount) * Math.min(Math.abs(editAdjustmentAmount), Math.max(0, requestedPaymentAmount))
+      : 0;
+    if (id !== '' && data.preserve_existing_payment === true && Math.abs(editAdjustmentPaymentAmount) >= 0.01) {
+      const oldStatus = String(existingSale?.payment_status || '').trim().toLowerCase();
+      const oldPending = Math.max(0, Number(existingSale?.payment_pending ?? existingSale?.balance) || 0);
+      const oldPaid = Math.max(0, Number(existingSale?.paid_amount ?? (Number(existingSale?.sales_total || 0) - oldPending)) || 0);
+      const unpaidExisting = oldStatus === 'unpaid' || (oldPaid <= 0 && oldPending > 0);
+      if (!unpaidExisting && !['Cash', 'TPE', 'BaridiMob'].includes(editAdjustmentMethod)) {
+        return { status: false, message: 'Choisissez un mode de paiement ou de remboursement valide pour régler la différence.' };
+      }
+    }
+
     // Update block: mirror PHP $updateData field order and contents as much as possible.
     // Store only the amount actually collected when the final status is Unpaid,
     // including the KOT override; never leave a stale tender value as paid.
@@ -1350,10 +1356,20 @@ const processSale = async (
     const updateData = {
       // Core PHP ordering
       date: id === '' ? mongo_date : (existingSale?.date || existingSale?.created_date || mongo_date),
+      ...(id !== '' ? {
+        last_edit_adjustment: {
+          amount: Math.abs(editAdjustmentAmount),
+          signed_amount: editAdjustmentAmount,
+          method: editAdjustmentPaymentAmount === 0 ? 'Credit' : editAdjustmentMethod,
+          payment_amount: editAdjustmentPaymentAmount,
+          direction: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 ? 'collection' : 'balance_adjustment',
+          date: editRecordedAt,
+        },
+      } : {}),
       ...(id !== '' ? { sale_original_snapshot: existingSale?.sale_original_snapshot || {
         date: existingSale?.date || existingSale?.created_date || mongo_date,
-        sales_total: Number(existingSale?.sale_original_total ?? existingSale?.sales_total ?? existingSale?.total ?? 0),
-        total: Number(existingSale?.sale_original_total ?? existingSale?.total ?? existingSale?.sales_total ?? 0),
+        sales_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0) + (Number(existingSale?.items_return_total) || 0))),
+        total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.total ?? existingSale?.sales_total ?? 0) || 0) + (Number(existingSale?.items_return_total) || 0))),
         sales_sub_total: Number(existingSale?.sales_sub_total ?? existingSale?.subtotal ?? 0),
         items: [
           ...(Array.isArray(existingSale?.items) ? existingSale.items : []),
@@ -1367,7 +1383,7 @@ const processSale = async (
         payment_pending: Number(existingSale?.payment_pending || 0),
         partial_check: existingSale?.partial_check,
         partial_balance: existingSale?.partial_balance,
-        items_total: Number(existingSale?.sale_original_total ?? existingSale?.items_total ?? 0),
+        items_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.items_total) || 0) + (Number(existingSale?.items_return_total) || 0)),
         extra_discount: Number(existingSale?.extra_discount || 0),
         sale_extra_discount: Number(existingSale?.sale_extra_discount || 0),
         discount: Number(existingSale?.discount || 0),
@@ -1845,9 +1861,7 @@ const processSale = async (
     // difference on the date of this edit. Daily reports use the immutable
     // first-edit snapshot plus these dated deltas.
     if (id !== '') {
-      const recordedPreviousTotal = Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0;
-      const legacyReturnedTotal = existingSale?.sale_original_total == null ? Number(existingSale?.items_return_total || 0) : 0;
-      const previousTotal = Math.max(0, round2(recordedPreviousTotal - legacyReturnedTotal, 2));
+      const previousTotal = Math.max(0, round2(Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2));
       const nextTotal = Number(salesTotalForDoc) || 0;
       const adjustment = round2(nextTotal - previousTotal, 2);
       const hasCostSnapshot = (lines) => Array.isArray(lines) && lines.length > 0 && lines.every((line) =>
@@ -1869,7 +1883,7 @@ const processSale = async (
       if (Math.abs(adjustment) >= 0.01 || (costAdjustment !== null && Math.abs(costAdjustment) >= 0.01) || costAdjustment === null) {
         const adjustmentDb = await BaseModel.getDb();
         await adjustmentDb.collection('sale_edit_adjustments').updateOne(
-          { sale_id: saleId, old_total: previousTotal, new_total: nextTotal, created_at: mongo_date },
+          { sale_id: saleId, old_total: previousTotal, new_total: nextTotal, created_at: editRecordedAt },
           { $setOnInsert: {
             sale_id: saleId,
             sales_id: salePrefixedId || String(existingSale?.sales_id || ''),
@@ -1882,8 +1896,11 @@ const processSale = async (
             new_cost_total: newCostTotal,
             cost_adjustment: costAdjustment,
             cost_data_complete: costAdjustment !== null,
-            payment_mode: 'Credit',
-            created_at: mongo_date,
+            payment_mode: editAdjustmentPaymentAmount === 0 ? 'Credit' : editAdjustmentMethod,
+            payment_amount: editAdjustmentPaymentAmount,
+            event_type: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 ? 'collection' : 'balance_adjustment',
+            is_refund: editAdjustmentPaymentAmount < -0.01,
+            created_at: editRecordedAt,
             created_by: userId,
             created_by_name: userName,
           } },
