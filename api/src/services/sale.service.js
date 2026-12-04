@@ -1867,19 +1867,38 @@ const processSale = async (
       const previousTotal = Math.max(0, round2(Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2));
       const nextTotal = Number(salesTotalForDoc) || 0;
       const adjustment = round2(nextTotal - previousTotal, 2);
-      const hasCostSnapshot = (lines) => Array.isArray(lines) && lines.length > 0 && lines.every((line) =>
-        (line?.company_price_total !== undefined && line?.company_price_total !== null && line?.company_price_total !== '') ||
-        (line?.company_price !== undefined && line?.company_price !== null && line?.company_price !== '') ||
-        (line?.item_company_price !== undefined && line?.item_company_price !== null && line?.item_company_price !== '')
-      );
-      const oldCostLines = existingSale?.sale_original_snapshot?.items || existingSale?.items;
-      const oldCostTotalRaw = existingSale?.total_companyprice ?? existingSale?.sales_total_company_price;
-      const oldCostTotal = hasCostSnapshot(oldCostLines) && oldCostTotalRaw != null && oldCostTotalRaw !== '' && Number.isFinite(Number(oldCostTotalRaw))
-        ? Number(oldCostTotalRaw)
-        : null;
-      const newCostTotal = hasCostSnapshot(itemsale) && Number.isFinite(Number(sale_company_amount))
+      // Prefer the stored ticket-level COGS total, but reconstruct it from
+      // its own line snapshot when older tickets did not persist that header.
+      // A unit buying price is multiplied by the sold quantity; an explicit
+      // line total always wins. This avoids marking an entire edit day
+      // "Indisponible" merely because a legacy header field was absent.
+      const calculateLinesCost = (lines) => {
+        if (!Array.isArray(lines) || !lines.length) return null;
+        let total = 0;
+        for (const line of lines) {
+          const qtyRaw = line?.item_quantity ?? line?.quantity ?? line?.qty;
+          const qty = Number(qtyRaw);
+          if (!Number.isFinite(qty) || qty < 0) return null;
+          const totalRaw = line?.company_price_total ?? line?.item_company_price_total;
+          const unitRaw = line?.company_price ?? line?.item_company_price ?? line?.purchase_price;
+          const lineTotal = totalRaw !== undefined && totalRaw !== null && totalRaw !== ''
+            ? Number(totalRaw)
+            : unitRaw !== undefined && unitRaw !== null && unitRaw !== ''
+              ? Number(unitRaw) * qty
+              : NaN;
+          if (!Number.isFinite(lineTotal) || lineTotal < 0) return null;
+          total += lineTotal;
+        }
+        return round2(total, 2);
+      };
+      const oldCostLines = existingSale?.items;
+      const oldCostHeader = existingSale?.total_companyprice ?? existingSale?.sales_total_company_price;
+      const oldCostTotal = oldCostHeader !== undefined && oldCostHeader !== null && oldCostHeader !== '' && Number.isFinite(Number(oldCostHeader))
+        ? round2(Number(oldCostHeader), 2)
+        : calculateLinesCost(oldCostLines);
+      const newCostTotal = Number.isFinite(Number(sale_company_amount))
         ? round2(sale_company_amount, 2)
-        : null;
+        : calculateLinesCost(itemsale);
       const costAdjustment = oldCostTotal !== null && Number.isFinite(oldCostTotal) && newCostTotal !== null
         ? round2(newCostTotal - oldCostTotal, 2)
         : null;
