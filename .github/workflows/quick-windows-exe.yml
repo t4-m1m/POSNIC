@@ -86,6 +86,10 @@ jobs:
         working-directory: api
         run: npm install --prefer-offline --no-audit --no-fund
 
+      - name: Run daily closure edit-accounting regression tests
+        working-directory: api
+        run: npm test -- --runInBand tests/unit/controllers/sales.controller.test.js -t "counts a cash sale modification once|reads ISO-string negative edit events"
+
       - name: Syntax-check frontend and every API source file
         shell: pwsh
         run: |
