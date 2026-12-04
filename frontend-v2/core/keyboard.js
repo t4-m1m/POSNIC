@@ -19,6 +19,16 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       render();
       return;
     }
+    // Editing an existing ticket must never fall through to the normal new-sale F1/F2 actions.
+    if ((event.key === 'F1' || event.key === 'F2') && state.view === 'caisse' && state.tab === 0 && state.saleEditContext) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      if (typeof onFunctionKey === 'function') onFunctionKey(event.key);
+      else document.querySelector('.fkey-grid [data-action="' + event.key + '"]')?.click();
+      return;
+    }
     if (event.key === 'F6' && state.view === 'caisse' && state.tab === 0) {
       event.preventDefault();
       event.stopPropagation();
