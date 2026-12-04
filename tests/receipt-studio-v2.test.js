@@ -436,8 +436,8 @@ test('receipt left and right spacing controls live in block properties and refre
   assert.match(app, /<h3>Propriétés du bloc<\/h3>/);
   assert.match(app, /data-receipt-stack-prop="paddingLeft" data-id="'\+esc\(selected\.id\)/);
   assert.match(app, /data-receipt-stack-prop="paddingRight" data-id="'\+esc\(selected\.id\)/);
-  assert.match(app, /root\.addEventListener\('input',event=>/);
-  assert.match(app, /refreshReceiptStackPreview\(\);return;/);
+  assert.match(app, /root\.addEventListener\('input',event=>\{applyReceiptStackProperty\(event\);\}/);
+  assert.match(app, /const applyReceiptStackProperty=\(event\)=>/);\n  assert.match(app, /refreshReceiptStackPreview\(\);/);\n  assert.match(app, /root\.addEventListener\('change',event=>\{applyReceiptStackProperty\(event\);\}/);
   assert.match(app, /padding-left:'\+block\.paddingLeft\+'px;padding-right:'\+block\.paddingRight\+'px/);
 });
 
