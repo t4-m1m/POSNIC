@@ -707,7 +707,8 @@ function renderReceiptStackBlocks(sale,layout){
  const paymentAmount=Number(edit?.payment_amount)||0;
  const label=refund?'Remboursement effectif':'Complément encaissé';
  const signed=Number(edit?.signed_amount)||0;
- return blocks+'<section class="receipt-stack-block receipt-stack-edit-adjustment" style="display:block;text-align:left;padding:5px 0;border-top:1px dashed currentColor;margin-top:4px"><strong>MODIFICATION DU TICKET'+(date?' · '+esc(date):'')+'</strong><div>Différence sur le total : '+(signed>0?'+':'')+money(signed)+' DZD</div>'+(Math.abs(paymentAmount)>=0.01?'<div>'+label+' : '+money(Math.abs(paymentAmount))+' DZD</div>':'<div>Ajustement du solde restant : '+money(amount)+' DZD</div>')+(method&&method.toLowerCase()!=='credit'&&Math.abs(paymentAmount)>=0.01?'<div>Mode : '+esc(method)+'</div>':'')+'</section>';
+ const balanceAdjustment=Math.max(0,amount-Math.abs(paymentAmount));
+ return blocks+'<section class="receipt-stack-block receipt-stack-edit-adjustment" style="display:block;text-align:left;padding:5px 0;border-top:1px dashed currentColor;margin-top:4px"><strong>MODIFICATION DU TICKET'+(date?' · '+esc(date):'')+'</strong><div>Différence sur le total : '+(signed>0?'+':'')+money(signed)+' DZD</div>'+(Math.abs(paymentAmount)>=0.01?'<div>'+label+' : '+money(Math.abs(paymentAmount))+' DZD</div>':'')+(balanceAdjustment>=0.01?'<div>Ajustement du solde restant : '+money(balanceAdjustment)+' DZD</div>':'')+(method&&method.toLowerCase()!=='credit'&&Math.abs(paymentAmount)>=0.01?'<div>Mode : '+esc(method)+'</div>':'')+'</section>';
 }
 
 
