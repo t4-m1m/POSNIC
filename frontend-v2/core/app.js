@@ -767,7 +767,7 @@ async function confirmSaleEdit(adjustmentMethod=''){
  const sale=state.saleEditContext,b=basket();if(!sale)throw new Error('Aucun ticket en cours de modification.');if(!b.items.length)throw new Error('Le panier ne peut pas être vide.');
  const sum=Math.round(total()*100)/100,oldTotal=Math.round((Number(sale.sales_total??sale.total??sale.sale_original_total)||0)*100)/100,difference=Math.round((sum-oldTotal)*100)/100;
  const oldPending=Math.max(0,Number(sale.payment_pending??sale.balance??sale.unpaid_amount)||0),oldStatus=String(sale.payment_status||'').trim().toLowerCase();
- const oldPaid=Math.max(0,Number(sale.paid_amount??sale.payment_received??(oldTotal-oldPending))||0),wasUnpaid=oldStatus==='unpaid'||(oldPaid<=0&&oldPending>0);
+ const paidCandidate=Number(sale.paid_amount??sale.payment_received??sale.partial_balance),oldPaid=oldStatus==='paid'?oldTotal:Math.max(0,Number.isFinite(paidCandidate)&&paidCandidate>0?paidCandidate:oldTotal-oldPending),wasUnpaid=oldStatus==='unpaid'||(oldPaid<=0&&oldPending>0);
  const settlementAmount=wasUnpaid?0:difference>0?difference:Math.min(Math.abs(difference),oldPaid);
  const tenderOptions='<option value="Cash">Espèces</option><option value="TPE">TPE</option><option value="BaridiMob">BaridiMob</option>';
  if(settlementAmount>=0.01&&!adjustmentMethod){
