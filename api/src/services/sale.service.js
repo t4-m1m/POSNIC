@@ -1896,7 +1896,7 @@ const processSale = async (
       const oldCostTotal = oldCostHeader !== undefined && oldCostHeader !== null && oldCostHeader !== '' && Number.isFinite(Number(oldCostHeader))
         ? round2(Number(oldCostHeader), 2)
         : calculateLinesCost(oldCostLines);
-      const newCostTotal = Number.isFinite(Number(sale_company_amount))
+      const newCostTotal = sale_company_amount !== undefined && sale_company_amount !== null && sale_company_amount !== '' && Number.isFinite(Number(sale_company_amount))
         ? round2(sale_company_amount, 2)
         : calculateLinesCost(itemsale);
       const costAdjustment = oldCostTotal !== null && Number.isFinite(oldCostTotal) && newCostTotal !== null
