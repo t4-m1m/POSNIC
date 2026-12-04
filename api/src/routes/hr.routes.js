@@ -151,7 +151,16 @@ router.get('/summary', async (req, res) => {
   } catch(e) { sendError(res,e); }
 });
 router.get('/vendors', async (req,res) => {
-  try { const rows=await (await collection('hr_workers')).find({license:req.hrContext.license,...(await branchScope(req)),active:{$ne:false},deleted:{$ne:true}}).project({name:1,job_title:1,badge_color:1,phone:1}).sort({name:1}).toArray(); res.json({status:true,data:rows.map(w=>({...w,_id:String(w._id)}))}); } catch(e) { sendError(res,e); }
+  try {
+    // Keep legacy V1 vendor records (license-scoped documents without a
+    // branch_id) visible while never exposing vendors assigned to other branches.
+    const rows=await (await collection('hr_workers')).find({
+      license:req.hrContext.license,
+      $and:[{ $or:[{branch_id:req.hrContext.branchId},{branch_id:{$exists:false}}] }],
+      deleted:{$ne:true}
+    }).project({name:1,job_title:1,badge_color:1,phone:1,active:1,created_at:1,updated_at:1}).sort({name:1}).toArray();
+    res.json({status:true,data:rows.map(w=>({...w,_id:String(w._id)}))});
+  } catch(e) { sendError(res,e); }
 });
 router.get('/workers', async (req,res) => {
   try {
