@@ -2108,8 +2108,8 @@ describe('SalesService', () => {
     });
   });
 
-  describe('getDailySalesReportAggregates purchase-cost authority', () => {
-    test('uses final DZD catalogue buying price instead of raw legacy company_price', async () => {
+  describe('getDailySalesReportAggregates catalogue buying-price authority', () => {
+    test('uses the exact Catalogue Buying Price (company_price || purchase_cost_dzd) for every sold quantity', async () => {
       salesRepository.aggregate.mockResolvedValue([]);
       salesRepository.find.mockResolvedValue([]);
       await salesService.getDailySalesReportAggregates({
@@ -2118,15 +2118,15 @@ describe('SalesService', () => {
       });
       const productPipeline = salesRepository.aggregate.mock.calls[0][0];
       const costFields = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportCatalogueUnitCost).$addFields.reportCatalogueUnitCost;
-      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_cost_dzd');
-      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_base_dzd');
-      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_extra_cost_dzd');
-      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_price_eur');
-      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_exchange_rate');
-      expect(JSON.stringify(costFields)).not.toMatch(/company_price.*report_cost_item/);
+      const encodedCost = JSON.stringify(costFields);
+      expect(encodedCost).toContain('$report_cost_item.company_price');
+      expect(encodedCost).toContain('$report_cost_item.purchase_cost_dzd');
+      expect(encodedCost.indexOf('$report_cost_item.company_price')).toBeLessThan(encodedCost.indexOf('$report_cost_item.purchase_cost_dzd'));
+      expect(encodedCost).toContain('$report_cost_item.purchase_price_eur');
       const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
-      expect(JSON.stringify(lineCost)).toContain('$reportCatalogueUnitCost');
-      expect(JSON.stringify(lineCost)).toContain('$multiply');
+      const encodedLineCost = JSON.stringify(lineCost);
+      expect(encodedLineCost.indexOf('$reportCatalogueUnitCost')).toBeLessThan(encodedLineCost.indexOf('$reportHistoricalDzdLineTotal'));
+      expect(encodedLineCost).toContain('$multiply');
     });
   });
 

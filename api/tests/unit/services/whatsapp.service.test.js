@@ -133,6 +133,17 @@ describe('WhatsAppService (singleton, extends EventEmitter)', () => {
   // ── initializeClient ───────────────────────────────────────────────────────
 
   describe('initializeClient', () => {
+    test('retries a WhatsApp 405 with the latest supported Web version', async () => {
+      service.connectionErrors.set(CLIENT_KEY, { code: 405, message: 'WebSocket rejected' });
+      const originalConnect = service._connect;
+      service._connect = jest.fn().mockResolvedValue({ status: true, connected: false });
+      try {
+        await service.initializeClient(DEVICE_ID, BRANCH_ID);
+        expect(service._connect).toHaveBeenCalledWith(DEVICE_ID, BRANCH_ID, null, true);
+      } finally {
+        service._connect = originalConnect;
+      }
+    });
     test('returns already-connected when client exists with state CONNECTED', async () => {
       service.clients.set(CLIENT_KEY, mockClient);
       mockClient.getState.mockResolvedValue('CONNECTED');

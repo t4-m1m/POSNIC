@@ -41,6 +41,7 @@ class WhatsAppService extends EventEmitter {
     this.connecting = new Map();
     this.reconnectTimers = new Map();
     this.reconnectAttempts = new Map();
+    this.latestWebVersion = null;
     this.queues = new Map();
     this.lastSentAt = new Map();
     const legacyUserDataPath = process.env.APPDATA
@@ -121,11 +122,13 @@ class WhatsAppService extends EventEmitter {
     if (this.clients.has(key) && this.getConnectionStatus(deviceId, branchId) === 'connected') {
       return { status: true, connected: true, message: 'WhatsApp is already connected.' };
     }
+    const retryWithLatestVersion = Number(this.connectionErrors.get(key)?.code) === 405;
     const promise = (async () => {
       if (this.clients.has(key)) await this._destroySocket(key, false);
       // Keep all existing auth material. Only explicit logout or a server-reported
-      // logged-out state may remove a linked-device session.
-      return this._connect(deviceId, branchId, null);
+      // logged-out state may remove a linked-device session. A WhatsApp Web 405
+      // means its handshake rejected the pinned version; retry with Baileys' latest.
+      return this._connect(deviceId, branchId, null, retryWithLatestVersion);
     })().finally(() => this.connecting.delete(key));
     this.connecting.set(key, promise);
     return promise;
@@ -156,7 +159,7 @@ class WhatsAppService extends EventEmitter {
     return promise;
   }
 
-  async _connect(deviceId, branchId, pairingPhone) {
+  async _connect(deviceId, branchId, pairingPhone, retryWithLatestVersion = false) {
     const key = this._key(deviceId, branchId);
     let socket;
     let pairingTimer;
@@ -166,10 +169,23 @@ class WhatsAppService extends EventEmitter {
       const makeWASocket = baileys.default || baileys.makeWASocket;
       const { state, saveCreds } = await baileys.useMultiFileAuthState(this._authDir(deviceId, branchId));
 
-      // Keep Baileys' package-pinned WhatsApp Web version. Fetching a version
-      // at every launch can select a revision incompatible with the bundled
-      // protobufs and cause WhatsApp to reject otherwise valid device links.
+      // Keep the known-compatible package version for normal launches. Only
+      // when WhatsApp explicitly rejects the handshake with HTTP 405 do we
+      // resolve a fresh supported Web version and retry without touching auth.
+      let webVersion = null;
+      if (retryWithLatestVersion && typeof baileys.fetchLatestBaileysVersion === 'function') {
+        try {
+          if (!this.latestWebVersion) {
+            const latest = await baileys.fetchLatestBaileysVersion();
+            if (Array.isArray(latest?.version)) this.latestWebVersion = latest.version;
+          }
+          webVersion = this.latestWebVersion;
+        } catch (error) {
+          console.warn('[WhatsApp] Could not fetch the current Web version after 405; using the package-pinned version:', error.message);
+        }
+      }
       socket = makeWASocket({
+        ...(webVersion ? { version: webVersion } : {}),
         auth: state,
         printQRInTerminal: false,
         // WhatsApp rejects some pairing-code requests when the client
@@ -260,7 +276,7 @@ class WhatsAppService extends EventEmitter {
           const hasCredentials = fs.existsSync(path.join(this._authDir(deviceId, branchId), 'creds.json'));
           if (!intentional && !loggedOut && hasCredentials) {
             const restartRequired = statusCode === (baileys.DisconnectReason.restartRequired || 515);
-            Promise.resolve(credsSavePromise).finally(() => this._scheduleReconnect(deviceId, branchId, restartRequired ? 1000 : undefined));
+            Promise.resolve(credsSavePromise).finally(() => this._scheduleReconnect(deviceId, branchId, (statusCode === 405 || restartRequired) ? 1000 : undefined));
           } else {
             if (loggedOut) {
               try { fs.rmSync(this._authDir(deviceId, branchId), { recursive: true, force: true }); }

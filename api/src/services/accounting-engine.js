@@ -215,7 +215,7 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
   return { details: Array.from(map.values()).filter(row => row.sale_payment > 0), complete };
 }
 
-function summarizeSaleReturns(sales = [], start, end) {
+function summarizeSaleReturns(sales = [], start, end, { catalogueCosts = new Map() } = {}) {
   const startTime = new Date(start).getTime();
   const endTime = new Date(end).getTime();
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime)
@@ -244,16 +244,20 @@ function summarizeSaleReturns(sales = [], start, end) {
       const originalItems = Array.isArray(sale.sale_original_snapshot?.items) && sale.sale_original_snapshot.items.length
         ? sale.sale_original_snapshot.items
         : (Array.isArray(sale.items) ? sale.items : []);
-      const itemKey = (line) => String(line?.item_id || line?.item || line?.itemId || line?.id || '');
+      const itemKey = (line) => {
+        const raw = line?.item_id || line?.item || line?.itemId || line?.id || '';
+        return String(raw && typeof raw === 'object' ? (raw._id || raw.id || raw) : raw);
+      };
       const originalById = new Map(originalItems.map(line => [itemKey(line), line]).filter(([key]) => key));
       for (const line of lines) {
         const qty = parseAmount(line.item_quantity ?? line.quantity ?? line.qty);
         if (Number.isFinite(qty) && qty >= 0) itemsCount += qty;
         else { complete = false; costComplete = false; }
         const original = originalById.get(itemKey(line));
+        const catalogueUnitCost = catalogueCosts instanceof Map ? catalogueCosts.get(itemKey(line)) : undefined;
         const soldQty = parseAmount(original?.item_quantity ?? original?.quantity);
-        let unitCost = null;
-        if (original && Number.isFinite(soldQty) && soldQty > 0) {
+        let unitCost = finite(catalogueUnitCost) ? parseAmount(catalogueUnitCost) : null;
+        if (unitCost === null && original && Number.isFinite(soldQty) && soldQty > 0) {
           const originalTotalCost = parseAmount(original.company_price_total);
           const originalUnitCost = parseAmount(original.company_price ?? original.item_company_price);
           if (Number.isFinite(originalTotalCost)) unitCost = originalTotalCost / soldQty;
