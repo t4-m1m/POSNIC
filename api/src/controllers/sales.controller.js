@@ -1991,13 +1991,17 @@ class SalesController extends BaseController {
       // as the invoice base, then subtract returns on their actual return date below;
       // sales_total is already reduced by the return workflow and would double-subtract.
       const itemDiscountTotal = roundToTwo(productDetails.reduce((sum, item) => sum + auditNumber(item.product_discount), 0));
+      // A ticket edit never rewrites sales revenue or moves it to the edit day.
+      // Revenue stays on the original sale date; the signed edit delta belongs
+      // to the cash reconciliation only. COGS remains separately adjusted from
+      // the validated old/new item-cost snapshots below.
       let salesNetTotal = roundToTwo(salesPayments.reduce((sum, saleDoc) => {
         const original = saleDoc.sale_original_total;
         const invoiceBase = original !== null && original !== undefined && original !== ''
           ? auditNumber(original)
           : auditNumber(saleDoc.sales_total ?? saleDoc.total) + auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
         return sum + invoiceBase;
-      }, 0) + editAdjustmentTotal);
+      }, 0));
       editAdjustmentRows.forEach(row => {
         const amount = roundToTwo(Number(row.amount) || 0);
         const paymentAmount = roundToTwo(row.payment_amount === undefined ? 0 : Number(row.payment_amount) || 0);
@@ -2668,9 +2672,9 @@ class SalesController extends BaseController {
           branch_id: String(branchObjectId),
         },
         calculations: [
-          { key: 'gross_sales_total', label: 'Ventes brutes', formula: 'Ventes nettes + remises accordées + retours nets de la période.', result: grossSalesTotal, rows: salesCount, sources: ['sales.sale_original_total', 'sales.items', 'sales.items_return', 'sale_edit_adjustments'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['L’historique des retours ou des ventes contient des données incomplètes.'] },
+          { key: 'gross_sales_total', label: 'Ventes brutes', formula: 'Ventes nettes + remises accordées + retours nets de la période. Les modifications de ticket ne réécrivent pas le chiffre d’affaires de la vente d’origine.', result: grossSalesTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sales.items', 'sales.items_return'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['L’historique des retours ou des ventes contient des données incomplètes.'] },
           { key: 'discount_total', label: 'Remises accordées', formula: 'Remises de lignes + remises panier / coupon enregistrées.', result: discountTotal, sources: ['sales.items', 'sales.extra_discount', 'sales.sale_extra_discount'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les remises historiques sont incomplètes.'] },
-          { key: 'sales_total', label: 'Ventes nettes', formula: 'Ventes brutes − remises − retours.', result: salesNetTotal, rows: salesCount, sources: ['sales'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['L’historique des retours ou des ventes contient des données incomplètes.'] },
+          { key: 'sales_total', label: 'Ventes nettes', formula: 'Ventes brutes − remises − retours. Les écarts de modification sont exclus du chiffre d’affaires et restent affectés à la caisse.', result: salesNetTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sales.items_return'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['L’historique des retours ou des ventes contient des données incomplètes.'] },
           { key: 'sales_count', label: 'Nombre de ventes', formula: 'Nombre de tickets de vente comptabilisés dans la période.', result: salesCount, sources: ['sales'], complete: true, warnings: [] },
           { key: 'expenses_total', label: 'Dépenses', formula: 'Somme des dépenses de type débit sur la période, hors entrées de fonds.', result: expensesTotal, components: { count: expensesCount }, sources: ['expenses.amount', 'expenses.type', 'expenses.date'], complete: expenseDataComplete, warnings: expenseDataComplete ? [] : ['Une dépense possède un montant invalide.'] },
           { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },

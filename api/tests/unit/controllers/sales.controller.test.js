@@ -1117,11 +1117,11 @@ describe('SalesController', () => {
       }
     });
 
-    test('includes ISO-string sale-edit events in gross/net sales and applies their COGS delta once', async () => {
+    test('reads ISO-string negative edit events without reducing original-date sales revenue', async () => {
       const editRow = {
-        sale_id: 'sale-edited-today', amount: 5000, old_total: 5400, new_total: 10400,
-        payment_mode: 'Cash', payment_amount: 5000, event_type: 'collection',
-        is_refund: false, created_at: '2025-01-15T12:00:00.000Z',
+        sale_id: 'sale-edited-today', amount: -5000, old_total: 15400, new_total: 10400,
+        payment_mode: 'Cash', payment_amount: -5000, event_type: 'refund',
+        is_refund: true, created_at: '2025-01-15T12:00:00.000Z',
         cost_data_complete: true, cost_adjustment: 0,
       };
       const db = {
@@ -1134,7 +1134,7 @@ describe('SalesController', () => {
         productAgg: [{ subtotal: 460, totalAmount: 5400, totalQty: 2, totalCompanyPrice: 460 }],
         paymentAgg: [],
         salesPayments: [{
-          sales_total: 5400, total: 5400, payment_mode: 'cash', payment_status: 'Paid',
+          sales_total: 10400, total: 10400, payment_mode: 'cash', payment_status: 'Paid',
           multi_payment: {}, items: [{ quantity: 2, company_price_total: 460 }],
         }],
         taxAgg: [], cancellationAgg: [],
@@ -1147,7 +1147,7 @@ describe('SalesController', () => {
         expect(data.gross_sales_total).toBe(10400);
         expect(data.cost_of_goods_total).toBe(460);
         expect(data.gross_profit_total).toBe(9940);
-        expect(data.sale_edit_adjustment_total).toBe(5000);
+        expect(data.sale_edit_adjustment_total).toBe(-5000);
       } finally {
         dbSpy.mockRestore();
       }
