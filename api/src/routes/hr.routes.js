@@ -44,13 +44,17 @@ function context(req) {
   }
   const branchRaw = req.tenantContext?.branchId || user.branch_id || user.default_branch_id || user.branch?._id || BaseModel.currentBranch;
   if (!branchRaw || !ObjectId.isValid(String(branchRaw))) {
-    const error = new Error('An active branch is required for employee accounting.');
-    error.status = 400;
-    throw error;
+    if (!/^\/vendors(?:\/|$)/.test(req.path)) {
+      const error = new Error('An active branch is required for employee accounting.');
+      error.status = 400;
+      throw error;
+    }
+    return { license, branchId: null, userId: user._id || null, username: user.username || user.name || user.email || 'system' };
   }
   return { license, branchId: new ObjectId(String(branchRaw)), userId: user._id || null, username: user.username || user.name || user.email || 'system' };
 }
 async function branchScope(req) {
+  if (!req.hrContext.branchId) return { branch_id: { $exists: false } };
   const branches = await collection('branches');
   const count = await branches.countDocuments({ license: req.hrContext.license });
   return count === 1
@@ -152,15 +156,24 @@ router.get('/summary', async (req, res) => {
 });
 router.get('/vendors', async (req,res) => {
   try {
-    // Keep legacy V1 vendor records (license-scoped documents without a
-    // branch_id) visible while never exposing vendors assigned to other branches.
+    const branchId=req.hrContext.branchId;
+    const scope=branchId?{$or:[{branch_id:branchId},{branch_id:{$exists:false}}]}:{branch_id:{$exists:false}};
     const rows=await (await collection('hr_workers')).find({
-      license:req.hrContext.license,
-      $and:[{ $or:[{branch_id:req.hrContext.branchId},{branch_id:{$exists:false}}] }],
-      deleted:{$ne:true}
+      license:req.hrContext.license,...scope,deleted:{$ne:true}
     }).project({name:1,job_title:1,badge_color:1,phone:1,active:1,created_at:1,updated_at:1}).sort({name:1}).toArray();
-    res.json({status:true,data:rows.map(w=>({...w,_id:String(w._id)}))});
-  } catch(e) { sendError(res,e); }
+    // V1 stored the cashier/vendor list on the branch as general_settings.cashier_names.
+    // Restore those names into V2 without rewriting sales or inventing MongoDB IDs.
+    const branches=await collection('branches');
+    let branch=null;
+    if(branchId)branch=await branches.findOne({_id:branchId});
+    else if(await branches.countDocuments({license:req.hrContext.license})===1)branch=await branches.findOne({license:req.hrContext.license});
+    const known=new Set(rows.map(row=>String(row.name||'').trim().toLocaleLowerCase('fr')).filter(Boolean));
+    const legacy=(Array.isArray(branch?.cashier_names)?branch.cashier_names:[])
+      .map(value=>String(value||'').trim().slice(0,80))
+      .filter((name,index,names)=>name&&!known.has(name.toLocaleLowerCase('fr'))&&names.findIndex(other=>String(other||'').trim().toLocaleLowerCase('fr')===name.toLocaleLowerCase('fr'))===index)
+      .map(name=>({_id:'legacy-cashier:'+encodeURIComponent(name),name,job_title:'Vendeur historique V1',phone:'',active:true,legacy_cashier_name:true}));
+    res.json({status:true,data:[...rows.map(w=>({...w,_id:String(w._id)})),...legacy]});
+  } catch (e) { sendError(res,e); }
 });
 router.get('/workers', async (req,res) => {
   try {
@@ -173,7 +186,7 @@ const createWorker = async (req,res) => {
     const {license,branchId,username,userId}=req.hrContext, b=req.body||{};
     const name=String(b.name||'').trim();
     if (!name) return res.status(400).json({status:false,message:'Worker name is required.'});
-    const now=new Date(), worker={name,job_title:String(b.job_title||'').trim(),phone:String(b.phone||'').trim(),badge_color:String(b.badge_color||'#2563eb').slice(0,32),start_date:dateValue(b.start_date,'start date'),monthly_salary:amount(b.monthly_salary,'Monthly salary'),hourly_rate:amount(b.hourly_rate||0,'Hourly rate'),active:b.active!==false,notes:String(b.notes||'').trim(),license,branch_id:branchId,created_at:now,updated_at:now,created_by:userId,created_by_name:username};
+    const now=new Date(), worker={name,job_title:String(b.job_title||'').trim(),phone:String(b.phone||'').trim(),badge_color:String(b.badge_color||'#2563eb').slice(0,32),start_date:dateValue(b.start_date,'start date'),monthly_salary:amount(b.monthly_salary,'Monthly salary'),hourly_rate:amount(b.hourly_rate||0,'Hourly rate'),active:b.active!==false,notes:String(b.notes||'').trim(),license,...(branchId?{branch_id:branchId}:{}),created_at:now,updated_at:now,created_by:userId,created_by_name:username};
     const result=await (await collection('hr_workers')).insertOne(worker);
     res.status(201).json({status:true,data:{...worker,_id:String(result.insertedId)},message:'Worker saved.'});
   } catch(e) { sendError(res,e); }
