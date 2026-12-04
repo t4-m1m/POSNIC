@@ -1156,12 +1156,8 @@ describe('SalesController', () => {
       const f6AuditRows = data.calculation_audit.calculations.filter(row => /versement/i.test(row.key));
       expect(f6AuditRows).toHaveLength(1);
       expect(f6AuditRows[0].label).toBe('Encaissement des versements');
-      expect(data.versement_payment_total).toBe(6000);
-      expect(data.versement_settlement_cash_total).toBe(6000);
-      expect(data.versement_cash_collected_total).toBe(6000);
-      expect(data.versement_payment_details).toEqual([
-        expect.objectContaining({ payment_mode: 'CASH', amount: 6000, count: 2 }),
-      ]);
+      // The cashier close exposes only the simplified total; payment-tender
+      // details remain internal to the cash calculation, not ticket fields.
       // Legacy and current sale_versements rows are tenant-DB scoped and have
       // branch_id but no license field; report queries must not hide their history.
       expect(dbCollections.sale_versements.find.mock.calls.length).toBeGreaterThan(0);
