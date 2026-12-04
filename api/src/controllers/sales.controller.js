@@ -2153,7 +2153,7 @@ class SalesController extends BaseController {
         db.collection('sale_edit_adjustments').find({
           license: { $in: licenseValues }, branch_id: { $in: branchValues },
           created_at: { $gte: reportEnd },
-        }).project({ sale_id: 1, sales_id: 1, amount: 1, created_at: 1 }).toArray(),
+        }).project({ sale_id: 1, sales_id: 1, amount: 1, receivable_adjustment: 1, created_at: 1 }).toArray(),
         db.collection('sale_versements').find({ branch_id: { $in: branchValues } }).toArray(),
         db.collection('sales').find({
           license: { $in: licenseValues }, branch_id: { $in: branchValues },
