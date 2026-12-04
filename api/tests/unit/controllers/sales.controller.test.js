@@ -164,6 +164,7 @@ const { ERROR_MESSAGES, SUCCESS_MESSAGES } = require('../../../src/constants/sal
 const { SALE_STATUS } = require('../../../src/constants');
 const salesHelper = require('../../../src/helpers/sales.helper');
 const BaseModel = require('../../../src/models/base.model');
+const accountingEngine = require('../../../src/services/accounting-engine');
 const Sale = require('../../../src/models/sale.model');
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -1079,6 +1080,39 @@ describe('SalesController', () => {
         ]);
         expect(dbCollections.hr_transactions.aggregate).toHaveBeenCalled();
       } finally {
+        dbSpy.mockRestore();
+      }
+    });
+
+    test('counts a cash sale modification once in expected cash and reports its signed difference separately', async () => {
+      const editRow = {
+        sale_id: 'sale-1', amount: 25, old_total: 100, new_total: 125,
+        payment_mode: 'Cash', payment_amount: 25, event_type: 'collection',
+        is_refund: false, created_at: new Date('2025-01-15T12:00:00.000Z'),
+        cost_data_complete: true, cost_adjustment: 0,
+      };
+      const db = {
+        collection: jest.fn((name) => Object.assign(emptyCollection(), name === 'sale_edit_adjustments'
+          ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
+          : {})),
+      };
+      const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
+      salesService.getDailySalesReportAggregates.mockResolvedValue({
+        productAgg: [], paymentAgg: [],
+        salesPayments: [{ sales_total: 100, total: 100, payment_mode: 'cash', payment_status: 'Paid', multi_payment: {}, items: [] }],
+        taxAgg: [], cancellationAgg: [],
+      });
+      try {
+        const res = mockRes();
+        await ctrl.dailySalesReports(mockReq({ query: q }), res);
+        const data = res.json.mock.calls[0][0].data;
+        expect(data.sales_cash_total).toBe(100);
+        expect(data.sale_edit_cash_difference_total).toBe(25);
+        const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
+        expect(cashCloseCall.cash.cashSales).toBe(125);
+      } finally {
+        closeSpy.mockRestore();
         dbSpy.mockRestore();
       }
     });
