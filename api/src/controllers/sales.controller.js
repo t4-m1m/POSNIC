@@ -1744,14 +1744,43 @@ class SalesController extends BaseController {
       const adjustmentLicenseValue = BaseModel.license || req.user?.license || req.user?.license_id;
       const adjustmentLicenseValues = adjustmentLicenseValue ? [adjustmentLicenseValue, String(adjustmentLicenseValue)] : [];
       const adjustmentBranchValues = [branchObjectId, String(branchObjectId)];
-      const editAdjustmentRows = await (await BaseModel.getDb()).collection('sale_edit_adjustments').find({
+      // sale_edit_adjustments is an operational ledger. Older records can have
+      // created_at stored as an ISO string (or use date/updated_at), which a
+      // Mongo Date-range predicate silently excludes. Read only this branch's
+      // ledger rows, then normalize the event timestamp in JS so signed sales
+      // and COGS deltas are never lost merely because the BSON date type differs.
+      const editAdjustmentLedgerRows = await (await BaseModel.getDb()).collection('sale_edit_adjustments').find({
         branch_id: { $in: adjustmentBranchValues },
         ...(adjustmentLicenseValues.length ? { license: { $in: adjustmentLicenseValues } } : {}),
-        created_at: { $gte: new Date(filteredDateRange.start_date), $lt: new Date(filteredDateRange.end_date) },
       }).toArray();
-      const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0));
-      const editCostDataComplete = editAdjustmentRows.every(row => row.cost_data_complete === true && Number.isFinite(Number(row.cost_adjustment)));
-      const editCostAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (Number(row.cost_adjustment) || 0), 0));
+      const adjustmentPeriodStart = new Date(filteredDateRange.start_date).getTime();
+      const adjustmentPeriodEnd = new Date(filteredDateRange.end_date).getTime();
+      const editAdjustmentRows = editAdjustmentLedgerRows.filter(row => {
+        const rawEventDate = row.created_at ?? row.date ?? row.updated_at;
+        const eventTime = rawEventDate instanceof Date
+          ? rawEventDate.getTime()
+          : new Date(rawEventDate).getTime();
+        return Number.isFinite(eventTime) &&
+          eventTime >= adjustmentPeriodStart && eventTime < adjustmentPeriodEnd;
+      });
+      const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
+        const amount = row.amount !== null && row.amount !== undefined && row.amount !== ''
+          ? parseAuditNumber(row.amount)
+          : parseAuditNumber(row.new_total) - parseAuditNumber(row.old_total);
+        return sum + (Number.isFinite(amount) ? amount : 0);
+      }, 0));
+      const editCostDataComplete = editAdjustmentRows.every(row => {
+        const adjustment = row.cost_adjustment !== null && row.cost_adjustment !== undefined && row.cost_adjustment !== ''
+          ? parseAuditNumber(row.cost_adjustment)
+          : parseAuditNumber(row.new_cost_total) - parseAuditNumber(row.old_cost_total);
+        return row.cost_data_complete === true && Number.isFinite(adjustment);
+      });
+      const editCostAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
+        const adjustment = row.cost_adjustment !== null && row.cost_adjustment !== undefined && row.cost_adjustment !== ''
+          ? parseAuditNumber(row.cost_adjustment)
+          : parseAuditNumber(row.new_cost_total) - parseAuditNumber(row.old_cost_total);
+        return sum + (Number.isFinite(adjustment) ? adjustment : 0);
+      }, 0));
 
       const productDetails = productAgg.map((item) => {
         const subtotal = item.subtotal ?? 0;

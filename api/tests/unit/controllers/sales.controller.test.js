@@ -1117,6 +1117,42 @@ describe('SalesController', () => {
       }
     });
 
+    test('includes ISO-string sale-edit events in gross/net sales and applies their COGS delta once', async () => {
+      const editRow = {
+        sale_id: 'sale-edited-today', amount: 5000, old_total: 5400, new_total: 10400,
+        payment_mode: 'Cash', payment_amount: 5000, event_type: 'collection',
+        is_refund: false, created_at: '2025-01-15T12:00:00.000Z',
+        cost_data_complete: true, cost_adjustment: 0,
+      };
+      const db = {
+        collection: jest.fn((name) => Object.assign(emptyCollection(), name === 'sale_edit_adjustments'
+          ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
+          : {})),
+      };
+      const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      salesService.getDailySalesReportAggregates.mockResolvedValue({
+        productAgg: [{ subtotal: 460, totalAmount: 5400, totalQty: 2, totalCompanyPrice: 460 }],
+        paymentAgg: [],
+        salesPayments: [{
+          sales_total: 5400, total: 5400, payment_mode: 'cash', payment_status: 'Paid',
+          multi_payment: {}, items: [{ quantity: 2, company_price_total: 460 }],
+        }],
+        taxAgg: [], cancellationAgg: [],
+      });
+      try {
+        const res = mockRes();
+        await ctrl.dailySalesReports(mockReq({ query: q }), res);
+        const data = res.json.mock.calls[0][0].data;
+        expect(data.sales_total).toBe(10400);
+        expect(data.gross_sales_total).toBe(10400);
+        expect(data.cost_of_goods_total).toBe(460);
+        expect(data.gross_profit_total).toBe(9940);
+        expect(data.sale_edit_adjustment_total).toBe(5000);
+      } finally {
+        dbSpy.mockRestore();
+      }
+    });
+
     test('recognizes a settled F6 sale as revenue but never double-counts it as a normal tender', async () => {
       salesService.getDailySalesReportAggregates.mockResolvedValue({
         productAgg: [{ subtotal: 200, totalAmount: 200, totalQty: 2, totalCompanyPrice: 80 }],
