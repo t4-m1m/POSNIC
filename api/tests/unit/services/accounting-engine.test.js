@@ -642,3 +642,34 @@ test('treats omitted legacy cash movement arrays as empty when register opening 
   ], '2026-11-23T00:00:00Z', '2026-11-24T00:00:00Z');
   expect(result).toMatchObject({ openingBalance: 500, otherCashOutflows: 0, complete: true, unresolved: 0 });
 });
+
+
+describe('sale edit receivable reconciliation', () => {
+  const { reconstructOutstandingAsOf } = require('../../../src/services/accounting-engine');
+  const end = '2026-11-10T00:00:00Z';
+  const transaction = { _id: 'tx-edit-1', sale_id: 'sale-edit-1', pending: 300, created_date: '2026-11-01T10:00:00Z' };
+
+  test('a cash-collected edit difference does not change the original customer receivable', () => {
+    const result = reconstructOutstandingAsOf({
+      end,
+      transactions: [transaction],
+      editAdjustments: [{
+        sale_id: 'sale-edit-1', amount: 200, receivable_adjustment: 0,
+        payment_amount: 200, payment_mode: 'Cash', created_at: '2026-11-12T10:00:00Z',
+      }],
+    });
+    expect(result).toMatchObject({ amount: 300, complete: true, unresolved: 0 });
+  });
+
+  test('a price reduction beyond the amount paid reduces receivable by only its unpaid portion', () => {
+    const result = reconstructOutstandingAsOf({
+      end,
+      transactions: [{ ...transaction, pending: 100 }],
+      editAdjustments: [{
+        sale_id: 'sale-edit-1', amount: -500, receivable_adjustment: -200,
+        payment_amount: -300, payment_mode: 'Cash', created_at: '2026-11-12T10:00:00Z',
+      }],
+    });
+    expect(result).toMatchObject({ amount: 300, complete: true, unresolved: 0 });
+  });
+});
