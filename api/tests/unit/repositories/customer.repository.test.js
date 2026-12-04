@@ -1026,8 +1026,8 @@ describe('CustomerRepository (class, extends BaseModel)', () => {
       expect(mockSalesCollection.find).toHaveBeenCalledWith(
         expect.objectContaining({
           customer_id: expect.any(Object),
-          payment_status: 'Partialy Paid',
           license: BaseModel.license,
+          $or: expect.any(Array),
         })
       );
     });
@@ -1043,7 +1043,6 @@ describe('CustomerRepository (class, extends BaseModel)', () => {
       };
       mockSalesCollection.find.mockReturnValue({
         sort: jest.fn().mockReturnThis(),
-        limit: jest.fn().mockReturnThis(),
         toArray: jest.fn().mockResolvedValue([mockSale]),
       });
       const r = await repository.getPaymentDetails(FAKE_ID);

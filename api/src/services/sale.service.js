@@ -15,6 +15,7 @@ const salesChannels = require('../utils/sales-channels');
 const { NotFoundError, BadRequestError } = require('../utils/appError');
 const { toNumberExpression } = require('../helpers/sales.helper');
 const { notifyKotReady } = require('../helpers/kot-notify');
+const { syncSaleReceivable } = require('./receivables-ledger');
 
 // Helper to get model instance or class
 const getModel = (SaleModel) => SaleModel || Sale;
@@ -2265,6 +2266,29 @@ const processSale = async (
           customer_id: data.customer_id,
         });
       }
+    }
+
+    // Reconcile the receivable from the saved sale balance regardless of
+    // partial_check. Legacy Unpaid tickets may have payment_pending while
+    // partial_check is false; the old block above silently skipped those debts.
+    if (id !== '' || Number(paymentPending) > 0.009) {
+      const receivableDb = await BaseModel.getDb();
+      await syncSaleReceivable(receivableDb, {
+        _id: saleId,
+        sales_id: salePrefixedId || existingSale?.sales_id || '',
+        sale_id: existingSale?.sale_id || '',
+        customer_id: data.customer_id || existingSale?.customer_id || existingSale?.customer || null,
+        customer_name: data.customer_name || existingSale?.customer_name || '',
+        sales_total: salesTotalForDoc,
+        total: salesTotalForDoc,
+        payment_pending: paymentPending,
+        payment_status: paymentStatus,
+        paid_amount: paidAmount,
+        wallet_amount: data.wallet_amount ?? existingSale?.wallet_amount ?? 0,
+        date: existingSale?.date || existingSale?.created_date || mongo_date,
+        branch_id: branchId,
+        license: licenseId,
+      }, { license: licenseId, branchId, now: mongo_date });
     }
 
     /*

@@ -1,6 +1,7 @@
 'use strict';
 
 const { ObjectId } = require('mongodb');
+const { reconcileReceivables } = require('./receivables-ledger');
 const BaseModel = require('../models/base.model');
 
 const oid = (v) => (v && ObjectId.isValid(String(v)) ? new ObjectId(String(v)) : v);
@@ -118,6 +119,7 @@ class CreditService {
   /** A customer's outstanding = sum of `pending` across their ledger rows. */
   async dueFor(customerId, branchId) {
     const db = await BaseModel.getDb();
+    await reconcileReceivables(db, { license: BaseModel.license, branchId, customerId });
     const customerIds = [oid(customerId), String(customerId)].filter(value => value != null);
     const match = { customer_id: { $in: customerIds }, license: BaseModel.license };
     if (branchId) match.branch_id = { $in: [oid(branchId), String(branchId)] };
@@ -131,6 +133,7 @@ class CreditService {
   /** Customers who owe money, most-owed first, with their phone for reminders. */
   async outstanding(branchId, { minDue = 0, minAgeDays = 0 } = {}) {
     const db = await BaseModel.getDb();
+    await reconcileReceivables(db, { license: BaseModel.license, branchId });
     const match = { license: BaseModel.license };
     if (branchId) match.branch_id = { $in: [oid(branchId), String(branchId)] };
     const grouped = await db.collection('transaction').aggregate([
@@ -197,6 +200,7 @@ class CreditService {
   async ledger(customerId, branchId) {
     if (!ObjectId.isValid(String(customerId || ''))) throw new Error('Invalid customer ID');
     const db = await BaseModel.getDb();
+    await reconcileReceivables(db, { license: BaseModel.license, branchId, customerId });
     const query = { customer_id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license };
     if (branchId) query.branch_id = { $in: [oid(branchId), String(branchId)] };
     const rows = await db.collection('transaction').find(query).sort({ created_date: 1, _id: 1 }).toArray();
@@ -232,6 +236,7 @@ class CreditService {
     const method = methodMap[String(input.method || 'cash').toLowerCase()];
     if (!method) throw new Error('Choose a valid payment method');
     const db = await BaseModel.getDb();
+    await reconcileReceivables(db, { license: BaseModel.license, branchId: ctx.branchId, customerId });
     const customer = await db.collection('customers').findOne({ _id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license, is_deleted: { $ne: true } });
     if (!customer) throw new Error('Customer not found');
     const query = { customer_id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license };

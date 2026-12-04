@@ -58,6 +58,8 @@ jest.mock('../../../src/repositories/sale.repository', () => ({
   updateWalletAmount: jest.fn(),
 }));
 
+jest.mock('../../../src/services/receivables-ledger', () => ({ syncSaleReceivable: jest.fn().mockResolvedValue({}) }));
+
 jest.mock('../../../src/models/base.model', () => ({
   getDb: jest.fn(),
   currentBranch: null,

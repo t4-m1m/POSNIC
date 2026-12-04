@@ -961,8 +961,9 @@ router.get(
 // Single sale routes
 // Legacy edit screens request /sales/:id/edit expecting same payload as /sales/:id
 router.get('/receiptLookup/:code', bindController(salesController.receiptLookup));
-router.get('/:id/edit', ensureValidSaleIdParam, bindController(salesController.getOne));
-router.get('/:id', ensureValidSaleIdParam, bindController(salesController.getOne));
+router.get('/:id/edit', bindController(salesController.getOne));
+// F8 may pass a zero-padded receipt number rather than Mongo's _id.
+router.get('/:id', bindController(salesController.getOne));
 router.put(
   '/:id',
   ensureValidSaleIdParam,

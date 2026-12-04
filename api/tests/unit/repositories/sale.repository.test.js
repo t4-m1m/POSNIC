@@ -1051,11 +1051,24 @@ describe('SalesRepository', () => {
       }
     );
 
-    test('returns error for invalid id', async () => {
+    test('resolves a zero-padded receipt number as a sale identifier', async () => {
       mongoose.Types.ObjectId.isValid.mockReturnValueOnce(false);
+      if (!collections.sales) collections.sales = mkCol();
+      collections.sales.findOne.mockResolvedValueOnce(null);
+      const r = await salesRepository.getLegacyDetails('0000510');
+      expect(r.status).toBe(false);
+      expect(r.message).toBe('Sale not found');
+      expect(collections.sales.findOne).toHaveBeenCalledWith(expect.objectContaining({
+        $or: [{ sales_id: '0000510' }, { sale_id: '0000510' }, { invoice_number: '0000510' }],
+      }));
+    });
+    test('returns not found for an unknown non-ObjectId receipt code', async () => {
+      mongoose.Types.ObjectId.isValid.mockReturnValueOnce(false);
+      if (!collections.sales) collections.sales = mkCol();
+      collections.sales.findOne.mockResolvedValueOnce(null);
       const r = await salesRepository.getLegacyDetails('bad-id');
       expect(r.status).toBe(false);
-      expect(r.message).toBe('Invalid sale id');
+      expect(r.message).toBe('Sale not found');
     });
     test('returns not found when no document', async () => {
       if (!collections.sales) collections.sales = mkCol();

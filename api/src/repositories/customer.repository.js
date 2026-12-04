@@ -442,11 +442,15 @@ class CustomerRepository extends BaseModel {
     const matchStage = {
       license: BaseModel.license,
       is_deleted: { $ne: true },
-      due_amount: { $gt: 0 },
+      $or: [
+        { due_amount: { $gt: 0 } },
+        { payment_pending: { $gt: 0 } },
+        { balance: { $gt: 0 } },
+      ],
     };
 
     if (branchIds.length > 0) {
-      matchStage.branch_id = { $in: branchIds.map((id) => new ObjectId(id)) };
+      matchStage.branch_id = { $in: branchIds.flatMap((id) => [new ObjectId(String(id)), String(id)]) };
     }
 
     const pipeline = [
@@ -454,7 +458,19 @@ class CustomerRepository extends BaseModel {
       {
         $group: {
           _id: '$customer_id',
-          totalDue: { $sum: '$due_amount' },
+          totalDue: { $sum: {
+            $cond: [
+              { $gt: [{ $convert: { input: '$due_amount', to: 'double', onError: 0, onNull: 0 } }, 0] },
+              { $convert: { input: '$due_amount', to: 'double', onError: 0, onNull: 0 } },
+              {
+                $cond: [
+                  { $gt: [{ $convert: { input: '$payment_pending', to: 'double', onError: 0, onNull: 0 } }, 0] },
+                  { $convert: { input: '$payment_pending', to: 'double', onError: 0, onNull: 0 } },
+                  { $convert: { input: '$balance', to: 'double', onError: 0, onNull: 0 } },
+                ],
+              },
+            ],
+          } },
           totalSales: { $sum: 1 },
           customerName: { $first: '$customer_name' },
           customerPhone: { $first: '$customer_phone' },
@@ -564,13 +580,21 @@ class CustomerRepository extends BaseModel {
     // Get partially paid sales for this customer
     const salesCollection = await this.getCollection('sales');
 
+    const customerObjectId = new ObjectId(customerId);
     const salesQuery = {
-      customer_id: new ObjectId(customerId),
-      payment_status: 'Partialy Paid',
+      customer_id: { $in: [customerObjectId, String(customerId)] },
       license: BaseModel.license,
+      is_deleted: { $ne: true },
+      $or: [
+        { payment_pending: { $gt: 0 } },
+        { due_amount: { $gt: 0 } },
+        { balance: { $gt: 0 } },
+      ],
     };
 
-    const sales = await salesCollection.find(salesQuery).sort({ _id: 1 }).limit(50).toArray();
+    // Include Unpaid and legacy credit rows too; do not truncate a customer's
+    // outstanding tickets at an arbitrary 50-row limit.
+    const sales = await salesCollection.find(salesQuery).sort({ _id: 1 }).toArray();
 
     // Format sales data
     const salesData = sales.map((sale) => {
@@ -592,7 +616,7 @@ class CustomerRepository extends BaseModel {
         _id: sale._id.toString(),
         sales_id: sale.sales_id || '',
         date: formattedDate,
-        payment_pending: sale.payment_pending || 0,
+        payment_pending: Number(sale.payment_pending ?? sale.due_amount ?? sale.balance ?? 0) || 0,
         partial_balance: sale.partial_balance || 0,
       };
     });

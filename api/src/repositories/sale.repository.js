@@ -298,47 +298,45 @@ class SalesRepository {
 
   async getLegacyDetails(id, { SaleModel, snapshot } = {}) {
     try {
-      if (!id || !mongoose.Types.ObjectId.isValid(id)) {
-        return { status: false, data: null, message: 'Invalid sale id' };
-      }
+      const lookup = String(id == null ? '' : id).trim();
+      if (!lookup || lookup.length > 128) return { status: false, data: null, message: 'Invalid sale identifier' };
 
-      const saleObjectId = new mongoose.Types.ObjectId(id);
+      const isObjectId = mongoose.Types.ObjectId.isValid(lookup);
+      const saleObjectId = isObjectId ? new mongoose.Types.ObjectId(lookup) : null;
       const db = await BaseModel.getDb();
       const salesCollection = db.collection('sales');
       const recycleBinCollection = db.collection('recycle_bin');
       const customersCollection = db.collection('customers');
       const branchesCollection = db.collection('branches');
-
-      const filter = {
-        _id: saleObjectId,
+      const scope = {
         ...(BaseModel.license ? { license: BaseModel.license } : {}),
         ...(BaseModel.currentBranch ? { branch_id: BaseModel.currentBranch } : {}),
       };
-
+      const filter = isObjectId
+        ? { _id: saleObjectId, ...scope }
+        : { ...scope, $or: [{ sales_id: lookup }, { sale_id: lookup }, { invoice_number: lookup }] };
       let saleDoc = snapshot || (await salesCollection.findOne(filter));
-
-      // Fallback for deleted sales: if the sale is not present in the live
-      // `sales` collection, try to load a backup copy from the
-      // `recycle_bin`. This enables viewing / printing sales that have been
-      // moved to the Recycle Bin while keeping the primary behaviour
-      // unchanged for active sales.
-      if (!saleDoc) {
-        const recycleFilter = {
+      // A few legacy records store their ticket number as a number, while
+      // the till sends its zero-padded string representation.
+      if (!saleDoc && !isObjectId && /^\d+$/.test(lookup)) {
+        const numericCode = Number(lookup);
+        if (Number.isSafeInteger(numericCode)) {
+          saleDoc = await salesCollection.findOne({
+            ...scope,
+            $or: [{ sales_id: numericCode }, { sale_id: numericCode }, { invoice_number: numericCode }],
+          });
+        }
+      }
+      if (!saleDoc && saleObjectId) {
+        const backupDoc = await recycleBinCollection.findOne({
           _id: saleObjectId,
           document_name: 'sales',
           body_discarded: { $ne: true },
-          ...(BaseModel.currentBranch ? { branch_id: BaseModel.currentBranch } : {}),
-          ...(BaseModel.license ? { license: BaseModel.license } : {}),
-        };
-
-        const backupDoc = await recycleBinCollection.findOne(recycleFilter);
-
-        if (!backupDoc) {
-          return { status: false, data: null, message: 'Sale not found' };
-        }
-
-        saleDoc = backupDoc;
+          ...scope,
+        });
+        if (backupDoc) saleDoc = backupDoc;
       }
+      if (!saleDoc) return { status: false, data: null, message: 'Sale not found' };
 
       const doc = { ...saleDoc };
       // Preserve exact transferred amounts before legacy display normalization
