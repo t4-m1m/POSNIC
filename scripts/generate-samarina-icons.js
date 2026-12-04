@@ -3,7 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
 const zlib = require('zlib');
-const pngToIco = require('png-to-ico');
+const pngToIcoModule = require('png-to-ico');
+const pngToIco = typeof pngToIcoModule === 'function' ? pngToIcoModule : pngToIcoModule.default;
 const root = path.join(__dirname, '..');
 const svg = path.join(root, 'frontend-v2', 'assets', 'samarinapos-logo.svg');
 const builds = path.join(root, 'builds');
@@ -13,6 +14,7 @@ const builds = path.join(root, 'builds');
   fs.mkdirSync(path.dirname(svg), { recursive: true });
   fs.writeFileSync(svg, zlib.gunzipSync(fs.readFileSync(compressed)));
   fs.mkdirSync(builds, { recursive: true });
+  if (typeof pngToIco !== 'function') throw new Error('png-to-ico module export is not callable');
   const sizes = [16, 24, 32, 48, 64, 128, 256];
   const buffers = [];
   for (const size of sizes) {
