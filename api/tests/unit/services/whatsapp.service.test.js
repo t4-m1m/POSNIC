@@ -63,7 +63,7 @@ jest.mock('whatsapp-web.js', () => {
   const Client = jest.fn(() => mockInstance);
   Client.__mockInstance = mockInstance;
   return { Client, LocalAuth: jest.fn() };
-});
+}, { virtual: true });
 
 jest.mock('qrcode', () => ({
   toDataURL: jest.fn().mockResolvedValue('data:image/png;base64,mockqrdataurl'),
