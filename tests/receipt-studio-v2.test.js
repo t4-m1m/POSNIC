@@ -418,7 +418,7 @@ test('F1/F2 ticket edits settle only the signed difference and print the dated a
   assert.match(accountingEngine, /row\.receivable_adjustment \?\? row\.amount/);
   assert.doesNotMatch(service, /recordedPreviousTotal - legacyReturnedTotal/);
   assert.match(service, /Compare the current net ticket total with the new net ticket total/);
-  assert.match(service, /payment_mode: editAdjustmentMethod \|\| 'Credit'/);
+  assert.ok(service.includes("payment_mode: editAdjustmentPaymentAmount === 0 ? 'Credit' : editAdjustmentMethod"));
   assert.match(controller, /is_edit_adjustment: true/);
   assert.match(controller, /editRefundRows\.reduce/);
 });
