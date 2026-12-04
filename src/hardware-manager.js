@@ -627,7 +627,8 @@ class HardwareManager {
         && customWidth >= 15 && customWidth <= 500 && customHeight >= 15 && customHeight <= 1000;
       const pageSize = hasCustomPageSize
         ? { width: Math.round(customWidth * 1000), height: Math.round(customHeight * 1000),
-          windowWidth: Math.max(120, Math.round(customWidth / 25.4 * 96)) }
+          windowWidth: Math.max(120, Math.round(customWidth / 25.4 * 96)),
+          windowHeight: Math.max(120, Math.round(customHeight / 25.4 * 96)) }
         : paperSizes[sizeKey] || paperSizes['80mm'];
 
       /*
@@ -670,6 +671,16 @@ class HardwareManager {
         hardenPrintWindow(this._htmlPrintWindow);
       }
       printWindow = this._htmlPrintWindow;
+      // The hidden Chromium window is reused between jobs. Resize it for each
+      // custom label stock size before layout, otherwise a 45×35 mm label can
+      // inherit the viewport of a preceding 80 mm receipt (or another label),
+      // causing percentage-positioned designer fields to print at shifted
+      // coordinates even though the saved artwork has not changed.
+      if (hasCustomPageSize && typeof printWindow.setSize === 'function') {
+        printWindow.setSize(pageSize.windowWidth, pageSize.windowHeight);
+      } else if (typeof printWindow.setSize === 'function') {
+        printWindow.setSize(pageSize.windowWidth, 600);
+      }
       // Printing is always submitted silently to the resolved device.
 
       const deviceName = await this._resolvePrinterName(options.printerName);
