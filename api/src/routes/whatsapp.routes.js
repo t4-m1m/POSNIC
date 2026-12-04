@@ -8,6 +8,11 @@ router.use(protect);
 
 // Initialize WhatsApp connection
 router.post('/initialize', (req, res) => whatsappController.initializeConnection(req, res));
+// Older settings clients used GET for reconnect. Keep that call compatible;
+// reconnect is idempotent and reuses the branch's saved linked-device session.
+router.get('/initialize', (req, res) => whatsappController.initializeConnection(req, res));
+router.get('/reconnect', (req, res) => whatsappController.getConnectionStatus(req, res));
+router.post('/reconnect', (req, res) => whatsappController.initializeConnection(req, res));
 
 router.post('/connect-pairing-code', (req, res) => whatsappController.connectPairingCode(req, res));
 router.post('/send-receipt', (req, res) => whatsappController.sendReceipt(req, res));

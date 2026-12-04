@@ -86,9 +86,9 @@ jobs:
         working-directory: api
         run: npm install --prefer-offline --no-audit --no-fund
 
-      - name: Run POS sale lookup and customer-credit integrity regression tests
+      - name: Run POS accounting, customer-credit and WhatsApp reconnect regression tests
         working-directory: api
-        run: npm test -- --runInBand tests/unit/controllers/sales.controller.test.js tests/unit/services/receivables-ledger.test.js tests/unit/repositories/sale.repository.test.js tests/unit/repositories/customer.repository.test.js tests/unit/services/credit.service.db.test.js -t "counts a cash sale modification once|reads ISO-string negative edit events|restores a missing ledger row|updates an existing sale ledger|zero-padded receipt number|unknown non-ObjectId receipt|unpaid and legacy credit sales|checkCreditLimit|sendReminder"
+        run: npm test -- --runInBand tests/unit/controllers/sales.controller.test.js tests/unit/services/receivables-ledger.test.js tests/unit/repositories/sale.repository.test.js tests/unit/repositories/customer.repository.test.js tests/unit/services/credit.service.db.test.js tests/unit/services/sale.service.test.js tests/unit/routes/whatsapp.routes.test.js -t "counts a cash sale modification once|reads ISO-string negative edit events|restores a missing ledger row|updates an existing sale ledger|zero-padded receipt number|unknown non-ObjectId receipt|unpaid and legacy credit sales|checkCreditLimit|sendReminder|final DZD catalogue buying price|legacy GET and modern POST reconnect"
 
       - name: Syntax-check frontend and every API source file
         shell: pwsh

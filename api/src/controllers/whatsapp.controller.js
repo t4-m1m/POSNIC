@@ -71,7 +71,7 @@ class WhatsAppController extends BaseController {
   async initializeConnection(req, res) {
     try {
       const branchId = activeBranchId(req);
-      let device_id = String(req.body?.device_id || '').trim();
+      let device_id = String(req.body?.device_id || req.query?.device_id || '').trim();
 
       if (!branchId) {
         return res.json({

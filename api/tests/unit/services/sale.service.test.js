@@ -50,6 +50,7 @@ jest.mock('../../../src/repositories/sale.repository', () => ({
   getById: jest.fn(),
   save: jest.fn(),
   aggregate: jest.fn(),
+  find: jest.fn(),
   paginate: jest.fn(),
   getLegacyDetails: jest.fn(),
   deleteSales: jest.fn(),
@@ -2104,6 +2105,26 @@ describe('SalesService', () => {
 
       expect(result.payment_status).toBe(PAYMENT_STATUS.PARTIAL);
       expect(result.balance).toBe(150);
+    });
+  });
+
+  describe('getDailySalesReportAggregates purchase-cost authority', () => {
+    test('uses final DZD catalogue buying price instead of raw legacy company_price', async () => {
+      salesRepository.aggregate.mockResolvedValue([]);
+      salesRepository.find.mockResolvedValue([]);
+      await salesService.getDailySalesReportAggregates({
+        match: { branch_id: BRANCH_ID },
+        cancellationMatch: { branch_id: BRANCH_ID },
+      });
+      const productPipeline = salesRepository.aggregate.mock.calls[0][0];
+      const costFields = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportCatalogueUnitCost).$addFields.reportCatalogueUnitCost;
+      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_cost_dzd');
+      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_base_dzd');
+      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_extra_cost_dzd');
+      expect(JSON.stringify(costFields)).not.toMatch(/company_price.*report_cost_item/);
+      const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
+      expect(JSON.stringify(lineCost)).toContain('$reportCatalogueUnitCost');
+      expect(JSON.stringify(lineCost)).toContain('$multiply');
     });
   });
 

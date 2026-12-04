@@ -2954,29 +2954,43 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
             to: 'double', onError: 0, onNull: 0,
           },
         },
-        reportHistoricalUnitCost: {
+        // DZD purchase-cost snapshots outrank generic legacy company_price.
+        reportHistoricalDzdUnitCost: {
           $cond: [
+            { $gt: [{ $convert: { input: '$items.purchase_cost_dzd', to: 'double', onError: 0, onNull: 0 } }, 0] },
+            { $convert: { input: '$items.purchase_cost_dzd', to: 'double', onError: null, onNull: null } },
             {
-              $and: [
-                { $ne: ['$items.company_price', null] },
-                { $ne: ['$items.company_price', ''] },
-                { $gte: [{ $convert: { input: '$items.company_price', to: 'double', onError: -1, onNull: -1 } }, 0] },
+              $cond: [
+                { $gt: [{ $convert: { input: '$items.purchase_base_dzd', to: 'double', onError: 0, onNull: 0 } }, 0] },
+                {
+                  $add: [
+                    { $convert: { input: '$items.purchase_base_dzd', to: 'double', onError: 0, onNull: 0 } },
+                    { $convert: { input: { $ifNull: ['$items.purchase_extra_cost_dzd', 0] }, to: 'double', onError: 0, onNull: 0 } },
+                  ],
+                },
+                null,
               ],
             },
+          ],
+        },
+        reportHistoricalUnitCost: {
+          $cond: [
+            { $ne: ['$items.company_price', null] },
             { $convert: { input: '$items.company_price', to: 'double', onError: null, onNull: null } },
             {
               $cond: [
-                {
-                  $and: [
-                    { $ne: ['$items.item_company_price', null] },
-                    { $ne: ['$items.item_company_price', ''] },
-                    { $gte: [{ $convert: { input: '$items.item_company_price', to: 'double', onError: -1, onNull: -1 } }, 0] },
-                  ],
-                },
+                { $ne: ['$items.item_company_price', null] },
                 { $convert: { input: '$items.item_company_price', to: 'double', onError: null, onNull: null } },
                 null,
               ],
             },
+          ],
+        },
+        reportHistoricalDzdLineTotal: {
+          $cond: [
+            { $gt: [{ $convert: { input: '$items.purchase_cost_total_dzd', to: 'double', onError: 0, onNull: 0 } }, 0] },
+            { $convert: { input: '$items.purchase_cost_total_dzd', to: 'double', onError: null, onNull: null } },
+            null,
           ],
         },
         reportHistoricalLineTotal: {
@@ -2992,15 +3006,29 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
             null,
           ],
         },
+        // purchase_cost_dzd is the final buying cost in DZD. It is
+        // purchase_price_eur * purchase_exchange_rate + extra DZD costs.
+        // Generic company_price may contain the raw EUR-side value (e.g. 230).
         reportCatalogueUnitCost: {
           $cond: [
-            { $gt: [{ $convert: { input: '$report_cost_item.company_price', to: 'double', onError: 0, onNull: 0 } }, 0] },
-            { $convert: { input: '$report_cost_item.company_price', to: 'double', onError: null, onNull: null } },
+            { $gt: [{ $convert: { input: '$report_cost_item.purchase_cost_dzd', to: 'double', onError: 0, onNull: 0 } }, 0] },
+            { $convert: { input: '$report_cost_item.purchase_cost_dzd', to: 'double', onError: null, onNull: null } },
             {
               $cond: [
-                { $gt: [{ $convert: { input: '$report_cost_item.cost_price', to: 'double', onError: 0, onNull: 0 } }, 0] },
-                { $convert: { input: '$report_cost_item.cost_price', to: 'double', onError: null, onNull: null } },
-                { $convert: { input: '$report_cost_item.purchase_cost_dzd', to: 'double', onError: null, onNull: null } },
+                { $gt: [{ $convert: { input: '$report_cost_item.purchase_base_dzd', to: 'double', onError: 0, onNull: 0 } }, 0] },
+                {
+                  $add: [
+                    { $convert: { input: '$report_cost_item.purchase_base_dzd', to: 'double', onError: 0, onNull: 0 } },
+                    { $convert: { input: { $ifNull: ['$report_cost_item.purchase_extra_cost_dzd', 0] }, to: 'double', onError: 0, onNull: 0 } },
+                  ],
+                },
+                {
+                  $cond: [
+                    { $gt: [{ $convert: { input: '$report_cost_item.cost_price', to: 'double', onError: 0, onNull: 0 } }, 0] },
+                    { $convert: { input: '$report_cost_item.cost_price', to: 'double', onError: null, onNull: null } },
+                    { $convert: { input: '$report_cost_item.company_price', to: 'double', onError: null, onNull: null } },
+                  ],
+                },
               ],
             },
           ],
@@ -3011,13 +3039,24 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
     },
     {
       $addFields: {
-        reportHasHistoricalUnitCost: { $ne: ['$reportHistoricalUnitCost', null] },
+        reportHasHistoricalUnitCost: {
+          $or: [
+            { $ne: ['$reportHistoricalDzdUnitCost', null] },
+            { $ne: ['$reportHistoricalUnitCost', null] },
+          ],
+        },
         reportHasCurrentUnitCost: { $gt: ['$reportCatalogueUnitCost', 0] },
         reportUnitCost: {
           $cond: [
-            { $ne: ['$reportHistoricalUnitCost', null] },
-            '$reportHistoricalUnitCost',
-            '$reportCatalogueUnitCost',
+            { $ne: ['$reportHistoricalDzdUnitCost', null] },
+            '$reportHistoricalDzdUnitCost',
+            {
+              $cond: [
+                { $gt: ['$reportCatalogueUnitCost', 0] },
+                '$reportCatalogueUnitCost',
+                '$reportHistoricalUnitCost',
+              ],
+            },
           ],
         },
       },
@@ -3026,17 +3065,29 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
       $addFields: {
         reportLineCost: {
           $cond: [
-            { $ne: ['$reportHistoricalLineTotal', null] },
-            '$reportHistoricalLineTotal',
+            { $ne: ['$reportHistoricalDzdLineTotal', null] },
+            '$reportHistoricalDzdLineTotal',
             {
               $cond: [
-                { $ne: ['$reportHistoricalUnitCost', null] },
-                { $multiply: ['$reportQuantity', '$reportHistoricalUnitCost'] },
+                { $ne: ['$reportHistoricalDzdUnitCost', null] },
+                { $multiply: ['$reportQuantity', '$reportHistoricalDzdUnitCost'] },
                 {
                   $cond: [
                     { $gt: ['$reportCatalogueUnitCost', 0] },
                     { $multiply: ['$reportQuantity', '$reportCatalogueUnitCost'] },
-                    null,
+                    {
+                      $cond: [
+                        { $ne: ['$reportHistoricalLineTotal', null] },
+                        '$reportHistoricalLineTotal',
+                        {
+                          $cond: [
+                            { $ne: ['$reportHistoricalUnitCost', null] },
+                            { $multiply: ['$reportQuantity', '$reportHistoricalUnitCost'] },
+                            null,
+                          ],
+                        },
+                      ],
+                    },
                   ],
                 },
               ],
@@ -3066,7 +3117,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
                 $and: [
                   { $eq: ['$reportHistoricalLineTotal', null] },
                   { $eq: ['$reportHasHistoricalUnitCost', false] },
-                  { $eq: ['$reportHasCurrentUnitCost', true] },
+                  { $eq: ['$reportHasCurrentUnitCost', false] },
                 ],
               },
               1,
