@@ -381,3 +381,19 @@ test('label print locks the physical page and uses clamped editor coordinates', 
   assert.match(app, /width:'\+width\+'mm!important;height:'\+height\+'mm!important/);
   assert.match(app, /\.designer-object\{position:absolute!important;display:flex!important/);
 });
+
+
+test('receipt print page centers printable head width on physical roll and preserves block alignment controls', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'frontend-v2/core/app.js'), 'utf8');
+  const layout = fs.readFileSync(path.join(__dirname, '..', 'src/receipt-page-layout.js'), 'utf8');
+  assert.match(layout, /physicalWidth = \{ '58': 58, '80': 80, '112': 112 \}/);
+  assert.match(layout, /width:' \+ physicalWidth \+ 'mm!important/);
+  assert.match(layout, /margin-left:auto!important;margin-right:auto!important/);
+  assert.match(app, /data-receipt-stack-prop="paddingLeft"/);
+  assert.match(app, /data-receipt-stack-prop="paddingRight"/);
+  assert.match(app, /Math\.min\(80,Number\(b\.paddingLeft\)/);
+  assert.match(app, /logoWidth:Math\.max\(60,Math\.min\(320/);
+  assert.match(app, /logoMaxHeight:Math\.max\(40,Math\.min\(160/);
+  assert.match(app, /transform-origin:top left/);
+  assert.match(app, /align-items:'\+\(e\.align==='left'\?'flex-start':e\.align==='right'\?'flex-end':'center'\)/);
+});
