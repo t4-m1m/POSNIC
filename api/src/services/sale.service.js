@@ -323,7 +323,10 @@ const processSale = async (
 
     // Verify the account actually exists, not just that the client supplied an
     // arbitrary customer_id/name pair. Walk-in sales must settle in full.
-    if (pendingBalance > 0.01 || creditTender > 0.01) {
+    // Existing-ticket edits preserve the original payment event. The
+    // checkout-only customer gate above must not run again against the
+    // recalculated outstanding balance of that same ticket.
+    if (!isStandaloneTicketModification && (pendingBalance > 0.01 || creditTender > 0.01)) {
       if (!data.customer_id || !ObjectId.isValid(String(data.customer_id))) {
         return { status: false, message: 'Partial payment and credit require a registered customer. Collect the full amount for a walk-in sale.' };
       }
@@ -1114,6 +1117,16 @@ const processSale = async (
       data.payment_mode = existingSale.payment_mode || data.payment_mode;
       data.wallet_amount = Number(existingSale.wallet_amount) || 0;
       data.wallet_check = data.wallet_amount > 0 ? 'true' : 'false';
+    }
+
+    // A walk-in ticket can be edited without opening a customer account, but
+    // the edit may not silently turn its settled sale into a new receivable.
+    // The cashier must collect the increase through a real payment instead.
+    if (isStandaloneTicketModification && isWalkIn && paymentPending > 0.01) {
+      return {
+        status: false,
+        message: 'This walk-in ticket cannot be changed into a credit sale. Reduce the edited total or collect the difference in full before saving.',
+      };
     }
 
     // KOT Logic
