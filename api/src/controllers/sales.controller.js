@@ -2498,7 +2498,7 @@ class SalesController extends BaseController {
       );
       const totalRefundsSigned = roundToTwo(
         -refundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row._id) === 'CREDIT' ? 0 : auditNumber(row.amount)), 0) -
-        editRefundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row.payment_mode) === 'CREDIT' ? 0 : Math.abs(auditNumber(row.amount))), 0)
+        editRefundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row.payment_mode) === 'CREDIT' ? 0 : Math.abs(auditNumber(row.payment_amount))), 0)
       );
       // Returns are reported separately through cash_returns_total. Do not
       // inject them into debt_payment_details, which is reserved for actual
