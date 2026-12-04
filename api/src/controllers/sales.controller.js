@@ -2499,7 +2499,9 @@ class SalesController extends BaseController {
         const method = String(row.payment_mode || '').trim();
         return sum + (accountingEngine.isCashTender(method) ? auditNumber(row.sale_payment) : 0);
       }, 0));
-      const cashSales = roundToTwo(cashSalesGross - cashRefunds);
+      const editCashDifferenceTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? auditNumber(row.payment_amount) : 0), 0));
+      const editCashCollections = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? Math.max(0, auditNumber(row.payment_amount)) : 0), 0));
+      const cashSales = roundToTwo(cashSalesGross + editCashCollections - cashRefunds);
       const electronicRefunds = roundToTwo(
         refundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)) ? auditNumber(row.amount) : 0), 0) +
         editRefundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row.payment_mode)) ? Math.abs(auditNumber(row.payment_amount)) : 0), 0)
@@ -2524,7 +2526,7 @@ class SalesController extends BaseController {
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
         cash: {
-          openingBalance: registerCash.openingBalance, cashSales: cashSalesGross,
+          openingBalance: registerCash.openingBalance, cashSales: roundToTwo(cashSalesGross + editCashCollections),
           cashVersements: versementCashTotal, cashCreditCollections: debtCashCollections,
           cashExpenses, cashSalaries: salaryCash,
           cashAdvances: advanceCash, cashBonuses: primeCash, cashRefunds,
@@ -2544,6 +2546,7 @@ class SalesController extends BaseController {
         debt_payment_total: debtPaymentTotal,
         sales_cash_total: cashSalesGross,
         sales_cash_gross_total: cashSalesGross,
+        sale_edit_cash_difference_total: editCashDifferenceTotal,
         delivery_cod_sales_total: deliveryCodSalesTotal,
         cash_refunds_total: completeRefundData ? cashRefunds : null,
         electronic_refunds_total: completeRefundData ? electronicRefunds : null,
