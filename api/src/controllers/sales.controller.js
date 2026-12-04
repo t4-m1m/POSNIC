@@ -1741,7 +1741,14 @@ class SalesController extends BaseController {
           { match, cancellationMatch },
           { SaleModel }
         );
-      const editAdjustmentRows = await (await BaseModel.getDb()).collection('sale_edit_adjustments').find({ branch_id: branchObjectId, ...(BaseModel.license ? { license: BaseModel.license } : {}), created_at: { $gte: new Date(filteredDateRange.start_date), $lt: new Date(filteredDateRange.end_date) } }).toArray();
+      const adjustmentLicenseValue = BaseModel.license || req.user?.license || req.user?.license_id;
+      const adjustmentLicenseValues = adjustmentLicenseValue ? [adjustmentLicenseValue, String(adjustmentLicenseValue)] : [];
+      const adjustmentBranchValues = [branchObjectId, String(branchObjectId)];
+      const editAdjustmentRows = await (await BaseModel.getDb()).collection('sale_edit_adjustments').find({
+        branch_id: { $in: adjustmentBranchValues },
+        ...(adjustmentLicenseValues.length ? { license: { $in: adjustmentLicenseValues } } : {}),
+        created_at: { $gte: new Date(filteredDateRange.start_date), $lt: new Date(filteredDateRange.end_date) },
+      }).toArray();
       const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0));
       const editCostDataComplete = editAdjustmentRows.every(row => row.cost_data_complete === true && Number.isFinite(Number(row.cost_adjustment)));
       const editCostAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (Number(row.cost_adjustment) || 0), 0));

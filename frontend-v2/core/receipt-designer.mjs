@@ -54,7 +54,13 @@ export function receiptSaleDate(sale = {}) {
       return date.toLocaleString('fr-FR');
     }
   }
-  return dateOnly || 'Date non renseignée';
+  if (dateOnly) return dateOnly;
+  const objectId = String(sale._id?.$oid ?? sale._id ?? '').trim();
+  if (/^[a-f0-9]{24}$/i.test(objectId)) {
+    const createdAt = new Date(parseInt(objectId.slice(0, 8), 16) * 1000);
+    if (Number.isFinite(createdAt.getTime())) return createdAt.toLocaleString('fr-FR');
+  }
+  return 'Date non renseignée';
 }
 
 export function normalizeReceiptElements(elements) {

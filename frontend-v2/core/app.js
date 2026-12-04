@@ -664,7 +664,7 @@ function receiptStackBlockHtml(block,sale,layout){
  const vendor=String(sale.cashier_name||sale.user_name||sale.created_by||'AMINE');
  const customer=String(sale.customer_name||'Client de passage');
  const align=({left:'left',center:'center',right:'right'})[block.align]||'left';
- const imageAlign=block.align==='right'?'flex-end':block.align==='left'?'flex-start':'center';const style='box-sizing:border-box;text-align:'+align+';font-family:Tahoma,Arial,sans-serif;font-size:'+block.fontSize+'px;font-weight:'+(block.fontWeight==='400'?'400':'700')+';margin:0;padding-top:'+block.topSpace+'px;padding-bottom:'+block.bottomSpace+'px;padding-left:'+block.paddingLeft+'px;padding-right:'+block.paddingRight+'px;'+(block.type==='image'?'display:flex!important;flex-direction:column!important;align-items:'+imageAlign+'!important;gap:0!important;':'');
+ const imageAlign=block.align==='right'?'flex-end':block.align==='left'?'flex-start':'center';const style='box-sizing:border-box;text-align:'+align+';font-family:Tahoma,Arial,sans-serif;font-size:'+block.fontSize+'px;font-weight:'+(block.fontWeight==='400'?'400':'700')+';margin:0;padding-top:'+block.topSpace+'px;padding-bottom:'+block.bottomSpace+'px;padding-left:'+block.paddingLeft+'px!important;padding-right:'+block.paddingRight+'px!important;'+(block.type==='image'?'display:flex!important;flex-direction:column!important;align-items:'+imageAlign+'!important;gap:0!important;':'');
  const divider=block.divider==='solid'?'border-bottom:1px solid #111;':block.divider==='dotted'?'border-bottom:1px dotted #6b7280;':'';
  let body='';
  switch(block.type){

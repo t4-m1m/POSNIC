@@ -70,3 +70,12 @@ test('sale sheet and designed receipts display the same split and escape method 
   assert.equal(w.$('<div>').html(w.PosnicPro.sales.buildSaleSheet(data)).find('img').length, 0);
   dom.window.close();
 });
+
+test('daily close reads edit-refund events across ObjectId and string tenant keys and subtracts cash refunds', () => {
+  const controller = read('api/src/controllers/sales.controller.js');
+  assert.match(controller, /adjustmentLicenseValues = adjustmentLicenseValue \? \[adjustmentLicenseValue, String\(adjustmentLicenseValue\)\] : \[\]/);
+  assert.match(controller, /branch_id: \{ \$in: adjustmentBranchValues \}/);
+  assert.match(controller, /license: \{ \$in: adjustmentLicenseValues \}/);
+  assert.match(controller, /editRefundRows\.reduce\(\(sum, row\) => sum \+ \(accountingEngine\.isCashTender\(row\.payment_mode\) \? Math\.abs\(auditNumber\(row\.payment_amount\)\) : 0\), 0\)/);
+  assert.match(controller, /cashRefunds,\s*otherCashOutflows: registerCash\.otherCashOutflows/);
+});

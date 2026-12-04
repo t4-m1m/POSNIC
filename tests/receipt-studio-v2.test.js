@@ -70,6 +70,13 @@ test('receipt date uses the original sale date and preserves local date/time str
   assert.equal(receiptSaleDate({ updated_date: '2026-11-26T08:00:00.000Z' }), 'Date non renseignée');
 });
 
+
+test('receipt date falls back to the immutable Mongo creation timestamp when legacy date fields are absent', () => {
+  const seconds = Math.floor(Date.UTC(2026, 10, 25, 11, 42, 0) / 1000);
+  const objectId = seconds.toString(16).padStart(8, '0') + '0'.repeat(16);
+  assert.match(receiptSaleDate({ _id: objectId }), /25\/11\/2026/);
+});
+
 test('receipt artwork keeps negative top/left offsets and larger printer fonts after normalization', () => {
   const [logo] = normalizeReceiptElements([{ id: 'logo', type: 'logo', x: -12, y: -18, w: 120, h: 20, fontSize: 64 }]);
   assert.equal(logo.x, -12);
@@ -362,7 +369,7 @@ test('receipt blocks expose persistent independent left and right print padding'
   const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
   assert.match(app, /data-receipt-stack-prop="paddingLeft"/);
   assert.match(app, /data-receipt-stack-prop="paddingRight"/);
-  assert.match(app, /padding-left:'\+block\.paddingLeft\+'px;padding-right:'\+block\.paddingRight\+'px/);
+  assert.match(app, /padding-left:'\+block\.paddingLeft\+'px!important;padding-right:'\+block\.paddingRight\+'px!important/);
   assert.match(app, /paddingLeft:Math\.max\(0,Math\.min\(80/);
   assert.match(app, /paddingRight:Math\.max\(0,Math\.min\(80/);
 });
