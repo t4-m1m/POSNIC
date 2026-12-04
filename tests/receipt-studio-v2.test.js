@@ -422,3 +422,28 @@ test('F1/F2 ticket edits settle only the signed difference and print the dated a
   assert.match(controller, /is_edit_adjustment: true/);
   assert.match(controller, /editRefundRows\.reduce/);
 });
+
+test('history status uses the current saved balance instead of stale pre-edit status', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
+  assert.match(app, /const hasPending=x\.payment_pending!==undefined&&x\.payment_pending!==null/);
+  assert.match(app, /const due=hasPending\?Math\.max\(0,Number\(x\.payment_pending\)\|\|0\)/);
+  assert.doesNotMatch(app, /if\(String\(x\.unpaid\)\.toLowerCase\(\)==='true'\|\|String\(x\.payment_status\|\|' '\)\.toLowerCase\(\)==='unpaid'\)due=Math\.max\(due,total\)/);
+});
+
+test('every receipt block row exposes its own left and right print spacing controls', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../frontend-v2/styles/app.css'), 'utf8');
+  assert.match(app, /receipt-stack-inline-gap/);
+  assert.match(app, /data-receipt-stack-prop="paddingLeft" data-id="'\+esc\(b\.id\)/);
+  assert.match(app, /data-receipt-stack-prop="paddingRight" data-id="'\+esc\(b\.id\)/);
+  assert.match(css, /\.receipt-stack-inline-gap/);
+  assert.match(css, /minmax\(62px,76px\) minmax\(62px,76px\)/);
+});
+
+test('legacy sale edit COGS can be reconstructed from line buying prices and quantities', () => {
+  const service = fs.readFileSync(path.join(__dirname, '../api/src/services/sale.service.js'), 'utf8');
+  assert.match(service, /const calculateLinesCost = \(lines\) =>/);
+  assert.match(service, /line\?\.company_price_total \?\? line\?\.item_company_price_total/);
+  assert.match(service, /Number\(unitRaw\) \* qty/);
+  assert.match(service, /cost_data_complete: costAdjustment !== null/);
+});
