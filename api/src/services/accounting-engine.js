@@ -410,7 +410,7 @@ function reconstructOutstandingAsOf({
   const editsAfter = new Map();
   editAdjustments.filter(row => after(row.created_at)).forEach(row => {
     const keys = [...new Set([id(row.sale_id), id(row.sales_id)].filter(Boolean))];
-    for (const key of keys) editsAfter.set(key, (editsAfter.get(key) || 0) + (parseAmount(row.amount) || 0));
+    for (const key of keys) editsAfter.set(key, (editsAfter.get(key) || 0) + (parseAmount(row.receivable_adjustment ?? row.amount) || 0));
   });
   const returnsAfter = new Map();
   returns.filter(row => after(row.date)).forEach(row => {
