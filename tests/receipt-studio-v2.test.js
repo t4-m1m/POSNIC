@@ -412,7 +412,7 @@ test('F1/F2 ticket edits settle only the signed difference and print the dated a
   assert.match(service, /Never synthesize a Credit tender on an edit/);
   assert.doesNotMatch(service, /This walk-in ticket cannot be changed into a credit sale/);
   assert.match(service, /last_edit_adjustment:/);
-  assert.match(service, /const editRecordedAt = id !== '' \\? new Date\\(\\) : mongo_date/);
+  assert.ok(service.includes("const editRecordedAt = id !== '' ? new Date() : mongo_date;"));
   assert.match(service, /payment_amount: editAdjustmentPaymentAmount/);
   assert.match(service, /receivable_adjustment: editReceivableAdjustment/);
   assert.match(accountingEngine, /row\.receivable_adjustment \?\? row\.amount/);
