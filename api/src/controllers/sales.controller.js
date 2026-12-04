@@ -2055,7 +2055,7 @@ class SalesController extends BaseController {
           for (const line of Array.isArray(record.returnValue) ? record.returnValue : []) {
             const raw = line?.item_id || line?.item || line?.itemId || line?.id;
             const id = raw && typeof raw === 'object' ? String(raw._id || raw.id || raw) : String(raw || '');
-            if (/^[a-f\\d]{24}$/i.test(id)) returnItemIds.add(id);
+            if (/^[a-f\d]{24}$/i.test(id)) returnItemIds.add(id);
           }
         }
       }

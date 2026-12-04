@@ -3029,6 +3029,8 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
         // Keep COGS identical to the Catalogue's Buying Price (DA) column:
         // company_price || purchase_cost_dzd. Older EUR/raw snapshots must never
         // override the value the shopkeeper sees on the catalogue.
+        // Exact same source as the Catalogue Buying Price (DA) column:
+        // company_price || purchase_cost_dzd. Do not substitute stale sale snapshots.
         reportCatalogueUnitCost: {
           $cond: [
             { $gt: [{ $convert: { input: '$report_cost_item.company_price', to: 'double', onError: 0, onNull: 0 } }, 0] },
@@ -3037,40 +3039,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
               $cond: [
                 { $gt: [{ $convert: { input: '$report_cost_item.purchase_cost_dzd', to: 'double', onError: 0, onNull: 0 } }, 0] },
                 { $convert: { input: '$report_cost_item.purchase_cost_dzd', to: 'double', onError: null, onNull: null } },
-                {
-                  $cond: [
-                    { $gt: [{ $convert: { input: '$report_cost_item.purchase_base_dzd', to: 'double', onError: 0, onNull: 0 } }, 0] },
-                    {
-                      $add: [
-                        { $convert: { input: '$report_cost_item.purchase_base_dzd', to: 'double', onError: 0, onNull: 0 } },
-                        { $convert: { input: { $ifNull: ['$report_cost_item.purchase_extra_cost_dzd', 0] }, to: 'double', onError: 0, onNull: 0 } },
-                      ],
-                    },
-                    {
-                      $cond: [
-                        { $gt: [{ $convert: { input: '$report_cost_item.purchase_price_eur', to: 'double', onError: 0, onNull: 0 } }, 0] },
-                        {
-                          $add: [
-                            {
-                              $multiply: [
-                                { $convert: { input: '$report_cost_item.purchase_price_eur', to: 'double', onError: 0, onNull: 0 } },
-                                { $convert: { input: { $ifNull: ['$report_cost_item.purchase_exchange_rate', 0] }, to: 'double', onError: 0, onNull: 0 } },
-                              ],
-                            },
-                            { $convert: { input: { $ifNull: ['$report_cost_item.purchase_extra_cost_dzd', 0] }, to: 'double', onError: 0, onNull: 0 } },
-                          ],
-                        },
-                        {
-                          $cond: [
-                            { $gt: [{ $convert: { input: '$report_cost_item.cost_price', to: 'double', onError: 0, onNull: 0 } }, 0] },
-                            { $convert: { input: '$report_cost_item.cost_price', to: 'double', onError: null, onNull: null } },
-                            null,
-                          ],
-                        },
-                      ],
-                    },
-                  ],
-                },
+                null,
               ],
             },
           ],

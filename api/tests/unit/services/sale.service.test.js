@@ -2122,7 +2122,6 @@ describe('SalesService', () => {
       expect(encodedCost).toContain('$report_cost_item.company_price');
       expect(encodedCost).toContain('$report_cost_item.purchase_cost_dzd');
       expect(encodedCost.indexOf('$report_cost_item.company_price')).toBeLessThan(encodedCost.indexOf('$report_cost_item.purchase_cost_dzd'));
-      expect(encodedCost).toContain('$report_cost_item.purchase_price_eur');
       const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
       const encodedLineCost = JSON.stringify(lineCost);
       expect(encodedLineCost.indexOf('$reportCatalogueUnitCost')).toBeLessThan(encodedLineCost.indexOf('$reportHistoricalDzdLineTotal'));
