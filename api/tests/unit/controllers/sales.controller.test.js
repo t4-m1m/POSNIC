@@ -1108,6 +1108,8 @@ describe('SalesController', () => {
         await ctrl.dailySalesReports(mockReq({ query: q }), res);
         const data = res.json.mock.calls[0][0].data;
         expect(data.sales_cash_total).toBe(100);
+        expect(data.sales_total).toBe(100);
+        expect(data.gross_sales_total).toBe(100);
         expect(data.sale_edit_cash_difference_total).toBe(25);
         const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
         expect(cashCloseCall.cash.cashSales).toBe(125);
@@ -1131,7 +1133,7 @@ describe('SalesController', () => {
       };
       const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
       salesService.getDailySalesReportAggregates.mockResolvedValue({
-        productAgg: [{ subtotal: 460, totalAmount: 5400, totalQty: 2, totalCompanyPrice: 460 }],
+        productAgg: [{ subtotal: 10400, totalAmount: 10400, totalQty: 2, totalCompanyPrice: 460 }],
         paymentAgg: [],
         salesPayments: [{
           sales_total: 10400, total: 10400, payment_mode: 'cash', payment_status: 'Paid',
