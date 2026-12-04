@@ -402,6 +402,7 @@ test('F1/F2 ticket edits settle only the signed difference and print the dated a
   const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
   const service = fs.readFileSync(path.join(__dirname, '../api/src/services/sale.service.js'), 'utf8');
   const controller = fs.readFileSync(path.join(__dirname, '../api/src/controllers/sales.controller.js'), 'utf8');
+  const accountingEngine = fs.readFileSync(path.join(__dirname, '../api/src/services/accounting-engine.js'), 'utf8');
   assert.match(app, /difference=Math\.round\(\(sum-oldTotal\)\*100\)\/100/);
   assert.match(app, /apply-sale-edit-adjustment/);
   assert.match(app, /edit_adjustment_method:/);
@@ -412,6 +413,8 @@ test('F1/F2 ticket edits settle only the signed difference and print the dated a
   assert.match(service, /last_edit_adjustment:/);
   assert.match(service, /const editRecordedAt = id !== '' \\? new Date\\(\\) : mongo_date/);
   assert.match(service, /payment_amount: editAdjustmentPaymentAmount/);
+  assert.match(service, /receivable_adjustment: editReceivableAdjustment/);
+  assert.match(accountingEngine, /row\.receivable_adjustment \?\? row\.amount/);
   assert.doesNotMatch(service, /recordedPreviousTotal - legacyReturnedTotal/);
   assert.match(service, /Compare the current net ticket total with the new net ticket total/);
   assert.match(service, /payment_mode: editAdjustmentMethod \|\| 'Credit'/);
