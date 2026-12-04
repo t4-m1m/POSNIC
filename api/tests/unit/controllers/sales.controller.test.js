@@ -1144,11 +1144,18 @@ describe('SalesController', () => {
       expect(depositDay.json.mock.calls[0][0].data.versement_cash_collected_total).toBe(0);
 
       const settlementDay = mockRes();
-      await ctrl.dailySalesReports(mockReq({ query: {
+      await ctrl.dailySalesReports(mockReq({ cashierDayClose: true, query: {
         ...q, starting_date: '2025-11-07', ending_date: '2025-11-07',
       } }), settlementDay);
       const data = settlementDay.json.mock.calls[0][0].data;
       expect(data.sales_total).toBe(6000);
+      expect(data.versement_encaissement_total).toBe(6000);
+      expect(data.versement_payment_total).toBeUndefined();
+      expect(data.versement_cash_collected_total).toBeUndefined();
+      expect(data.versement_collection_details).toBeUndefined();
+      const f6AuditRows = data.calculation_audit.calculations.filter(row => /versement/i.test(row.key));
+      expect(f6AuditRows).toHaveLength(1);
+      expect(f6AuditRows[0].label).toBe('Encaissement des versements');
       expect(data.versement_payment_total).toBe(6000);
       expect(data.versement_settlement_cash_total).toBe(6000);
       expect(data.versement_cash_collected_total).toBe(6000);
