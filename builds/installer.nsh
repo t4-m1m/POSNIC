@@ -128,8 +128,9 @@ Var POSNIC_DELETE_DATA
   
   DetailPrint "[TIME CHECK] Step 3 START: Shortcuts creation"
   
-  DetailPrint "Creating desktop shortcut..."
-  CreateShortcut "$DESKTOP\Posnic.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\resources\app.ico" 0
+  ; electron-builder creates the single desktop shortcut from shortcutName.
+  ; A second manual desktop link here caused duplicate icons after installation.
+  DetailPrint "Desktop shortcut is managed by the SamarinaPOS installer..."
   
   DetailPrint "Creating start menu shortcut..."
   ; electron-builder creates its default link before customInstall. Replace only

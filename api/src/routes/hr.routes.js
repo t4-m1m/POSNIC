@@ -196,7 +196,25 @@ router.post('/vendors', createWorker);
 
 const updateWorker = async (req,res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({status:false,message:'Invalid worker ID.'});
+    const requestedId=String(req.params.id||'');
+    if(requestedId.startsWith('legacy-cashier:')){
+      let oldName='';try{oldName=decodeURIComponent(requestedId.slice('legacy-cashier:'.length)).trim();}catch(_){return res.status(400).json({status:false,message:'Invalid legacy vendor ID.'});}
+      const b=req.body||{},newName=String(b.name||'').trim();if(!newName)return res.status(400).json({status:false,message:'Worker name is required.'});
+      const {license,username,userId}=req.hrContext,branches=await collection('branches'),branchId=req.hrContext.branchId;let branch=null;
+      if(branchId)branch=await branches.findOne({_id:branchId,license});else if(await branches.countDocuments({license})===1)branch=await branches.findOne({license});
+      if(!branch)return res.status(404).json({status:false,message:'Legacy vendor branch not found.'});
+      const names=Array.isArray(branch.cashier_names)?branch.cashier_names.map(value=>String(value||'').trim()).filter(Boolean):[];
+      const index=names.findIndex(value=>value.toLocaleLowerCase('fr')===oldName.toLocaleLowerCase('fr'));
+      if(index<0)return res.status(404).json({status:false,message:'Legacy vendor not found.'});
+      if(names.some((value,i)=>i!==index&&value.toLocaleLowerCase('fr')===newName.toLocaleLowerCase('fr')))return res.status(409).json({status:false,message:'A vendor with this name already exists.'});
+      const workerCol=await collection('hr_workers'),existing=await workerCol.find({license,...(branchId?{$or:[{branch_id:branchId},{branch_id:{$exists:false}}]}:{branch_id:{$exists:false}}),deleted:{$ne:true}}).project({name:1}).toArray();
+      if(existing.some(worker=>String(worker.name||'').trim().toLocaleLowerCase('fr')===newName.toLocaleLowerCase('fr')))return res.status(409).json({status:false,message:'A vendor with this name already exists.'});
+      names[index]=newName;await branches.updateOne({_id:branch._id,license},{$set:{cashier_names:names,updated_at:new Date()}});
+      const now=new Date(),worker={name:newName,job_title:String(b.job_title||'Vendeur').trim(),phone:String(b.phone||'').trim(),badge_color:String(b.badge_color||'#2563eb').slice(0,32),start_date:dateValue(b.start_date||now,'start date'),monthly_salary:amount(b.monthly_salary??0,'Monthly salary'),hourly_rate:amount(b.hourly_rate||0,'Hourly rate'),active:b.active!==false,notes:String(b.notes||'').trim(),license,branch_id:branch._id,created_at:now,updated_at:now,created_by:userId,created_by_name:username};
+      const inserted=await workerCol.insertOne(worker);
+      return res.json({status:true,data:{...worker,_id:String(inserted.insertedId)},message:'Legacy vendor converted to an editable V2 vendor. Sales history was not changed.'});
+    }
+    if (!ObjectId.isValid(requestedId)) return res.status(400).json({status:false,message:'Invalid worker ID.'});
     const {license,username}=req.hrContext,b=req.body||{},set={updated_at:new Date(),updated_by_name:username};
     if (b.name!==undefined) {set.name=String(b.name).trim();if(!set.name)return res.status(400).json({status:false,message:'Worker name is required.'});}
     if (b.job_title!==undefined)set.job_title=String(b.job_title).trim();

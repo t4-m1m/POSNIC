@@ -123,7 +123,7 @@ async function main() {
   ${logo ? `<image href="${logo}" x="57" y="74" width="50" height="50"/>` : ''}
 
   <text x="82" y="162" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif"
-        font-size="22" font-weight="600" fill="#FFFFFF" letter-spacing="0.4">Posnic</text>
+        font-size="20" font-weight="650" fill="#FFFFFF" letter-spacing="0.1">SamarinaPOS</text>
   <text x="82" y="182" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif"
         font-size="10.5" fill="#FFFFFF" opacity="0.85">Point of Sale</text>
 
@@ -146,14 +146,14 @@ async function main() {
   <rect width="150" height="57" fill="#FFFFFF"/>
   ${logo ? `<image href="${logo}" x="12" y="12" width="33" height="33"/>` : ''}
   <text x="54" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="15"
-        font-weight="600" fill="${INK}">Posnic</text>
+        font-weight="600" fill="${INK}">SamarinaPOS</text>
   <text x="54" y="43" font-family="Segoe UI, Arial, sans-serif" font-size="8.5"
         fill="${BRAND}">Point of Sale</text>
   <rect x="0" y="55" width="150" height="2" fill="${BRAND}"/>
 </svg>`;
 
   if (!fs.existsSync(OUT)) fs.mkdirSync(OUT, { recursive: true });
-  if (!logo) console.warn('  builds/icon-256.png missing - drawing without the mark');
+  if (!logo) console.warn('  SamarinaPOS SVG-derived icon missing - drawing without the mark');
 
   console.log('Installer artwork:');
   await render(sidebar, 164, 314, 'installerSidebar.bmp');
