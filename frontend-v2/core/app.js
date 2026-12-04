@@ -769,8 +769,8 @@ async function confirmSaleEdit(adjustmentMethod=''){
  const oldPaid=Math.max(0,Number(sale.paid_amount??sale.payment_received??(oldTotal-oldPending))||0),wasUnpaid=oldStatus==='unpaid'||(oldPaid<=0&&oldPending>0);
  const settlementAmount=wasUnpaid?0:difference>0?difference:Math.min(Math.abs(difference),oldPaid);
  const tenderOptions='<option value="Cash">Espèces</option><option value="TPE">TPE</option><option value="BaridiMob">BaridiMob</option>';
- if(Math.abs(difference)>=0.01&&!wasUnpaid&&!adjustmentMethod){
-  const refund=difference<0,amount=Math.abs(difference);
+ if(settlementAmount>=0.01&&!adjustmentMethod){
+  const refund=difference<0,amount=settlementAmount;
   state.drawer={title:refund?'Remboursement · modification du ticket':'Encaissement · modification du ticket',html:'<div class="panel"><p>Ancien total : <b>'+money(oldTotal)+' DZD</b></p><p>Nouveau total : <b>'+money(sum)+' DZD</b></p><h3>'+(refund?'À rembourser au client':'À encaisser du client')+' : '+money(amount)+' DZD</h3><form id="sale-edit-adjustment-form" class="form-grid"><div class="form-field full"><label>Mode '+(refund?'de remboursement':'de paiement')+'</label><select class="field" name="method" required>'+tenderOptions+'</select></div><div class="form-field full"><button type="button" class="btn primary" data-action="apply-sale-edit-adjustment">'+(refund?'Confirmer le remboursement et la modification':'Encaisser la différence et modifier le ticket')+'</button></div></form><p class="muted small">Cette opération est enregistrée comme ajustement de modification à la date du jour, sans créer une nouvelle vente ni une nouvelle dette client.</p></div>'};
   await render();return;
  }
