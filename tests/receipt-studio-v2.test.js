@@ -430,14 +430,15 @@ test('history status uses the current saved balance instead of stale pre-edit st
   assert.doesNotMatch(app, /if\(String\(x\.unpaid\)\.toLowerCase\(\)==='true'\|\|String\(x\.payment_status\|\|' '\)\.toLowerCase\(\)==='unpaid'\)due=Math\.max\(due,total\)/);
 });
 
-test('every receipt block row exposes its own left and right print spacing controls', () => {
+test('receipt left and right spacing controls live in block properties and refresh preview while editing', () => {
   const app = fs.readFileSync(path.join(__dirname, '../frontend-v2/core/app.js'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '../frontend-v2/styles/app.css'), 'utf8');
-  assert.match(app, /receipt-stack-inline-gap/);
-  assert.match(app, /data-receipt-stack-prop="paddingLeft" data-id="'\+esc\(b\.id\)/);
-  assert.match(app, /data-receipt-stack-prop="paddingRight" data-id="'\+esc\(b\.id\)/);
-  assert.match(css, /\.receipt-stack-inline-gap/);
-  assert.match(css, /minmax\(62px,76px\) minmax\(62px,76px\)/);
+  assert.doesNotMatch(app, /receipt-stack-inline-gap/);
+  assert.match(app, /<h3>Propriétés du bloc<\/h3>/);
+  assert.match(app, /data-receipt-stack-prop="paddingLeft" data-id="'\+esc\(selected\.id\)/);
+  assert.match(app, /data-receipt-stack-prop="paddingRight" data-id="'\+esc\(selected\.id\)/);
+  assert.match(app, /root\.addEventListener\('input',event=>/);
+  assert.match(app, /refreshReceiptStackPreview\(\);return;/);
+  assert.match(app, /padding-left:'\+block\.paddingLeft\+'px;padding-right:'\+block\.paddingRight\+'px/);
 });
 
 test('legacy sale edit COGS can be reconstructed from line buying prices and quantities', () => {
