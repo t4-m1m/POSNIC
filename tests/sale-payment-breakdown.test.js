@@ -25,6 +25,17 @@ test('unpaid and historical mixed bills never invent collected money', () => {
   assert.deepEqual(rows({ payment_mode: 'Card', payment_status: 'Paid', sales_total: 500 }), [{ method: 'Card', amount: 500 }]);
 });
 
+test('editing a sale reconciles stale tender mirrors and applies the paid difference', () => {
+  const app = read('frontend-v2/core/app.js');
+  assert.match(app, /const existingTenderTotal=paymentRows\.reduce/);
+  assert.match(app, /Math\.abs\(existingTenderTotal-oldPaid\)>0\.02/);
+  assert.match(app, /if\(difference>0\.009&&settlementAmount>0\.009\)/);
+  assert.match(app, /else if\(difference< -0\.009&&settlementAmount>0\.009\)/);
+  assert.match(app, /const authoritative=String\(x\.payment_status\|\|''\)/);
+  assert.match(app, /\['paid','completed'\]\.includes\(authoritative\)/);
+  assert.match(app, /Math\.abs\(tenderTotal-paidNow\)>0\.02/);
+});
+
 test('background bill payload retains recorded payment allocations', () => {
   const { buildBillPayload } = require('../api/src/helpers/bill-payload');
   const sale = { sales_id: 'S-1', payment_status: 'Paid', payment_mode: 'Mixed', paid_amount: 500,
