@@ -2121,6 +2121,8 @@ describe('SalesService', () => {
       expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_cost_dzd');
       expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_base_dzd');
       expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_extra_cost_dzd');
+      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_price_eur');
+      expect(JSON.stringify(costFields)).toContain('$report_cost_item.purchase_exchange_rate');
       expect(JSON.stringify(costFields)).not.toMatch(/company_price.*report_cost_item/);
       const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
       expect(JSON.stringify(lineCost)).toContain('$reportCatalogueUnitCost');
