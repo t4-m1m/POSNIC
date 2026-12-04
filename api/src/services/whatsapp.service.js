@@ -148,11 +148,13 @@ class WhatsAppService extends EventEmitter {
       registered = saved.registered === true;
     } catch (_) {}
 
+    const retryWithLatestVersion = Number(this.connectionErrors.get(key)?.code) === 405;
     const promise = (async () => {
       if (this.clients.has(key)) await this._destroySocket(key, false);
       // Reuse the existing auth directory; pairing attempts must not erase
       // credentials as a side effect of a transient or incomplete connection.
-      return this._connect(deviceId, branchId, registered ? null : phone);
+      // Apply the same 405 recovery to phone-number pairing as to QR reconnect.
+      return this._connect(deviceId, branchId, registered ? null : phone, retryWithLatestVersion);
     })().finally(() => this.connecting.delete(key));
     this.connecting.set(key, promise);
     return promise;
