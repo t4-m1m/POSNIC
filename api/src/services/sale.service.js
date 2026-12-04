@@ -1331,6 +1331,9 @@ const processSale = async (
     )) : 0;
     const editAdjustmentAmount = id !== '' ? round2(Number(salesTotalForDoc || 0) - editPreviousTotal, 2) : 0;
     const editRecordedAt = id !== '' ? new Date() : mongo_date;
+    const oldReceivableBeforeEdit = id !== '' ? Math.max(0, Number(existingSale?.payment_pending ?? existingSale?.balance) || 0) : 0;
+    const newReceivableAfterEdit = id !== '' ? Math.max(0, Number(paymentPending) || 0) : 0;
+    const editReceivableAdjustment = id !== '' ? round2(newReceivableAfterEdit - oldReceivableBeforeEdit, 2) : 0;
     const adjustmentTenderMap = { cash: 'Cash', tpe: 'TPE', baridimob: 'BaridiMob', credit: 'Credit' };
     const rawAdjustmentTender = String(data.edit_adjustment_method || '').trim();
     const editAdjustmentMethod = adjustmentTenderMap[rawAdjustmentTender.toLowerCase()] || '';
@@ -1892,6 +1895,7 @@ const processSale = async (
             old_total: previousTotal,
             new_total: nextTotal,
             amount: adjustment,
+            receivable_adjustment: editReceivableAdjustment,
             old_cost_total: oldCostTotal,
             new_cost_total: newCostTotal,
             cost_adjustment: costAdjustment,
