@@ -1386,7 +1386,7 @@ const processSale = async (
         payment_pending: Number(existingSale?.payment_pending || 0),
         partial_check: existingSale?.partial_check,
         partial_balance: existingSale?.partial_balance,
-        items_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.items_total) || 0) + (Number(existingSale?.items_return_total) || 0)),
+        items_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.items_total) || 0) + (Number(existingSale?.items_return_total) || 0))),
         extra_discount: Number(existingSale?.extra_discount || 0),
         sale_extra_discount: Number(existingSale?.sale_extra_discount || 0),
         discount: Number(existingSale?.discount || 0),
