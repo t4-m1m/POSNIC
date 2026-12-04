@@ -2,12 +2,18 @@
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
+const zlib = require('zlib');
 const pngToIco = require('png-to-ico');
 const root = path.join(__dirname, '..');
 const svg = path.join(root, 'frontend-v2', 'assets', 'samarinapos-logo.svg');
 const builds = path.join(root, 'builds');
 (async () => {
-  if (!fs.existsSync(svg)) throw new Error('Approved SamarinaPOS SVG logo is missing: ' + svg);
+  if (!fs.existsSync(svg)) {
+    const compressed = path.join(root, 'assets', 'samarinapos-logo.svg.gz');
+    if (!fs.existsSync(compressed)) throw new Error('Approved SamarinaPOS SVG logo is missing: ' + svg);
+    fs.mkdirSync(path.dirname(svg), { recursive: true });
+    fs.writeFileSync(svg, zlib.gunzipSync(fs.readFileSync(compressed)));
+  }
   fs.mkdirSync(builds, { recursive: true });
   const sizes = [16, 24, 32, 48, 64, 128, 256];
   const buffers = [];
