@@ -1160,10 +1160,34 @@ root.addEventListener('click',async event=>{
   state.receiptLayout.blocks.push(block);state.receiptSelectedBlock=id;await render();return;
  }
 });
-root.addEventListener('input',event=>{
- const prop=event.target.closest('[data-receipt-stack-prop]');
- if(prop){const block=state.receiptLayout.blocks.find(x=>x.id===prop.dataset.id);if(!block)return;const key=prop.dataset.receiptStackProp;let value=prop.value;if(['fontSize','topSpace','bottomSpace','paddingLeft','paddingRight','logoWidth','logoWidthPercent','logoMaxHeight','threshold','barcodeWidth','barcodeHeight','imageRadius','imageOpacity'].includes(key))value=Number(value);if(key==='barcodeModuleWidth')value=Number(value)/10;block[key]=value;if(key==='logoWidth'||key==='logoWidthPercent'||key==='logoMaxHeight'){const out=prop.parentElement?.querySelector('output');if(out)out.textContent=key==='logoMaxHeight'?value+' px':(key==='logoWidth'?value+' px':value+'%');}if(key==='topSpace')block.spacingTop=value;if(key==='bottomSpace')block.spacingBottom=value;if(key==='spacingTop')block.topSpace=value;if(key==='spacingBottom')block.bottomSpace=value;try{state.receiptLayout.updatedAt=new Date().toISOString();localStorage.setItem('samarinapos-receipt-layout-v2',JSON.stringify(state.receiptLayout));}catch(storageError){toast('Le réglage du logo ne peut pas être conservé localement : '+storageError.message,'error');}refreshReceiptStackPreview();return;refreshReceiptStackPreview();return;}
-});
+const applyReceiptStackProperty=(event)=>{
+ const prop=event.target?.closest?.('[data-receipt-stack-prop]');
+ if(!prop)return false;
+ const block=state.receiptLayout?.blocks?.find(x=>String(x.id)===String(prop.dataset.id));
+ if(!block)return false;
+ const key=prop.dataset.receiptStackProp;
+ let value=prop.value;
+ if(['fontSize','topSpace','bottomSpace','paddingLeft','paddingRight','logoWidth','logoWidthPercent','logoMaxHeight','threshold','barcodeWidth','barcodeHeight','imageRadius','imageOpacity'].includes(key))value=Number(value);
+ if(key==='paddingLeft'||key==='paddingRight')value=Math.max(0,Math.min(80,Number(value)||0));
+ if(key==='barcodeModuleWidth')value=Number(value)/10;
+ block[key]=value;
+ if(key==='logoWidth'||key==='logoWidthPercent'||key==='logoMaxHeight'){
+  const out=prop.parentElement?.querySelector('output');
+  if(out)out.textContent=key==='logoMaxHeight'?value+' px':(key==='logoWidth'?value+' px':value+'%');
+ }
+ if(key==='topSpace')block.spacingTop=value;
+ if(key==='bottomSpace')block.spacingBottom=value;
+ if(key==='spacingTop')block.topSpace=value;
+ if(key==='spacingBottom')block.bottomSpace=value;
+ state.receiptLayout.updatedAt=new Date().toISOString();
+ try{localStorage.setItem('samarinapos-receipt-layout-v2',JSON.stringify(state.receiptLayout));}
+ catch(storageError){toast('Le modèle ne peut pas être conservé localement : '+storageError.message,'error');}
+ // Update the paper synchronously on every keystroke, without rerendering the inspector.
+ refreshReceiptStackPreview();
+ return true;
+};
+root.addEventListener('input',event=>{applyReceiptStackProperty(event);});
+root.addEventListener('change',event=>{applyReceiptStackProperty(event);});
 root.addEventListener('change',async event=>{if(event.target.id==='bulk-photo-folder'){try{await openBulkPhotoReview(event.target.files||[]);}catch(error){toast(error.message,'error');}finally{event.target.value='';}return;}const photoSelect=event.target.closest('[data-bulk-photo-item]');if(photoSelect){const row=state.bulkPhotoAssignments?.[Number(photoSelect.dataset.bulkPhotoItem)];if(row){row.itemId=photoSelect.value;const item=(state.catalogRows||[]).find(x=>String(x._id)===String(row.itemId));row.itemName=item?.name||'';row.brand=item?brandLabel(item):'';row.reference=item?smartItemReference(item):'';row.matchType=item?'Association manuelle':'À associer';row.include=!!item;state.drawer.html=bulkPhotoReviewHtml();await render();}return;}const photoCheck=event.target.closest('[data-bulk-photo-include]');if(photoCheck){const row=state.bulkPhotoAssignments?.[Number(photoCheck.dataset.bulkPhotoInclude)];if(row){row.include=photoCheck.checked;state.drawer.html=bulkPhotoReviewHtml();await render();}return;}
  const channel=event.target.closest('[data-exec-channel]');if(channel){state.executiveChannel=channel.value;await render();return;}
  const rule=event.target.closest('[data-receipt-stack-rule]');
