@@ -241,7 +241,9 @@ function summarizeSaleReturns(sales = [], start, end) {
       count += 1;
       const lines = Array.isArray(record.returnValue) ? record.returnValue : [];
       if (!lines.length && value > 0) costComplete = false;
-      const originalItems = Array.isArray(sale.sale_original_snapshot?.items) ? sale.sale_original_snapshot.items : [];
+      const originalItems = Array.isArray(sale.sale_original_snapshot?.items) && sale.sale_original_snapshot.items.length
+        ? sale.sale_original_snapshot.items
+        : (Array.isArray(sale.items) ? sale.items : []);
       const itemKey = (line) => String(line?.item_id || line?.item || line?.itemId || line?.id || '');
       const originalById = new Map(originalItems.map(line => [itemKey(line), line]).filter(([key]) => key));
       for (const line of lines) {
