@@ -2549,11 +2549,14 @@ class SalesController extends BaseController {
       );
       const debtCashCollections = roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? auditNumber(row.amount) : 0), 0));
       const isDeliveryCodTender = method => /livraison|(?:^|[\s/])cod(?:$|[\s/])|zr\s*express/i.test(String(method || '').trim());
-      const deliveryFeesTotal = roundToTwo(salesPayments.filter(saleDoc =>
+      const deliveryCodSalesTotal = roundToTwo(salesPayments.filter(saleDoc =>
         isDeliveryCodTender(saleDoc.payment_mode || saleDoc.payment_method) || String(saleDoc.delivery_provider || '').toUpperCase() === 'ZR_EXPRESS'
-      ).reduce((sum, saleDoc) => sum + Math.max(0, auditNumber(saleDoc.delivery_fee)), 0));
-      const deliveryCodSalesTotal = Math.max(0, roundToTwo(paymentDetails.filter(row => !row.is_refund && isDeliveryCodTender(row.payment_mode))
-        .reduce((sum, row) => sum + auditNumber(row.sale_payment), 0) - deliveryFeesTotal));
+      ).reduce((sum, saleDoc) => {
+        const rawCodSale = saleDoc.sale_original_total !== null && saleDoc.sale_original_total !== undefined && saleDoc.sale_original_total !== ''
+          ? auditNumber(saleDoc.sale_original_total)
+          : auditNumber(saleDoc.sales_total ?? saleDoc.total);
+        return sum + Math.max(0, rawCodSale - Math.max(0, auditNumber(saleDoc.delivery_fee)));
+      }, 0));
       const cashSalesGross = roundToTwo(paymentDetails.filter(row => !row.is_refund && !row.is_edit_adjustment && !isDeliveryCodTender(row.payment_mode)).reduce((sum, row) => {
         const method = String(row.payment_mode || '').trim();
         return sum + (accountingEngine.isCashTender(method) ? auditNumber(row.sale_payment) : 0);
