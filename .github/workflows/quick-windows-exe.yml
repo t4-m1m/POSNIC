@@ -41,13 +41,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = "samarinapos-v4.0.2-build-$env:GITHUB_RUN_NUMBER"
+          $tag = "samarinapos-v4.0.3-build-$env:GITHUB_RUN_NUMBER"
           git fetch --no-tags origin "refs/tags/${tag}:refs/tags/${tag}" 2>$null
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Creating immutable release tag $tag at the current branch commit."
             git tag $tag $env:GITHUB_SHA
             git push origin "refs/tags/$tag"
-            if ($LASTEXITCODE -ne 0) { throw "Could not create the V4.0.2 release tag $tag." }
+            if ($LASTEXITCODE -ne 0) { throw "Could not create the V4.0.3 release tag $tag." }
           } else {
             Write-Host "Using existing protected tag $tag; building current branch commit $env:GITHUB_SHA without moving the tag."
           }
@@ -232,7 +232,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $owner = 't4-m1m'
           $repo = 'POSNIC'
-          $tag = "samarinapos-v4.0.2-build-$env:GITHUB_RUN_NUMBER"
+          $tag = "samarinapos-v4.0.3-build-$env:GITHUB_RUN_NUMBER"
           $installer = Get-Item 'dist/SamarinaPOS-Windows-Installer.exe'
           $headers = @{
             Authorization = "Bearer $env:GH_TOKEN"
@@ -241,7 +241,7 @@ jobs:
           }
           $api = "https://api.github.com/repos/$owner/$repo"
           $gofileNote = if ([string]::IsNullOrWhiteSpace($env:GOFILE_URL)) { 'GoFile upload was unavailable for this run; use the GitHub installer asset.' } else { "**Alternative download (GoFile):** $env:GOFILE_URL" }
-          $notes = "Automatically published SamarinaPOS V4.0.2 Windows installer from commit $env:GITHUB_SHA.`n`n$gofileNote`n`nDownload **SamarinaPOS-Windows-Installer.exe** and verify it with **SHA256SUMS.txt**."
+          $notes = "Automatically published SamarinaPOS V4.0.3 Windows installer from commit $env:GITHUB_SHA.`n`n$gofileNote`n`nDownload **SamarinaPOS-Windows-Installer.exe** and verify it with **SHA256SUMS.txt**."
           $payload = @{
             tag_name = $tag
             name = "SamarinaPOS $tag"
