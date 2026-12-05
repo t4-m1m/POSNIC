@@ -29,4 +29,13 @@ describe('users.validation', () => {
     expect(usersValidation.validateLogin.length).toBeGreaterThan(0);
     expect(usersValidation.validateUserProfile.length).toBeGreaterThan(0);
   });
+
+  test('user management password validation allows optional edits but enforces 6–20 characters when supplied', () => {
+    const { body } = require('express-validator');
+    const passwordValidatorIndex = body.mock.calls.findIndex(([field]) => field === 'password');
+    expect(passwordValidatorIndex).toBeGreaterThanOrEqual(0);
+    const passwordChain = body.mock.results[passwordValidatorIndex].value;
+    expect(passwordChain.optional).toHaveBeenCalledWith({ checkFalsy: true });
+    expect(passwordChain.isLength).toHaveBeenCalledWith({ min: 6, max: 20 });
+  });
 });
