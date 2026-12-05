@@ -24,6 +24,7 @@ concurrency:
 jobs:
   build-windows:
     name: Build Windows installer
+    if: github.ref == 'refs/heads/feat/posnic-v2-rebrand'
     runs-on: windows-latest
     env:
       POSNIC_MINIFY: "0"
