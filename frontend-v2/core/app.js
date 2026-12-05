@@ -192,7 +192,7 @@ root.addEventListener('keydown',async event=>{
  const code=String(input.value||'').trim();
  if(!code)return;
  event.preventDefault();
- const normalizeCode=value=>String(value??'').replace(/\\s+/g,'').trim().toLocaleLowerCase('en');
+ const normalizeCode=value=>String(value??'').replace(/\s+/g,'').trim().toLocaleLowerCase('en');
  const scanned=normalizeCode(code);
  try{
   const rows=Array.isArray(state.catalogRows)&&state.catalogRows.length?state.catalogRows:await loadAllCatalogueItems();
