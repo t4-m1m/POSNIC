@@ -1037,8 +1037,9 @@ const formatSaleListEntry = (saleDoc) => {
 
   const deliveryTender = /LIVRAISON[_ -]?ZR/i.test(String(doc.payment_mode || doc.payment_method || '')) || String(doc.delivery_provider || '').toUpperCase() === 'ZR_EXPRESS';
   const deliveryFee = deliveryTender ? Math.max(0, Number(doc.delivery_fee) || 0) : 0;
-  const salesTotal = Math.max(0, Number(doc.sales_total ?? doc.total ?? doc.items_total ?? 0) - deliveryFee);
-  const subtotal = Math.max(0, Number(doc.sales_sub_total ?? doc.subtotal ?? salesTotal) - deliveryFee);
+  const rawSalesTotal = Number(doc.sales_total ?? doc.total ?? doc.items_total ?? 0);
+  const salesTotal = Math.max(0, rawSalesTotal - deliveryFee);
+  const subtotal = Math.max(0, Number(doc.sales_sub_total ?? doc.subtotal ?? rawSalesTotal) - deliveryFee);
 
   const customer = doc.customer && typeof doc.customer === 'object' ? doc.customer : undefined;
 
