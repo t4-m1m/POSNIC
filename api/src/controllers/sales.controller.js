@@ -1996,9 +1996,11 @@ class SalesController extends BaseController {
       // the validated old/new item-cost snapshots below.
       let salesNetTotal = roundToTwo(salesPayments.reduce((sum, saleDoc) => {
         const original = saleDoc.sale_original_total;
-        const invoiceBase = original !== null && original !== undefined && original !== ''
+        const rawInvoiceBase = original !== null && original !== undefined && original !== ''
           ? auditNumber(original)
           : auditNumber(saleDoc.sales_total ?? saleDoc.total) + auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
+        const isZrDelivery = /LIVRAISON[_ -]?ZR/i.test(String(saleDoc.payment_mode || saleDoc.payment_method || '')) || String(saleDoc.delivery_provider || '').toUpperCase() === 'ZR_EXPRESS';
+        const invoiceBase = Math.max(0, rawInvoiceBase - (isZrDelivery ? auditNumber(saleDoc.delivery_fee) : 0));
         return sum + invoiceBase;
       }, 0));
       editAdjustmentRows.forEach(row => {
@@ -2547,8 +2549,11 @@ class SalesController extends BaseController {
       );
       const debtCashCollections = roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? auditNumber(row.amount) : 0), 0));
       const isDeliveryCodTender = method => /livraison|(?:^|[\s/])cod(?:$|[\s/])|zr\s*express/i.test(String(method || '').trim());
-      const deliveryCodSalesTotal = roundToTwo(paymentDetails.filter(row => !row.is_refund && isDeliveryCodTender(row.payment_mode))
-        .reduce((sum, row) => sum + auditNumber(row.sale_payment), 0));
+      const deliveryFeesTotal = roundToTwo(salesPayments.filter(saleDoc =>
+        isDeliveryCodTender(saleDoc.payment_mode || saleDoc.payment_method) || String(saleDoc.delivery_provider || '').toUpperCase() === 'ZR_EXPRESS'
+      ).reduce((sum, saleDoc) => sum + Math.max(0, auditNumber(saleDoc.delivery_fee)), 0));
+      const deliveryCodSalesTotal = Math.max(0, roundToTwo(paymentDetails.filter(row => !row.is_refund && isDeliveryCodTender(row.payment_mode))
+        .reduce((sum, row) => sum + auditNumber(row.sale_payment), 0) - deliveryFeesTotal));
       const cashSalesGross = roundToTwo(paymentDetails.filter(row => !row.is_refund && !row.is_edit_adjustment && !isDeliveryCodTender(row.payment_mode)).reduce((sum, row) => {
         const method = String(row.payment_mode || '').trim();
         return sum + (accountingEngine.isCashTender(method) ? auditNumber(row.sale_payment) : 0);
