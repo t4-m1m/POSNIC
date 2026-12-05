@@ -1766,6 +1766,55 @@ class SalesController extends BaseController {
         return Number.isFinite(eventTime) &&
           eventTime >= adjustmentPeriodStart && eventTime < adjustmentPeriodEnd;
       });
+      // Recover cash adjustments from the sale's durable receipt snapshot when
+      // an older/partially migrated edit did not create its companion ledger row.
+      // Prefer the ledger when present, but reconcile it with last_edit_adjustment
+      // so a cash refund printed on the receipt cannot disappear from the close.
+      const editedSalesWithReceiptAdjustment = await (await BaseModel.getDb()).collection('sales').find({
+        branch_id: { $in: adjustmentBranchValues },
+        ...(adjustmentLicenseValues.length ? { license: { $in: adjustmentLicenseValues } } : {}),
+        last_edit_adjustment: { $exists: true, $ne: null },
+      }).project({ _id: 1, sales_id: 1, last_edit_adjustment: 1 }).toArray();
+      const adjustmentEventTime = value => {
+        if (!value) return NaN;
+        const time = value instanceof Date ? value.getTime() : new Date(value).getTime();
+        return Number.isFinite(time) ? time : NaN;
+      };
+      for (const sale of editedSalesWithReceiptAdjustment) {
+        const edit = sale.last_edit_adjustment || {};
+        const eventTime = adjustmentEventTime(edit.date);
+        if (!Number.isFinite(eventTime) || eventTime < adjustmentPeriodStart || eventTime >= adjustmentPeriodEnd) continue;
+        const saleId = String(sale._id || '');
+        const existingLedgerRow = editAdjustmentLedgerRows.find(row =>
+          String(row.sale_id || '') === saleId &&
+          Math.abs(adjustmentEventTime(row.created_at ?? row.date ?? row.updated_at) - eventTime) < 1000
+        );
+        const method = String(edit.method || existingLedgerRow?.payment_mode || 'Credit');
+        const direction = String(edit.direction || existingLedgerRow?.event_type || '').toLowerCase();
+        const storedPayment = Number(edit.payment_amount);
+        const fallbackPayment = direction === 'refund' ? -Math.abs(Number(edit.amount ?? edit.signed_amount) || 0)
+          : direction === 'collection' ? Math.abs(Number(edit.amount ?? edit.signed_amount) || 0) : 0;
+        const signedPayment = Number.isFinite(storedPayment) ? storedPayment : fallbackPayment;
+        if (existingLedgerRow) {
+          // Receipt snapshot is the canonical source for the latest edit event.
+          existingLedgerRow.payment_mode = method;
+          existingLedgerRow.payment_amount = signedPayment;
+          existingLedgerRow.is_refund = direction === 'refund' || signedPayment < -0.01;
+          if (!existingLedgerRow.created_at) existingLedgerRow.created_at = edit.date;
+        } else {
+          editAdjustmentRows.push({
+            sale_id: saleId,
+            sales_id: sale.sales_id || '',
+            amount: Number(edit.signed_amount ?? edit.amount) || 0,
+            payment_mode: method,
+            payment_amount: signedPayment,
+            is_refund: direction === 'refund' || signedPayment < -0.01,
+            event_type: direction || 'balance_adjustment',
+            created_at: edit.date,
+            _receipt_adjustment_fallback: true,
+          });
+        }
+      }
       const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
         const amount = row.amount !== null && row.amount !== undefined && row.amount !== ''
           ? parseAuditNumber(row.amount)
