@@ -246,6 +246,7 @@ const processSale = async (
     const pendingBalance = Math.max(0, Number(data.payment_pending) || 0);
     const customerName = String(data.customer_name || '').trim();
     const isWalkIn = !data.customer_id || !customerName ||
+      /walk.?in|cash customer|comptoir|client\s+de\s+passage/i.test(customerName);
       /walk.?in|cash customer|comptoir|client\s+de\\s+passage/i.test(customerName);
     const isStandaloneTicketModification = data.preserve_existing_payment === true;
     // F7 LIVRAISON_ZR is a direct, fully-paid sale tender, never customer credit.
