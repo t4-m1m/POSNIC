@@ -6,6 +6,7 @@ name: Quick Windows Installer EXE (build only)
 # 2026-11-16: user-requested rebuild of the current feature-branch snapshot (packaging trigger only; no application code changes).
 # 2026-11-26: V2 legacy-style thermal receipt, deferred F6 stock/accounting and visible split-tender history.
 # 2026-12-05: separate ZR delivery fees from sales totals, save official ZR bordereau after F7 confirmation, and publish a versioned installer.
+# 2026-12-05: restore vendor CRUD, user CRUD, account roles, activation and password updates.
 
 on:
   push:
