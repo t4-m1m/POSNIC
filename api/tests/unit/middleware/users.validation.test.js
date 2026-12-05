@@ -30,6 +30,16 @@ describe('users.validation', () => {
     expect(usersValidation.validateUserProfile.length).toBeGreaterThan(0);
   });
 
+  test('user management branch assignment can inherit the active branch when omitted', () => {
+    const { body } = require('express-validator');
+    const branchIdIndex = body.mock.calls.findIndex(([field]) => field === 'branch_id');
+    const branchDataIndex = body.mock.calls.findIndex(([field]) => field === 'branch_data');
+    expect(branchIdIndex).toBeGreaterThanOrEqual(0);
+    expect(branchDataIndex).toBeGreaterThanOrEqual(0);
+    expect(body.mock.results[branchIdIndex].value.optional).toHaveBeenCalledWith({ checkFalsy: true });
+    expect(body.mock.results[branchDataIndex].value.optional).toHaveBeenCalledWith({ nullable: true });
+  });
+
   test('user management password validation allows optional edits but enforces 6–20 characters when supplied', () => {
     const { body } = require('express-validator');
     const passwordValidatorIndex = body.mock.calls.findIndex(([field]) => field === 'password');
