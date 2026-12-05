@@ -1332,7 +1332,7 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     const normalizedRole = allowedRoles.includes(requestedRole) ? requestedRole : 'cashier';
     const isActivated = data.activate !== undefined
       ? [true,'true',1,'1','on'].includes(data.activate)
-      : data.user_status !== undefined ? String(data.user_status).toLowerCase() === 'active' : true;
+      : data.user_status !== undefined ? String(data.user_status).toLowerCase() === 'active' : (id ? undefined : true);
     const updateData = {
       firstname: (data.firstname || '').trim(),
       lastname: (data.lastname || '').trim(),
@@ -1358,9 +1358,11 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
       // super_admin out of whoever edits their own record.
       usertype: selfEdit ? context.user.usertype || data.usertype : normalizedRole,
       role: selfEdit ? context.user.role || context.user.usertype || normalizedRole : normalizedRole,
-      activate: isActivated,
-      isActive: isActivated,
-      status: isActivated ? 'active' : 'inactive',
+      ...(isActivated !== undefined ? {
+        activate: isActivated,
+        isActive: isActivated,
+        status: isActivated ? 'active' : 'inactive',
+      } : {}),
       image: (data.image || '').trim(),
       register_status: 'Closed',
       updated_date: mongoDate,
