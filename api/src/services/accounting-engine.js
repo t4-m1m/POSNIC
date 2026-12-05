@@ -22,6 +22,7 @@ const normalizeTenderName = (method) => {
   if (['banktransfer','baridimob','baridi','transfer','virement','virementbancaire'].includes(key)) return 'BaridiMob';
   if (['credit','crédit'].includes(key)) return 'Crédit';
   if (['other','autre','cheque','check'].includes(key)) return 'Autre';
+  if (/^livraison[_ -]?zr$/i.test(raw)) return 'LIVRAISON_ZR';
   if (/livraison|(?:^|[\s/])cod(?:$|[\s/])|zr\s*express/i.test(raw)) return 'Livraison / COD';
   return raw || 'Non classé';
 };
@@ -137,7 +138,7 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
   const add = (method, amount) => {
     const normalized = normalizeTenderName(method);
     const value = parseAmount(amount);
-    const supported = ['CASH', 'TPE', 'BaridiMob', 'Crédit', 'Autre', 'Livraison / COD'];
+    const supported = ['CASH', 'TPE', 'BaridiMob', 'Crédit', 'Autre', 'Livraison / COD', 'LIVRAISON_ZR'];
     if (!normalized || !supported.includes(normalized) || !Number.isFinite(value) || value < 0) { complete = false; return; }
     if (normalized === 'Crédit' || value === 0) return;
     const row = map.get(normalized) || { payment_mode: normalized, sale_payment: 0, count: 0 };
