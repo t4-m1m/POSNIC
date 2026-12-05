@@ -261,10 +261,6 @@ const processSale = async (
       }
     }
 
-    const itemRepository = new ItemRepository();
-    const customerRepository = new CustomerRepository();
-    const registerRepository = new RegisterRepository();
-
     if (!isStandaloneTicketModification && !hasZrDeliveryTender && !isAdmin && (pendingBalance > 0.01 || creditTender > 0.01)) {
       if (!data.customer_id || !ObjectId.isValid(String(data.customer_id))) {
         return { status: false, message: 'Partial payment and credit require a registered customer. Collect the full amount for a walk-in sale.' };
