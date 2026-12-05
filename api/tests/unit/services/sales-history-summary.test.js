@@ -76,3 +76,11 @@ test('split payments are counted once, credit is not cash, partial collections u
 test('empty filter result has no stale totals', async () => {
   expect(await summary(Model, {})).toEqual({ count: 0, cancelled: 0, currencies: [] });
 });
+
+
+test('history summary reports ZR merchandise value without courier fees', async () => {
+  await Model.create({ sales_total: 3450, payment_status: 'Paid', payment_mode: 'LIVRAISON_ZR', delivery_provider: 'ZR_EXPRESS', delivery_fee: 450 });
+  const value = await summary(Model, {});
+  expect(value.currencies[0].total).toBe(3000);
+  expect(value.currencies[0].payments).toEqual([{ method: 'LIVRAISON_ZR', amount: 3000 }]);
+});
