@@ -192,7 +192,66 @@ const createWorker = async (req,res) => {
   } catch(e) { sendError(res,e); }
 };
 router.post('/workers', createWorker);
-router.post('/vendors', createWorker);
+
+// Vendors are branch-owned records. Resolve a missing session branch only when
+// the shop has exactly one branch; never create an invisible unscoped vendor.
+const createVendor = async (req,res) => {
+  try {
+    const { license, branchId, username, userId } = req.hrContext;
+    const b = req.body || {};
+    const name = String(b.name || '').trim().slice(0,160);
+    if (!name) return res.status(400).json({ status:false, message:'Le nom du vendeur est obligatoire.' });
+
+    const branches = await collection('branches');
+    let targetBranchId = branchId;
+    let branch = null;
+    if (targetBranchId) {
+      branch = await branches.findOne({ _id:targetBranchId, license });
+      if (!branch) return res.status(400).json({ status:false, message:'La branche active du vendeur est introuvable.' });
+    } else {
+      const candidates = await branches.find({ license }).project({ _id:1, cashier_names:1 }).limit(2).toArray();
+      if (candidates.length !== 1) {
+        return res.status(400).json({ status:false, message:candidates.length ? 'Sélectionnez une branche avant de créer un vendeur.' : 'Aucune branche active trouvée pour cette boutique.' });
+      }
+      branch = candidates[0];
+      targetBranchId = branch._id;
+    }
+
+    const col = await collection('hr_workers');
+    const existing = await col.find({ license, branch_id:targetBranchId, deleted:{$ne:true} }).project({ name:1 }).toArray();
+    const key = value => String(value || '').trim().toLocaleLowerCase('fr');
+    if (existing.some(row => key(row.name) === key(name)) ||
+        (Array.isArray(branch.cashier_names) && branch.cashier_names.some(value => key(value) === key(name)))) {
+      return res.status(409).json({ status:false, message:'Un vendeur portant ce nom existe déjà dans cette branche.' });
+    }
+
+    const now = new Date();
+    const worker = {
+      name,
+      job_title:String(b.job_title || 'Vendeur').trim().slice(0,80),
+      phone:String(b.phone || '').trim().slice(0,60),
+      badge_color:String(b.badge_color || '#2563eb').slice(0,32),
+      start_date:dateValue(b.start_date, 'start date'),
+      monthly_salary:0,
+      hourly_rate:0,
+      active:b.active !== false,
+      notes:'',
+      license,
+      branch_id:targetBranchId,
+      created_at:now,
+      updated_at:now,
+      created_by:userId,
+      created_by_name:username
+    };
+    const result = await col.insertOne(worker);
+    return res.status(201).json({
+      status:true,
+      data:{ ...worker, _id:String(result.insertedId), branch_id:String(targetBranchId) },
+      message:'Vendeur enregistré.'
+    });
+  } catch (e) { sendError(res,e); }
+};
+router.post('/vendors', createVendor);
 
 const updateWorker = async (req,res) => {
   try {
