@@ -42,7 +42,7 @@ async function historySummary(Model, filter) {
         throw new Error('Sales summary exceeds supported amount');
       // The same tender precedence used by receipt details prevents counting
       // Captain journals and their projected multi_payment amounts twice.
-      for (const row of payments.rows({ ...sale, items_total: total })) {
+      for (const row of payments.rows({ ...sale, items_total: rawTotal })) {
         const method = row.method.toLowerCase();
         const entry = group.methods.get(method) || { method: row.method, minor: 0 };
         const paymentAmount = isZrDelivery && /livraison[_ -]?zr/i.test(String(row.method))
