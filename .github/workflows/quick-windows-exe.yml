@@ -192,26 +192,33 @@ jobs:
           $installer = Get-FileHash 'dist/SamarinaPOS-Windows-Installer.exe' -Algorithm SHA256
           "$($installer.Hash.ToLowerInvariant())  SamarinaPOS-Windows-Installer.exe" | Out-File -FilePath 'dist/SHA256SUMS.txt' -Encoding ascii
 
-      - name: Mirror installer to GoFile (free third-party host)
-        id: gofile
+      - name: Mirror installer to BuzzHeavier (anonymous, free, no API key)
+        id: buzzheavier
         continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $installer = Get-Item 'dist/SamarinaPOS-Windows-Installer.exe'
-          Write-Host "Uploading $($installer.Name) ($($installer.Length) bytes) to GoFile."
-          $response = Invoke-RestMethod -Uri 'https://upload.gofile.io/uploadfile' -Method Post -Form @{ file = $installer } -TimeoutSec 3600
-          if ($response.status -ne 'ok' -or -not $response.data) { throw "GoFile upload failed: $($response.status)" }
-          $url = [string]$response.data.downloadPage
-          if ([string]::IsNullOrWhiteSpace($url) -and $response.data.parentFolderCode) { $url = "https://gofile.io/d/$($response.data.parentFolderCode)" }
-          if ([string]::IsNullOrWhiteSpace($url) -and $response.data.code) { $url = "https://gofile.io/d/$($response.data.code)" }
-          if ([string]::IsNullOrWhiteSpace($url)) { throw 'GoFile upload returned no share URL.' }
-          $parsedUrl = [uri]$url
-          if ($parsedUrl.Scheme -ne 'https' -or $parsedUrl.Host -notin @('gofile.io','www.gofile.io','gofile.is','www.gofile.is')) { throw 'GoFile returned an invalid HTTPS share URL.' }
+          $encodedName = [uri]::EscapeDataString($installer.Name)
+          $uploadUri = "https://w.buzzheavier.com/$encodedName"
+          Write-Host "Uploading $($installer.Name) ($($installer.Length) bytes) to BuzzHeavier anonymously."
+          $responseText = & curl.exe --fail-with-body --silent --show-error --location --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 3600 --upload-file $installer.FullName $uploadUri
+          if ($LASTEXITCODE -ne 0) { throw "BuzzHeavier upload failed with curl exit code $LASTEXITCODE. Response: $responseText" }
+          if ([string]::IsNullOrWhiteSpace(($responseText -join ''))) { throw 'BuzzHeavier returned an empty upload response.' }
+          try { $response = ($responseText -join [Environment]::NewLine) | ConvertFrom-Json } catch { throw "BuzzHeavier returned invalid JSON: $($responseText -join ' ')" }
+          $fileData = if ($response.data) { $response.data } else { $response }
+          $fileId = [string]$fileData.id
+          if ([string]::IsNullOrWhiteSpace($fileId) -or $fileId -notmatch '^[A-Za-z0-9_-]{6,80}$') { throw "BuzzHeavier returned no valid file ID: $($responseText -join ' ')" }
+          if ($null -ne $fileData.size -and [int64]$fileData.size -ne [int64]$installer.Length) { throw "BuzzHeavier size verification failed: expected $($installer.Length), received $($fileData.size)." }
+          $localHash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $remoteHash = [string]$fileData.sha256
+          if (-not [string]::IsNullOrWhiteSpace($remoteHash) -and $remoteHash.ToLowerInvariant() -ne $localHash) { throw "BuzzHeavier SHA-256 mismatch: local $localHash, remote $remoteHash." }
+          $url = "https://buzzheavier.com/$fileId"
           "download_url=$url" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          '### Alternative installer download (GoFile)' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          '### Alternative installer download (BuzzHeavier)' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           $url | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          Write-Host "GoFile upload confirmed: $url"
+          "SHA-256 verified against upload response when provided: $localHash" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "BuzzHeavier upload confirmed: $url"
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v7
         with:
@@ -227,7 +234,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          GOFILE_URL: ${{ steps.gofile.outputs.download_url }}
+          BUZZHEAVIER_URL: ${{ steps.buzzheavier.outputs.download_url }}
         run: |
           $ErrorActionPreference = 'Stop'
           $owner = 't4-m1m'
@@ -240,8 +247,8 @@ jobs:
             'X-GitHub-Api-Version' = '2022-11-28'
           }
           $api = "https://api.github.com/repos/$owner/$repo"
-          $gofileNote = if ([string]::IsNullOrWhiteSpace($env:GOFILE_URL)) { 'GoFile upload was unavailable for this run; use the GitHub installer asset.' } else { "**Alternative download (GoFile):** $env:GOFILE_URL" }
-          $notes = "Automatically published SamarinaPOS V4.0.3 Windows installer from commit $env:GITHUB_SHA.`n`n$gofileNote`n`nDownload **SamarinaPOS-Windows-Installer.exe** and verify it with **SHA256SUMS.txt**."
+          $mirrorNote = if ([string]::IsNullOrWhiteSpace($env:BUZZHEAVIER_URL)) { 'BuzzHeavier upload was unavailable for this run; use the GitHub installer asset.' } else { "**Alternative download (BuzzHeavier):** $env:BUZZHEAVIER_URL" }
+          $notes = "Automatically published SamarinaPOS V4.0.3 Windows installer from commit $env:GITHUB_SHA.`n`n$mirrorNote`n`nDownload **SamarinaPOS-Windows-Installer.exe** and verify it with **SHA256SUMS.txt**."
           $payload = @{
             tag_name = $tag
             name = "SamarinaPOS $tag"
