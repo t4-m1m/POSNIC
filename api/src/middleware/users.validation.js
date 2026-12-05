@@ -41,8 +41,8 @@ const validateUser = [
   body('password')
     .if(body('usertype').not().equals('api'))
     .optional({ checkFalsy: true })
-    .isLength({ max: 20 })
-    .withMessage('The Password field can be no longer than 20 characters in length'),
+    .isLength({ min: 6, max: 20 })
+    .withMessage('The Password field must be between 6 and 20 characters in length'),
 
   body('usertype')
     .if(body('usertype').not().equals('api'))
