@@ -112,6 +112,18 @@ describe('BaseController — checkPermission', () => {
     expect(ctrl.checkPermission('sales', 'delete', { usertype: 'super_admin' })).toBe(true);
   });
 
+  test('legacy default usertype staff does not mask a super_admin role', () => {
+    expect(ctrl.checkPermission('user', 'write', { usertype: 'staff', role: 'super_admin' })).toBe(true);
+    expect(ctrl.checkPermission('user', 'read', { usertype: 'staff', role: 'admin' })).toBe(true);
+  });
+
+  test('recognizes an administrator role object behind a legacy staff usertype', () => {
+    expect(ctrl.checkPermission('user', 'write', {
+      usertype: 'staff',
+      role: { name: 'super_admin' },
+    })).toBe(true);
+  });
+
   test('returns true for admin role', () => {
     expect(ctrl.checkPermission('item', 'write', { role: 'admin' })).toBe(true);
   });

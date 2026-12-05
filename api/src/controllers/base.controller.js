@@ -28,10 +28,30 @@ class BaseController {
   checkPermission(resource, action, user) {
     if (!user) return false;
 
-    const role = (user.usertype || user.role || '').toLowerCase();
+    // Older POSNIC accounts can carry a default usertype="staff" while their
+    // actual elevated role is stored separately in role / role_name. Do not let
+    // that default mask the administrator role during user list/create/update.
+    const roleValues = [
+      user.usertype,
+      user.role && typeof user.role === 'object'
+        ? (user.role.name || user.role.role || user.role.usertype || user.role.key)
+        : user.role,
+      user.role_name,
+      user.user_type,
+      user.userType,
+      user.type,
+    ].filter((value) => value !== undefined && value !== null && value !== '');
+    const roles = roleValues.map((value) =>
+      String(value).trim().toLowerCase().replace(/[\s-]+/g, '_')
+    );
+    const role = roles.find((value) =>
+      ['super_admin', 'superadmin', 'super_administrator', 'owner', 'admin', 'administrator', 'manager', 'store_manager', 'api'].includes(value)
+    ) || roles[0] || '';
 
     // The tenant's own top accounts bypass the matrix.
-    if (['super_admin', 'owner', 'admin'].includes(role)) {
+    if (roles.some((value) =>
+      ['super_admin', 'superadmin', 'super_administrator', 'owner', 'admin', 'administrator'].includes(value)
+    )) {
       return true;
     }
 

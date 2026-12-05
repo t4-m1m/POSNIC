@@ -1154,9 +1154,18 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     // branch/report/user rights - a privilege escalation for anyone below the
     // owner. Only the tenant's own top account keeps elevated self-rights.
     const selfEdit = userType === id;
+    const editorRoles = [
+      context.user.usertype,
+      context.user.role && typeof context.user.role === 'object'
+        ? (context.user.role.name || context.user.role.role || context.user.role.usertype || context.user.role.key)
+        : context.user.role,
+      context.user.role_name,
+      context.user.user_type,
+      context.user.userType,
+    ].filter(Boolean).map((value) => String(value).trim().toLowerCase().replace(/[\s-]+/g, '_'));
     const selfElevate =
       selfEdit &&
-      ['super_admin', 'owner'].includes(String(context.user.usertype || '').toLowerCase());
+      editorRoles.some((role) => ['super_admin', 'superadmin', 'owner'].includes(role));
     // PHP uses isset() which checks if key exists AND is not null
     // JavaScript equivalent: check if property exists and is truthy
     const constructAccess = (readKey, writeKey, deleteKey) => ({
