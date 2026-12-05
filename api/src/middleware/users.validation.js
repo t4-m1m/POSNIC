@@ -51,13 +51,15 @@ const validateUser = [
 
   body('branch_id')
     .if(body('usertype').not().equals('api'))
-    .notEmpty()
-    .withMessage('The Branch Id field is required'),
+    .optional({ checkFalsy: true })
+    .isMongoId()
+    .withMessage('The Branch Id must be a valid branch identifier'),
 
   body('branch_data')
     .if(body('usertype').not().equals('api'))
+    .optional({ nullable: true })
     .isArray({ min: 1 })
-    .withMessage('At least one branch must be selected'),
+    .withMessage('Branch assignment must contain at least one branch'),
 
   body('app_name')
     .if(body('usertype').equals('api'))

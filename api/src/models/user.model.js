@@ -1125,9 +1125,13 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     // PHP:   $branch_data[] = ['branch_id' => new MongoDB\BSON\ObjectID($branchdocument['branch_id']),
     // PHP:                      'branch_name' => $branchdocument['branch_name'],
     // PHP:                      'branch_image' => $branchdocument['branch_image']];
-    const branchValue = data.branch_data || [];
+    const inheritedBranchId = data.branch_id || context.user.branch_id || context.user.default_branch_id || context.user.branch?._id || context.user.branch_access?.[0]?.branch_id;
+    const branchValue = Array.isArray(data.branch_data) && data.branch_data.length
+      ? data.branch_data
+      : inheritedBranchId ? [{ branch_id: inheritedBranchId, branch_name: context.user.branch_name || context.user.branch?.branch_name || context.user.branch?.name || 'Boutique', branch_image: context.user.branch?.logo || 'store.png' }] : [];
 
-    // CRITICAL: Prevent empty branch_access - PHP validation requires branch_id (line 160)
+    // Resolve an omitted branch assignment from the authenticated administrator's
+    // active/default branch. Never invent an ObjectId or create an unscoped user.
     if (!branchValue || branchValue.length === 0) {
       return {
         status: false,

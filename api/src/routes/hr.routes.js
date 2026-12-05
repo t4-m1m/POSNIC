@@ -42,7 +42,7 @@ function context(req) {
     error.status = 400;
     throw error;
   }
-  const branchRaw = req.tenantContext?.branchId || user.branch_id || user.default_branch_id || user.branch?._id || BaseModel.currentBranch;
+  const branchRaw = req.session?.selectedBranchId || req.session?.branch_id || req.tenantContext?.branchId || user.branch_id || user.default_branch_id || user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch;
   if (!branchRaw || !ObjectId.isValid(String(branchRaw))) {
     if (!/^\/vendors(?:\/|$)/.test(req.path)) {
       const error = new Error('An active branch is required for employee accounting.');
