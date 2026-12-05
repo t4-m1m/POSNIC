@@ -5,6 +5,7 @@ name: Quick Windows Installer EXE (build only)
 # Build the installer on each push to the active feature branch; manual dispatch remains available.
 # 2026-11-16: user-requested rebuild of the current feature-branch snapshot (packaging trigger only; no application code changes).
 # 2026-11-26: V2 legacy-style thermal receipt, deferred F6 stock/accounting and visible split-tender history.
+# 2026-12-05: rebuild current POS scanner, F3 pricing, ZR delivery charges and walk-in partial-payment fixes.
 
 on:
   push:
