@@ -238,15 +238,15 @@ const processSale = async (
       return { status: false, message: 'Unsupported decision preview' };
     // Name-only checkout keeps a bill snapshot without inventing a customer account.
     const paymentMap = data.multi_payment && typeof data.multi_payment === 'object' ? data.multi_payment : {};
-    const paymentModeKey = String(data.payment_mode || '').trim().toUpperCase().replace(/[\\s-]+/g, '_');
+    const paymentModeKey = String(data.payment_mode || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
     const hasZrDeliveryTender = paymentModeKey === 'LIVRAISON_ZR' ||
-      Object.keys(paymentMap).some(method => String(method).trim().toUpperCase().replace(/[\\s-]+/g, '_') === 'LIVRAISON_ZR');
+      Object.keys(paymentMap).some(method => String(method).trim().toUpperCase().replace(/[\s-]+/g, '_') === 'LIVRAISON_ZR');
     const creditTender = Object.keys(paymentMap).reduce((sum, method) =>
       String(method).trim().toLowerCase() === 'credit' ? sum + Math.max(0, Number(paymentMap[method]) || 0) : sum, 0);
     const pendingBalance = Math.max(0, Number(data.payment_pending) || 0);
     const customerName = String(data.customer_name || '').trim();
     const isWalkIn = !data.customer_id || !customerName ||
-      /walk.?in|cash customer|comptoir|client\\s+de\\s+passage/i.test(customerName);
+      /walk.?in|cash customer|comptoir|client\s+de\\s+passage/i.test(customerName);
     const isStandaloneTicketModification = data.preserve_existing_payment === true;
     // F7 LIVRAISON_ZR is a direct, fully-paid sale tender, never customer credit.
     const isAdmin = context.isAdmin === true;
@@ -1030,9 +1030,9 @@ const processSale = async (
     const effectiveDue =
       finalSaleTotAmount +
       (tipInTotal ? Math.max(0, round2(parseFloat(data.tip_amount) || 0, 2)) : 0);
-    const zrTenderForSettlement = String(data.payment_mode || '').trim().toUpperCase().replace(/[\\s-]+/g, '_') === 'LIVRAISON_ZR' ||
+    const zrTenderForSettlement = String(data.payment_mode || '').trim().toUpperCase().replace(/[\s-]+/g, '_') === 'LIVRAISON_ZR' ||
       Object.keys(data.multi_payment && typeof data.multi_payment === 'object' ? data.multi_payment : {})
-        .some(method => String(method).trim().toUpperCase().replace(/[\\s-]+/g, '_') === 'LIVRAISON_ZR');
+        .some(method => String(method).trim().toUpperCase().replace(/[\s-]+/g, '_') === 'LIVRAISON_ZR');
     if (zrTenderForSettlement) {
       data.payment_mode = 'LIVRAISON_ZR';
       data.multi_payment = { LIVRAISON_ZR: round2(effectiveDue, 2) };
