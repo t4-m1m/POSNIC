@@ -65,3 +65,11 @@ test('order list preserves its opening time and takeaway number after later upda
   expect(result.token_id).toBe('7');
   expect(result.takeaway_number).toBe(7);
 });
+
+
+test('Sales History subtracts a separately recorded ZR delivery fee from merchandise revenue', () => {
+  const { formatSaleListEntry } = require('../../../src/helpers/sales.helper');
+  const result = formatSaleListEntry({ payment_mode: 'LIVRAISON_ZR', delivery_provider: 'ZR_EXPRESS', delivery_fee: 450, sales_total: 3450, total: 3450, sale_original_total: 3450 });
+  expect(result.sales_total).toBe(3000);
+  expect(result.sale_original_total).toBe(3000);
+});
