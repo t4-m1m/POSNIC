@@ -1792,9 +1792,13 @@ class SalesController extends BaseController {
         const method = String(edit.method || existingLedgerRow?.payment_mode || 'Credit');
         const direction = String(edit.direction || existingLedgerRow?.event_type || '').toLowerCase();
         const storedPayment = Number(edit.payment_amount);
-        const fallbackPayment = direction === 'refund' ? -Math.abs(Number(edit.amount ?? edit.signed_amount) || 0)
-          : direction === 'collection' ? Math.abs(Number(edit.amount ?? edit.signed_amount) || 0) : 0;
-        const signedPayment = Number.isFinite(storedPayment) ? storedPayment : fallbackPayment;
+        const paymentMagnitude = Math.abs(Number.isFinite(storedPayment) && Math.abs(storedPayment) >= 0.01
+          ? storedPayment : Number(edit.amount ?? edit.signed_amount) || 0);
+        // Direction on the receipt is authoritative: refunds must never become
+        // positive cash collections even if an older ledger mirror has a bad sign.
+        const signedPayment = direction === 'refund' ? -paymentMagnitude
+          : direction === 'collection' ? paymentMagnitude
+            : Number.isFinite(storedPayment) ? storedPayment : 0;
         if (existingLedgerRow) {
           // Receipt snapshot is the canonical source for the latest edit event.
           existingLedgerRow.payment_mode = method;
