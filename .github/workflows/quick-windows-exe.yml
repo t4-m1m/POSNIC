@@ -84,11 +84,15 @@ jobs:
 
       - name: Install API dependencies
         working-directory: api
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Run POS accounting, customer-credit and WhatsApp reconnect regression tests
         working-directory: api
         run: npm test -- --runInBand tests/unit/controllers/sales.controller.test.js tests/unit/services/receivables-ledger.test.js tests/unit/repositories/sale.repository.test.js tests/unit/repositories/customer.repository.test.js tests/unit/services/credit.service.db.test.js tests/unit/services/sale.service.test.js tests/unit/routes/whatsapp.routes.test.js tests/unit/services/whatsapp.service.test.js tests/unit/services/accounting-engine.test.js -t "counts a cash sale modification once|reads ISO-string negative edit events|restores a missing ledger row|updates an existing sale ledger|zero-padded receipt number|unknown non-ObjectId receipt|unpaid and legacy credit sales|checkCreditLimit|sendReminder|exact Catalogue Buying Price|final DZD catalogue buying price|legacy GET and modern POST reconnect|retries a WhatsApp 405 with the latest supported Web version|deducts returned quantities using the current Catalogue Buying Price|marks a returned line incomplete"
+
+      - name: Run ZR merchandise-only history and closure regression tests
+        working-directory: api
+        run: npm test -- --runInBand tests/unit/helpers/sales.helper.test.js tests/unit/services/sales-history-summary.test.js
 
       - name: Syntax-check frontend and every API source file
         shell: pwsh
@@ -179,8 +183,16 @@ jobs:
           }
           Move-Item -LiteralPath $installers[0].FullName -Destination "dist/SamarinaPOS-Windows-Installer.exe" -Force
 
+      - name: Generate installer SHA-256 checksum
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-FileHash 'dist/SamarinaPOS-Windows-Installer.exe' -Algorithm SHA256
+          "$($installer.Hash.ToLowerInvariant())  SamarinaPOS-Windows-Installer.exe" | Out-File -FilePath 'dist/SHA256SUMS.txt' -Encoding ascii
+
       - name: Mirror installer to GoFile (free third-party host)
         id: gofile
+        continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -202,7 +214,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: SamarinaPOS-Windows-Installer
-          path: dist/SamarinaPOS-Windows-Installer.exe
+          path: |
+            dist/SamarinaPOS-Windows-Installer.exe
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
 
@@ -216,7 +230,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $owner = 't4-m1m'
           $repo = 'POSNIC'
-          $tag = if ($env:GITHUB_REF.StartsWith('refs/tags/')) { $env:GITHUB_REF_NAME } else { 'v3.0.1' }
+          $tag = "samarinapos-v4.0.0-build-$env:GITHUB_RUN_NUMBER"
           $installer = Get-Item 'dist/SamarinaPOS-Windows-Installer.exe'
           $headers = @{
             Authorization = "Bearer $env:GH_TOKEN"
@@ -224,9 +238,8 @@ jobs:
             'X-GitHub-Api-Version' = '2022-11-28'
           }
           $api = "https://api.github.com/repos/$owner/$repo"
-          if ([string]::IsNullOrWhiteSpace($env:GOFILE_URL)) { throw 'GoFile upload did not produce a verified share URL; refusing to publish a misleading release.' }
-          if ([string]::IsNullOrWhiteSpace($env:GOFILE_URL)) { throw 'GoFile upload did not produce a verified share URL; refusing to publish a misleading release.' }
-          $notes = "Automatically published SamarinaPOS Windows installer from the successful SamarinaPOS build.`n`n**Alternative download (GoFile):** $env:GOFILE_URL`n`nDownload **SamarinaPOS-Windows-Installer.exe** below. This release contains the installer only."
+          $gofileNote = if ([string]::IsNullOrWhiteSpace($env:GOFILE_URL)) { 'GoFile upload was unavailable for this run; use the GitHub installer asset.' } else { "**Alternative download (GoFile):** $env:GOFILE_URL" }
+          $notes = "Automatically published SamarinaPOS V4.0.0 Windows installer from commit $env:GITHUB_SHA.`n`n$gofileNote`n`nDownload **SamarinaPOS-Windows-Installer.exe** and verify it with **SHA256SUMS.txt**."
           $payload = @{
             tag_name = $tag
             name = "SamarinaPOS $tag"
@@ -252,6 +265,8 @@ jobs:
           $assets = Invoke-RestMethod -Method Get -Uri "$api/releases/$($release.id)/assets" -Headers $headers
           if (-not (@($assets | Where-Object { $_.name -eq $installer.Name }).Count)) { throw 'Installer asset was not present after upload.' }
           Write-Host "Published prerelease $tag with $($installer.Name)."
+          & gh release upload $tag 'dist/SHA256SUMS.txt' --repo "$owner/$repo" --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release checksum upload failed.' }
 
 # Rebuild current cashier workflow snapshot (installer only, no tests).
 
