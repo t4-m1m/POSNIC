@@ -156,23 +156,40 @@ router.get('/summary', async (req, res) => {
 });
 router.get('/vendors', async (req,res) => {
   try {
-    const branchId=req.hrContext.branchId;
-    const scope=branchId?{$or:[{branch_id:branchId},{branch_id:{$exists:false}}]}:{branch_id:{$exists:false}};
-    const rows=await (await collection('hr_workers')).find({
-      license:req.hrContext.license,...scope,deleted:{$ne:true}
-    }).project({name:1,job_title:1,badge_color:1,phone:1,active:1,created_at:1,updated_at:1}).sort({name:1}).toArray();
-    // V1 stored the cashier/vendor list on the branch as general_settings.cashier_names.
-    // Restore those names into V2 without rewriting sales or inventing MongoDB IDs.
-    const branches=await collection('branches');
-    let branch=null;
-    if(branchId)branch=await branches.findOne({_id:branchId});
-    else if(await branches.countDocuments({license:req.hrContext.license})===1)branch=await branches.findOne({license:req.hrContext.license});
-    const known=new Set(rows.map(row=>String(row.name||'').trim().toLocaleLowerCase('fr')).filter(Boolean));
-    const legacy=(Array.isArray(branch?.cashier_names)?branch.cashier_names:[])
-      .map(value=>String(value||'').trim().slice(0,80))
-      .filter((name,index,names)=>name&&!known.has(name.toLocaleLowerCase('fr'))&&names.findIndex(other=>String(other||'').trim().toLocaleLowerCase('fr')===name.toLocaleLowerCase('fr'))===index)
-      .map(name=>({_id:'legacy-cashier:'+encodeURIComponent(name),name,job_title:'Vendeur historique V1',phone:'',active:true,legacy_cashier_name:true}));
-    res.json({status:true,data:[...rows.map(w=>({...w,_id:String(w._id)})),...legacy]});
+    const { license, branchId } = req.hrContext;
+    const branches = await collection('branches');
+    let branch = null;
+    if (branchId) {
+      branch = await branches.findOne({ _id:branchId, license });
+    } else {
+      const candidates = await branches.find({ license }).project({ _id:1, cashier_names:1 }).limit(2).toArray();
+      if (candidates.length === 1) branch = candidates[0];
+    }
+
+    // Use the same resolved branch as POST /vendors. Include old branchless
+    // V2 rows only for a single-branch shop, without leaking other branches.
+    const scope = branch
+      ? { $or:[{ branch_id:branch._id }, { branch_id:{ $exists:false } }] }
+      : { branch_id:{ $exists:false } };
+    const rows = await (await collection('hr_workers')).find({
+      license, ...scope, deleted:{ $ne:true }
+    }).project({ name:1, job_title:1, badge_color:1, phone:1, active:1, created_at:1, updated_at:1 })
+      .sort({ name:1 }).toArray();
+
+    const known = new Set(rows.map(row => String(row.name || '').trim().toLocaleLowerCase('fr')).filter(Boolean));
+    const legacy = (Array.isArray(branch?.cashier_names) ? branch.cashier_names : [])
+      .map(value => String(value || '').trim().slice(0,80))
+      .filter((name,index,names) => name && !known.has(name.toLocaleLowerCase('fr')) &&
+        names.findIndex(other => String(other || '').trim().toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr')) === index)
+      .map(name => ({
+        _id:'legacy-cashier:'+encodeURIComponent(name),
+        name,
+        job_title:'Vendeur historique V1',
+        phone:'',
+        active:true,
+        legacy_cashier_name:true
+      }));
+    res.json({ status:true, data:[...rows.map(w => ({ ...w, _id:String(w._id) })), ...legacy] });
   } catch (e) { sendError(res,e); }
 });
 router.get('/workers', async (req,res) => {
