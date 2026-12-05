@@ -1333,7 +1333,7 @@ async function printLabel(){
  await printHtmlDocument(html,{pageSize:'custom',customPageSize:{width:w,height:h},printerName:await resolveLabelPrinterName(),silent:true,copies:1,strictPrinter:true,forceHtml:true,printBackground:true,margins:{marginType:'none'}},'Étiquettes envoyées à l’imprimante · '+copies+' copie(s) par article.');
 }
 root.addEventListener('click',async event=>{
- if(event.target.closest('[data-print-catalog-label]')){event.preventDefault();event.stopImmediatePropagation();return;}
+ const labelButton=event.target.closest('[data-print-catalog-label]');if(labelButton){const item=(state.catalogRows||[]).find(row=>String(row._id||row.id)===String(labelButton.dataset.printCatalogLabel));if(!item)throw new Error('Article introuvable dans le catalogue chargé.');await openFastLabelPrint(item,1);event.preventDefault();event.stopImmediatePropagation();return;}
  const colorChoice=event.target.closest('[data-variant-color]');
  if(colorChoice){state.variantSelectorSelectedColor=String(colorChoice.dataset.variantColor||'');await renderCashierVariantSelector();event.preventDefault();event.stopImmediatePropagation();return;}
  const variantCell=event.target.closest('[data-variant-sku]');
