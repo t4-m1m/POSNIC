@@ -995,7 +995,11 @@ class SalesController extends BaseController {
 
   async update(req, res, next) {
     try {
-      if (!this.checkPermission('sales', 'write', req.user)) {
+      // Sale modification is available to every authenticated POS user.
+      // The route is protected by JWT middleware and the sale is still scoped
+      // to the authenticated user's license and branch below. Do not block
+      // F1/F2 edits on a separate sales:write permission bit.
+      if (!req.user || !(req.user._id || req.user.id)) {
         return this.error(res, ERROR_MESSAGES.UNAUTHORIZED_UPDATE_SALES, 403);
       }
 
