@@ -1035,11 +1035,10 @@ const formatSaleListEntry = (saleDoc) => {
   // display date + time consistently regardless of branch changes.
   const stringDate = saleDate ? saleDate.toISOString() : '';
 
-  const deliveryTender = /LIVRAISON[_ -]?ZR/i.test(String(doc.payment_mode || doc.payment_method || '')) || String(doc.delivery_provider || '').toUpperCase() === 'ZR_EXPRESS';
-  const deliveryFee = deliveryTender ? Math.max(0, Number(doc.delivery_fee) || 0) : 0;
-  const rawSalesTotal = Number(doc.sales_total ?? doc.total ?? doc.items_total ?? 0);
-  const salesTotal = Math.max(0, rawSalesTotal - deliveryFee);
-  const subtotal = Math.max(0, Number(doc.sales_sub_total ?? doc.subtotal ?? rawSalesTotal) - deliveryFee);
+  // The sale document already stores the merchandise invoice amount. ZR fees
+  // belong only to the carrier bordereau and must never alter sales history.
+  const salesTotal = Number(doc.sales_total ?? doc.total ?? doc.items_total ?? 0);
+  const subtotal = Number(doc.sales_sub_total ?? doc.subtotal ?? salesTotal);
 
   const customer = doc.customer && typeof doc.customer === 'object' ? doc.customer : undefined;
 
@@ -1074,7 +1073,7 @@ const formatSaleListEntry = (saleDoc) => {
     sale_type_label: doc.versement_checkout && doc.versement_settled === true ? 'VERSEMENT' : '',
     multi_payment: doc.multi_payment ?? doc.payment_details ?? [],
     status: doc.status || doc.sale_process || '',
-    sale_original_total: amount(Math.max(0, Number(doc.sale_original_total ?? doc.sales_total ?? doc.total ?? 0) - deliveryFee)),
+    sale_original_total: amount(doc.sale_original_total ?? doc.sales_total ?? doc.total ?? 0),
     return_refund_transactions: Array.isArray(doc.return_refund_transactions) ? doc.return_refund_transactions : [],
     payment_description: doc.payment_description || doc.notes || '',
     sales_description: doc.sales_description || doc.notes || '',
