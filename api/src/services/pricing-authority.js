@@ -48,6 +48,7 @@ function resolve({
   priceList,
   channel = 'counter',
   allowCounterPriceOverride = false,
+  allowSaleEditPriceChange = false,
   roundGrossUnit = false,
 }) {
   const monetary = Money.policy(branch);
@@ -60,6 +61,17 @@ function resolve({
     if (String(old.item_id) !== String(product._id))
       fail('price_context_mismatch', 'Item pricing context changed.');
     const expected = number(old.selling_price, 'Stored price');
+    if (allowSaleEditPriceChange === true && submitted !== undefined) {
+      const edited = number(submitted, 'Edited sale price');
+      if (edited <= 0 || edited > 1000000)
+        fail('item_price_too_high', name + ': edited sale price is outside the allowed range.');
+      return {
+        ...old,
+        selling_price: round(edited),
+        source: round(edited) === round(expected) ? old.source : 'sale_edit_override',
+        edited_from_price: round(edited) === round(expected) ? old.edited_from_price : expected,
+      };
+    }
     assertPrice(submitted, expected, round, name);
     return { ...old };
   }
@@ -123,10 +135,18 @@ function resolve({
       fail('item_price_too_high', `${name}: price is outside the allowed range.`);
     source = 'counter_override';
   }
+  if (allowSaleEditPriceChange === true && submitted !== undefined) {
+    const edited = number(submitted, 'Edited sale price');
+    if (edited <= 0 || edited > 1000000)
+      fail('item_price_too_high', name + ': edited sale price is outside the allowed range.');
+    selling = edited;
+    source = 'sale_edit_override';
+    ruleId = null;
+  }
   selling = roundGrossUnit === true ? Number(selling.toFixed(8)) : round(selling);
   if (selling < 0 || (variable && selling > 1000000))
     fail('item_price_too_high', `${name}: price is outside the allowed range.`);
-  if (!variable) assertPrice(submitted, selling, round, name);
+  if (!variable && allowSaleEditPriceChange !== true) assertPrice(submitted, selling, round, name);
   const tax = number(product.tax ?? 0, 'Tax rate');
   const taxType = product.tax_type || 'exclusive';
   if (tax < 0 || tax > 100 || !['inclusive', 'exclusive'].includes(taxType))

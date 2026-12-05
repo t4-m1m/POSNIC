@@ -36,6 +36,32 @@ test('configured outlet and customer prices are enforced', () => {
     quote({ priceList: { _id: 'wholesale', percent_off: 10 }, submitted: 40.5 }).selling_price
   ).toBe(40.5);
 });
+test('sale edits can change a stored sale price in either direction without changing its tax snapshot', () => {
+  const previous = { pricing: quote() };
+  expect(pricing.resolve({
+    product: { ...product, selling_price: 60, tax: 18 },
+    previous,
+    submitted: 70,
+    allowSaleEditPriceChange: true,
+  })).toMatchObject({ selling_price: 70, source: 'sale_edit_override', tax: 5, tax_type: 'exclusive' });
+  expect(pricing.resolve({
+    product,
+    previous,
+    submitted: 30,
+    allowSaleEditPriceChange: true,
+  })).toMatchObject({ selling_price: 30, source: 'sale_edit_override', tax: 5 });
+  expect(() => pricing.resolve({
+    product,
+    previous,
+    submitted: 0,
+    allowSaleEditPriceChange: true,
+  })).toThrow(/outside the allowed range/);
+});
+
+test('ordinary sale creation still rejects an unapproved catalogue price change', () => {
+  expect(() => quote({ submitted: 60 })).toThrow(/does not match/);
+});
+
 test('stored snapshots preserve agreed price and tax after catalogue edits', () => {
   const previous = { pricing: quote() };
   expect(

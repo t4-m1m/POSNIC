@@ -2071,3 +2071,32 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
 .vendor-choice:hover,.vendor-choice:focus-visible{border-color:#2563eb!important;background:#eff6ff!important;color:#1d4ed8!important;outline:2px solid rgba(37,99,235,.14)!important;outline-offset:1px!important}
 #new-item-form #color-size-builder-wrap[hidden],#new-item-form #color-size-builder[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}
 #new-item-form #color-size-builder-wrap:not([hidden]){display:block!important;visibility:visible!important;pointer-events:auto!important}
+
+
+/* FINAL cashier card layout: separate rows keep product titles clear of price and stock. */
+#app .products-workspace #product-results .quick-item.pos-card-compact>.pos-card-info{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:12px 32px 18px 23px!important;
+ align-content:start!important;align-items:center!important;justify-content:initial!important;gap:2px!important;
+ box-sizing:border-box!important;position:relative!important;flex:1 1 0!important;width:auto!important;min-width:0!important;
+ max-width:none!important;height:92px!important;padding:0!important;overflow:hidden!important;
+}
+#app .products-workspace #product-results .quick-item.pos-card-compact>.pos-card-info>.sku{
+ grid-row:1!important;display:flex!important;align-items:center!important;width:100%!important;height:12px!important;min-height:12px!important;
+ overflow:hidden!important;white-space:nowrap!important;text-overflow:ellipsis!important;line-height:12px!important;
+}
+#app .products-workspace #product-results .quick-item.pos-card-compact>.pos-card-info>strong{
+ grid-row:2!important;display:-webkit-box!important;align-self:start!important;width:100%!important;min-width:0!important;
+ height:32px!important;min-height:32px!important;max-height:32px!important;margin:0!important;padding:0!important;
+ overflow:hidden!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ text-overflow:clip!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;
+ font-size:12px!important;line-height:16px!important;font-weight:700!important;color:#0F172A!important;
+}
+#app .products-workspace #product-results .quick-item.pos-card-compact>.pos-card-info>.pos-card-bottom{
+ grid-row:3!important;display:flex!important;align-items:center!important;justify-content:space-between!important;
+ width:100%!important;height:18px!important;min-height:18px!important;max-height:18px!important;min-width:0!important;gap:4px!important;overflow:hidden!important;
+}
+#app .products-workspace #product-results .quick-item.pos-card-compact>.pos-card-info>.catalog-card-label-print{
+ grid-row:4!important;position:static!important;justify-self:end!important;align-self:end!important;
+ display:grid!important;place-items:center!important;width:23px!important;height:23px!important;min-width:23px!important;
+ max-width:23px!important;min-height:23px!important;max-height:23px!important;flex:none!important;margin:0!important;
+}

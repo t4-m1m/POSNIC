@@ -536,6 +536,7 @@ const processSale = async (
           product: document,
           branch: pricingBranch,
           allowCounterPriceOverride: context.allowCounterPriceOverride === true,
+          allowSaleEditPriceChange: process === 'Edit' && Boolean(existingSale),
           roundGrossUnit: context.roundGrossUnit === true,
           priceTier: item.price_tier == null ? 1 : item.price_tier,
           previous: preservePreviousPricing ? previousLine : undefined,
