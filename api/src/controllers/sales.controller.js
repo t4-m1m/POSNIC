@@ -1999,9 +1999,9 @@ class SalesController extends BaseController {
         const rawInvoiceBase = original !== null && original !== undefined && original !== ''
           ? auditNumber(original)
           : auditNumber(saleDoc.sales_total ?? saleDoc.total) + auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
-        const isZrDelivery = /LIVRAISON[_ -]?ZR/i.test(String(saleDoc.payment_mode || saleDoc.payment_method || '')) || String(saleDoc.delivery_provider || '').toUpperCase() === 'ZR_EXPRESS';
-        const invoiceBase = Math.max(0, rawInvoiceBase - (isZrDelivery ? auditNumber(saleDoc.delivery_fee) : 0));
-        return sum + invoiceBase;
+        // Sales totals are merchandise-only. Carrier fees are stored for the
+        // ZR bordereau and must not change revenue or cash-close sales.
+        return sum + rawInvoiceBase;
       }, 0));
       editAdjustmentRows.forEach(row => {
         const amount = roundToTwo(Number(row.amount) || 0);
@@ -2555,7 +2555,7 @@ class SalesController extends BaseController {
         const rawCodSale = saleDoc.sale_original_total !== null && saleDoc.sale_original_total !== undefined && saleDoc.sale_original_total !== ''
           ? auditNumber(saleDoc.sale_original_total)
           : auditNumber(saleDoc.sales_total ?? saleDoc.total);
-        return sum + Math.max(0, rawCodSale - Math.max(0, auditNumber(saleDoc.delivery_fee)));
+        return sum + rawCodSale;
       }, 0));
       const cashSalesGross = roundToTwo(paymentDetails.filter(row => !row.is_refund && !row.is_edit_adjustment && !isDeliveryCodTender(row.payment_mode)).reduce((sum, row) => {
         const method = String(row.payment_mode || '').trim();
