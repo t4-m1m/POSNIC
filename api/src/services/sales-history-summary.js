@@ -7,7 +7,7 @@ const payments = require('../helpers/sale-payment-summary');
 async function historySummary(Model, filter) {
   const cursor = Model.find(filter)
     .select(
-      'sale_process status payment_status sales_total total items_total paid_amount partial_check partial_balance multi_payment captain_payments payment_mode currency currencyCode currency_code currencyDigits currency_digits currencySymbol currency_symbol'
+      'sale_process status payment_status sales_total total items_total paid_amount partial_check partial_balance multi_payment captain_payments payment_mode payment_method delivery_provider delivery_fee currency currencyCode currency_code currencyDigits currency_digits currencySymbol currency_symbol'
     )
     .lean()
     .maxTimeMS(15000)
@@ -33,7 +33,10 @@ async function historySummary(Model, filter) {
       ]);
       if (!groups.has(key)) groups.set(key, { ...policy, totalMinor: 0, methods: new Map() });
       const group = groups.get(key);
-      const total = sale.sales_total ?? sale.total ?? sale.items_total ?? 0;
+      const rawTotal = sale.sales_total ?? sale.total ?? sale.items_total ?? 0;
+      const isZrDelivery = /LIVRAISON[_ -]?ZR/i.test(String(sale.payment_mode || sale.payment_method || '')) || String(sale.delivery_provider || '').toUpperCase() === 'ZR_EXPRESS';
+      const deliveryFee = isZrDelivery ? Math.max(0, Number(sale.delivery_fee) || 0) : 0;
+      const total = Math.max(0, Number(rawTotal) - deliveryFee);
       group.totalMinor += Money.toMinor(total, policy);
       if (!Number.isSafeInteger(group.totalMinor))
         throw new Error('Sales summary exceeds supported amount');
@@ -42,7 +45,10 @@ async function historySummary(Model, filter) {
       for (const row of payments.rows({ ...sale, items_total: total })) {
         const method = row.method.toLowerCase();
         const entry = group.methods.get(method) || { method: row.method, minor: 0 };
-        entry.minor += Money.toMinor(row.amount, policy);
+        const paymentAmount = isZrDelivery && /livraison[_ -]?zr/i.test(String(row.method))
+          ? Math.max(0, Number(row.amount) - deliveryFee)
+          : row.amount;
+        entry.minor += Money.toMinor(paymentAmount, policy);
         if (!Number.isSafeInteger(entry.minor))
           throw new Error('Payment summary exceeds supported amount');
         group.methods.set(method, entry);
