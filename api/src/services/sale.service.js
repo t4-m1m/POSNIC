@@ -238,20 +238,21 @@ const processSale = async (
       return { status: false, message: 'Unsupported decision preview' };
     // Name-only checkout keeps a bill snapshot without inventing a customer account.
     const paymentMap = data.multi_payment && typeof data.multi_payment === 'object' ? data.multi_payment : {};
+    const paymentModeKey = String(data.payment_mode || '').trim().toUpperCase().replace(/[\\s-]+/g, '_');
+    const hasZrDeliveryTender = paymentModeKey === 'LIVRAISON_ZR' ||
+      Object.keys(paymentMap).some(method => String(method).trim().toUpperCase().replace(/[\\s-]+/g, '_') === 'LIVRAISON_ZR');
     const creditTender = Object.keys(paymentMap).reduce((sum, method) =>
       String(method).trim().toLowerCase() === 'credit' ? sum + Math.max(0, Number(paymentMap[method]) || 0) : sum, 0);
     const pendingBalance = Math.max(0, Number(data.payment_pending) || 0);
     const customerName = String(data.customer_name || '').trim();
     const isWalkIn = !data.customer_id || !customerName ||
-      /walk.?in|cash customer|comptoir|client\s+de\s+passage/i.test(customerName);
-    // A checked partial-payment option is not itself an unpaid balance.
-    // Require a real customer account only when money remains due or credit is used.
+      /walk.?in|cash customer|comptoir|client\\s+de\\s+passage/i.test(customerName);
     const isStandaloneTicketModification = data.preserve_existing_payment === true;
-    if (!isStandaloneTicketModification && isWalkIn && (pendingBalance > 0.01 || creditTender > 0.01))
+    // F7 LIVRAISON_ZR is a direct, fully-paid sale tender, never customer credit.
+    const isAdmin = context.isAdmin === true;
+    if (!isStandaloneTicketModification && !hasZrDeliveryTender && !isAdmin && isWalkIn && (pendingBalance > 0.01 || creditTender > 0.01))
       return { status: false, message: 'Partial payment and credit require a registered customer. Collect the full amount for a walk-in sale.' };
-    if (!isStandaloneTicketModification && (pendingBalance > 0.01 || creditTender > 0.01)) {
-      // Enforce the shop's credit-module setting on the server as well as in
-      // the cashier UI. Do not rely on client-side controls for account credit.
+    if (!isStandaloneTicketModification && !hasZrDeliveryTender && !isAdmin && (pendingBalance > 0.01 || creditTender > 0.01)) {
       let branchSettings = context.branchSettings;
       if (!branchSettings && context.branchId) branchSettings = await getBranchById(context.branchId);
       if (branchSettings && (branchSettings.module_credit_enable === false ||
@@ -259,6 +260,21 @@ const processSale = async (
         return { status: false, message: 'Customer credit is disabled in settings. Collect the full amount to validate this sale.' };
       }
     }
+
+    const itemRepository = new ItemRepository();
+    const customerRepository = new CustomerRepository();
+    const registerRepository = new RegisterRepository();
+
+    if (!isStandaloneTicketModification && !hasZrDeliveryTender && !isAdmin && (pendingBalance > 0.01 || creditTender > 0.01)) {
+      if (!data.customer_id || !ObjectId.isValid(String(data.customer_id))) {
+        return { status: false, message: 'Partial payment and credit require a registered customer. Collect the full amount for a walk-in sale.' };
+      }
+      const savedCustomer = await customerRepository.findById(String(data.customer_id));
+      if (!savedCustomer) {
+        return { status: false, message: 'The selected customer account was not found. Select a registered customer or collect the full amount.' };
+      }
+    }
+
     // 1. Basic Validation
     if ((parseFloat(data.sales_total) || 0) < 0) {
       // PHP checks < 1, but let's say 0 for safety, PHP said < 1
@@ -1018,8 +1034,19 @@ const processSale = async (
     const effectiveDue =
       finalSaleTotAmount +
       (tipInTotal ? Math.max(0, round2(parseFloat(data.tip_amount) || 0, 2)) : 0);
+    const zrTenderForSettlement = String(data.payment_mode || '').trim().toUpperCase().replace(/[\\s-]+/g, '_') === 'LIVRAISON_ZR' ||
+      Object.keys(data.multi_payment && typeof data.multi_payment === 'object' ? data.multi_payment : {})
+        .some(method => String(method).trim().toUpperCase().replace(/[\\s-]+/g, '_') === 'LIVRAISON_ZR');
+    if (zrTenderForSettlement) {
+      data.payment_mode = 'LIVRAISON_ZR';
+      data.multi_payment = { LIVRAISON_ZR: round2(effectiveDue, 2) };
+      data.partial_check = 'false';
+      data.partial_balance = String(round2(effectiveDue, 2));
+      data.payment_pending = '0';
+      data.unpaid = 'false';
+    }
 
-    if (isset(data.partial_check) && String(data.partial_check) === 'true') {
+    if (!zrTenderForSettlement && isset(data.partial_check) && String(data.partial_check) === 'true') {
       // PHP line 548: $partialCheck = $data['partial_check']; (stores string 'true', not boolean)
       partialCheck = data.partial_check;
       // PHP line 549: $partialBalance = ($data['partial_check'] === 'true') ? (float) $data['partial_balance'] : 0.00;
@@ -1042,7 +1069,7 @@ const processSale = async (
     }
 
     // PHP line 571-579: If unpaid toggle is set or payment_mode is empty, force Unpaid status
-    if (!empty(data.unpaid) && String(data.unpaid) === 'true') {
+    if (!zrTenderForSettlement && !empty(data.unpaid) && String(data.unpaid) === 'true') {
       paymentStatus = 'Unpaid';
       paymentPending = effectiveDue;
     } else if (empty(data.payment_mode) || String(data.payment_mode).trim() === '') {
@@ -1054,7 +1081,14 @@ const processSale = async (
     let paidAmount = 0;
     let balance = 0;
 
-    if (String(data.unpaid) === 'true') {
+    if (zrTenderForSettlement) {
+      partialCheck = false;
+      partialBalance = finalSaleTotAmount;
+      paymentStatus = 'Paid';
+      paymentPending = 0;
+      paidAmount = finalSaleTotAmount;
+      balance = 0;
+    } else if (String(data.unpaid) === 'true') {
       // The explicit Unpaid toggle overrides the entered amount in the legacy
       // payment-status rules above: nothing is collected on this sale.
       paidAmount = 0;
