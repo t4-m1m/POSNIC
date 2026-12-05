@@ -474,6 +474,7 @@
         }
       ],
       "verifyUpdateCodeSignature": false,
+      "signAndEditExecutable": true,
       "extraResources": [
         {
           "from": "mongodb",
