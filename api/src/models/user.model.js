@@ -1045,12 +1045,20 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     const baseModel = new BaseModel('users');
 
     // PHP lines 115-120: Password handling
-    const verify_password = data.check_password;
+    const rawPassword = typeof data.password === 'string' ? data.password.trim() : '';
+    const verify_password = data.check_password === 'yes' || rawPassword.length > 0;
     let password = '';
-    if (verify_password === 'yes' && data.usertype !== 'api') {
-      // PHP: 'password' => 'trim|base64_encode' filter applied first
-      const base64Password = Buffer.from(data.password).toString('base64');
+    if (verify_password && data.usertype !== 'api') {
+      if (rawPassword.length < 6 || rawPassword.length > 20) {
+        return { status:false, data:null, message:'Le mot de passe doit contenir entre 6 et 20 caractères.' };
+      }
+      // Keep compatibility with the existing till login format:
+      // bcrypt(base64(UTF-8(password))).
+      const base64Password = Buffer.from(rawPassword).toString('base64');
       password = await bcrypt.hash(base64Password, 12);
+    }
+    if (!id && data.usertype !== 'api' && !password) {
+      return { status:false, data:null, message:'Un mot de passe est obligatoire pour créer un compte.' };
     }
 
     // PHP lines 122-123: Generate userkey
@@ -1128,8 +1136,7 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
       };
     }
 
-    const branch_data = branchValue.map((b) => ({
-      // PHP accesses $branchdocument['branch_id'], $branchdocument['branch_name'], $branchdocument['branch_image']
+    let branch_data = branchValue.map((b) => ({
       branch_id: new ObjectId(b.branch_id || b.id),
       branch_name: b.branch_name || b.text || b.name || '',
       branch_image: b.branch_image || b.image || 'store.png',
@@ -1268,6 +1275,13 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     // PHP lines 254-266: Build branchesValue array with printing design details
     // PHP line 262: isset($c->_id->print_type) ?? 'standard' - incorrect syntax but evaluates to true when property exists
     // The actual PHP-stored document shows boolean true values, not strings
+    // Resolve branch metadata from authoritative branch documents. The UI
+    // may only know the active branch ID; branch_access.branch_name is required.
+    branch_data = branches.map((b) => ({
+      branch_id: b._id,
+      branch_name: String(b.branch_name || 'Boutique'),
+      branch_image: String(b.logo || 'store.png'),
+    }));
     const branchesValue = branches.map((b) => ({
       branch_id: b._id,
       printing_design: b.print_type !== undefined ? true : 'standard',
@@ -1313,6 +1327,12 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
       : null;
 
     // PHP lines 289-310: updateData
+    const requestedRole = String(data.role || data.usertype || 'cashier').trim().toLowerCase();
+    const allowedRoles = ['admin','manager','cashier','staff','super_admin','api'];
+    const normalizedRole = allowedRoles.includes(requestedRole) ? requestedRole : 'cashier';
+    const isActivated = data.activate !== undefined
+      ? [true,'true',1,'1','on'].includes(data.activate)
+      : data.user_status !== undefined ? String(data.user_status).toLowerCase() === 'active' : true;
     const updateData = {
       firstname: (data.firstname || '').trim(),
       lastname: (data.lastname || '').trim(),
@@ -1320,6 +1340,8 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
       email: userType === id ? context.user.email : userEmail,
       apikey: appKey.trim(),
       branch_access: branch_data,
+      branch_id: branchIds[0],
+      branch: branchIds[0],
       printing_design: branchesValue,
       access: access,
       role_id: data.role_id ? new ObjectId(data.role_id) : null,
@@ -1334,14 +1356,18 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
       },
       // Self-edit preserves the editor's real type - it must never mint a
       // super_admin out of whoever edits their own record.
-      usertype: selfEdit ? context.user.usertype || data.usertype : data.usertype,
-      activate: data.user_status === 'active' ? true : false,
+      usertype: selfEdit ? context.user.usertype || data.usertype : normalizedRole,
+      role: selfEdit ? context.user.role || context.user.usertype || normalizedRole : normalizedRole,
+      activate: isActivated,
+      isActive: isActivated,
+      status: isActivated ? 'active' : 'inactive',
       image: (data.image || '').trim(),
       register_status: 'Closed',
       updated_date: mongoDate,
       updated_by: context.user.username,
       updated_by_id: context.user._id,
       license: context.license,
+      ...(password ? { password, passwordChangedAt: new Date(Date.now() - 1000) } : {}),
     };
 
     // Existing API credentials are write-only: a blank edit keeps the key.
