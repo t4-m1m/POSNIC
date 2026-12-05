@@ -301,7 +301,25 @@ const updateWorker = async (req,res) => {
     if (b.hourly_rate!==undefined)set.hourly_rate=amount(b.hourly_rate,'Hourly rate');
     if (b.start_date!==undefined)set.start_date=dateValue(b.start_date,'start date');
     if (b.active!==undefined)set.active=!!b.active;
-    const col=await collection('hr_workers'),result=await col.findOneAndUpdate({_id:new ObjectId(req.params.id),license,...(await branchScope(req))},{$set:set},{returnDocument:'after'});
+    const col=await collection('hr_workers');
+    let scope;
+    if (req.path.startsWith('/vendors/')) {
+      const branches=await collection('branches');
+      let targetBranchId=req.hrContext.branchId;
+      if (targetBranchId) {
+        const branch=await branches.findOne({_id:targetBranchId,license});
+        if(!branch)return res.status(400).json({status:false,message:'La branche active du vendeur est introuvable.'});
+      } else {
+        const candidates=await branches.find({license}).project({_id:1}).limit(2).toArray();
+        if(candidates.length!==1)return res.status(400).json({status:false,message:'Sélectionnez une branche avant de modifier ce vendeur.'});
+        targetBranchId=candidates[0]._id;
+      }
+      const branchCount=await branches.countDocuments({license});
+      scope=branchCount===1?{$or:[{branch_id:targetBranchId},{branch_id:{$exists:false}}]}:{branch_id:targetBranchId};
+    } else {
+      scope=await branchScope(req);
+    }
+    const result=await col.findOneAndUpdate({_id:new ObjectId(req.params.id),license,...scope,deleted:{$ne:true}},{$set:set},{returnDocument:'after'});
     const updated = result && Object.prototype.hasOwnProperty.call(result, 'value') ? result.value : result;
     if(!updated)return res.status(404).json({status:false,message:'Worker not found.'});
     res.json({status:true,data:{...updated,_id:String(updated._id)},message:'Worker updated.'});
