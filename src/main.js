@@ -48,6 +48,9 @@ const {
   clearStaleLogin
 } = require('./startup-auth');
 
+// Windows groups taskbar windows by AppUserModelID. Keep it aligned with package.json appId.
+if (process.platform === 'win32') app.setAppUserModelId('com.posnic.app');
+
 // === SINGLE INSTANCE PROTECTION ===
 // Acquire this before loading hardware/database modules so a second launch
 // exits before it can start another MongoDB or API server.
