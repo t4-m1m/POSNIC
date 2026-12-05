@@ -85,7 +85,7 @@ jobs:
 
       - name: Install API dependencies
         working-directory: api
-        run: npm ci --prefer-offline --no-audit --no-fund
+        run: npm install --prefer-offline --no-audit --no-fund
 
       - name: Run POS accounting, customer-credit and WhatsApp reconnect regression tests
         working-directory: api
