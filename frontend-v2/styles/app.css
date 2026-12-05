@@ -2054,3 +2054,10 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-good{background:#DDF6EB!important;color:#086344!important}
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-low{background:#FFF1CE!important;color:#805500!important}
 #app .products-workspace #product-results .quick-item.pos-card-compact>.badge.stock-empty{background:#FDE8E8!important;color:#9B2424!important}
+
+
+/* Vendor selection is a one-click action, not a persistent radio/confirm state. */
+.vendor-choice,.vendor-choice.active{box-sizing:border-box!important;border:1px solid var(--border-hairline)!important;background:var(--bg-surface)!important;color:var(--text-primary)!important;outline:0!important;box-shadow:none!important;transform:none!important;transition:background-color .12s ease,border-color .12s ease!important}
+.vendor-choice:hover,.vendor-choice:focus-visible{border-color:#2563eb!important;background:#eff6ff!important;color:#1d4ed8!important;outline:2px solid rgba(37,99,235,.14)!important;outline-offset:1px!important}
+#new-item-form #color-size-builder-wrap[hidden],#new-item-form #color-size-builder[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}
+#new-item-form #color-size-builder-wrap:not([hidden]){display:block!important;visibility:visible!important;pointer-events:auto!important}
