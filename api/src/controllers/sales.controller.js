@@ -540,6 +540,8 @@ class SalesController extends BaseController {
    * the check lets the sale through rather than blocking a shop over a glitch.
    */
   async checkCustomerCreditLimit(req, payload) {
+    const role = String(req.user?.usertype || req.user?.role || '').trim().toLowerCase();
+    if (role === 'admin' || role === 'super_admin') return { blocked: false };
     const total = Number(payload.sales_total) || 0;
     const isPartial = String(payload.partial_check) === 'true';
     const isUnpaid = String(payload.unpaid) === 'true';
@@ -736,6 +738,7 @@ class SalesController extends BaseController {
       licenseId: BaseModel.license || user.license || user.license_id,
       userId: user._id,
       userName: user.username || user.name || 'System',
+      isAdmin: ['admin', 'super_admin'].includes(String(user.usertype || user.role || '').trim().toLowerCase()),
       deviceId: getRequestDeviceId(req),
       salesPrefix: 'INV',
       stockManagement: true,
