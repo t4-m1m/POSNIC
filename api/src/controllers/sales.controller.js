@@ -568,10 +568,9 @@ class SalesController extends BaseController {
       const customerName = String(payload.customer_name || '').trim();
       if (!customerId || !mongoose.Types.ObjectId.isValid(customerId) ||
           /walk.?in|cash customer|comptoir|client\s+de\s+passage/i.test(customerName)) {
-        return {
-          blocked: true,
-          error: 'Partial payment and customer credit are available only for a registered customer. Collect the full amount for walk-in sales.',
-        };
+        // Walk-in partial payments stay attached to the sale ticket; they do not
+        // create a registered-customer receivable or customer-ledger entry.
+        return { blocked: false };
       }
 
       // Validate the actual account in the tenant database; a forged ObjectId or
@@ -584,10 +583,7 @@ class SalesController extends BaseController {
         status: { $nin: ['inactive', 'blocked'] },
       }, { projection: { _id: 1, name: 1 } });
       if (!customer || /walk.?in|cash customer|comptoir|client\s+de\s+passage/i.test(String(customer.name || ''))) {
-        return {
-          blocked: true,
-          error: 'Select an active, registered customer account before accepting a partial payment.',
-        };
+        return { blocked: false };
       }
 
       const ctx = this.buildLoyaltyCtx(req);
