@@ -2109,7 +2109,7 @@ describe('SalesService', () => {
   });
 
   describe('getDailySalesReportAggregates catalogue buying-price authority', () => {
-    test('uses the exact Catalogue Buying Price (company_price || purchase_cost_dzd) for every sold quantity', async () => {
+    test('uses current Catalogue company_price in DA multiplied by each sold quantity, never sale-line cost snapshots', async () => {
       salesRepository.aggregate.mockResolvedValue([]);
       salesRepository.find.mockResolvedValue([]);
       await salesService.getDailySalesReportAggregates({
@@ -2117,15 +2117,18 @@ describe('SalesService', () => {
         cancellationMatch: { branch_id: BRANCH_ID },
       });
       const productPipeline = salesRepository.aggregate.mock.calls[0][0];
+      const encodedPipeline = JSON.stringify(productPipeline);
       const costFields = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportCatalogueUnitCost).$addFields.reportCatalogueUnitCost;
       const encodedCost = JSON.stringify(costFields);
       expect(encodedCost).toContain('$report_cost_item.company_price');
-      expect(encodedCost).toContain('$report_cost_item.purchase_cost_dzd');
-      expect(encodedCost.indexOf('$report_cost_item.company_price')).toBeLessThan(encodedCost.indexOf('$report_cost_item.purchase_cost_dzd'));
+      expect(encodedCost).not.toContain('purchase_cost_dzd');
+      expect(encodedPipeline).not.toContain('reportHistorical');
+      expect(encodedPipeline).not.toContain('sale_original_snapshot');
+      expect(encodedPipeline).toContain("'$items'");
       const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
-      const encodedLineCost = JSON.stringify(lineCost);
-      expect(encodedLineCost.indexOf('$reportCatalogueUnitCost')).toBeLessThan(encodedLineCost.indexOf('$reportHistoricalDzdLineTotal'));
-      expect(encodedLineCost).toContain('$multiply');
+      expect(JSON.stringify(lineCost)).toContain('$multiply');
+      expect(JSON.stringify(lineCost)).toContain('$reportQuantity');
+      expect(JSON.stringify(lineCost)).toContain('$reportCatalogueUnitCost');
     });
   });
 
