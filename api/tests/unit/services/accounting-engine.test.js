@@ -406,6 +406,21 @@ describe('sale payment event classification', () => {
     expect(result.details.reduce((sum, row) => sum + row.sale_payment, 0)).toBe(100);
   });
 
+  test('uses the replacement multi-payment split instead of stale original payment events after a same-day sale edit', () => {
+    const result = aggregateSalePaymentEvents([{
+      date: start,
+      _replace_payment_events: true,
+      payments: [{ amount: 4500, date: start, method: 'cash' }],
+      multi_payment: { Cash: 1500, TPE: 3000 },
+    }], start, end);
+    expect(result.complete).toBe(true);
+    expect(result.details).toEqual(expect.arrayContaining([
+      expect.objectContaining({ payment_mode: 'CASH', sale_payment: 1500 }),
+      expect.objectContaining({ payment_mode: 'TPE', sale_payment: 3000 }),
+    ]));
+    expect(result.details.reduce((sum, row) => sum + row.sale_payment, 0)).toBe(4500);
+  });
+
   test('falls back to saved legacy multi-payment data only when no event ledger exists', () => {
     const result = aggregateSalePaymentEvents([{
       date: start,
