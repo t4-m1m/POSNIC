@@ -2004,7 +2004,7 @@ class SalesController extends BaseController {
         salesPayments.filter(saleDoc => !saleDoc.versement_checkout),
         filteredDateRange.start_date, filteredDateRange.end_date
       );
-      const editAdjustmentTenderRows = editAdjustmentRows.filter(row => !isSameDayEditRow(row)).flatMap(row => {
+      const editAdjustmentTenderRows = editAdjustmentRows.filter(row => isEarlierSaleEditRow(row)).flatMap(row => {
         const source = row.payment_breakdown || row.payments;
         const entries = source && typeof source === 'object' && !Array.isArray(source)
           ? Object.entries(source)
