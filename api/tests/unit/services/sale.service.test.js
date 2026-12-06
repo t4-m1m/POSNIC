@@ -2108,6 +2108,46 @@ describe('SalesService', () => {
     });
   });
 
+  describe('getDailySalesReportAggregates sale-edit date rules', () => {
+    test('uses original item snapshots for later-day edits but current lines for same-day replacements', async () => {
+      salesRepository.aggregate.mockResolvedValue([]);
+      salesRepository.find.mockResolvedValue([]);
+      await salesService.getDailySalesReportAggregates(
+        { match: { branch_id: BRANCH_ID }, cancellationMatch: { branch_id: BRANCH_ID } },
+        { timeZone: 'Africa/Algiers' }
+      );
+      const productPipeline = salesRepository.aggregate.mock.calls[0][0];
+      const selectItems = productPipeline.find(stage => stage.$addFields && stage.$addFields.items).$addFields.items;
+      expect(JSON.stringify(selectItems)).toContain('$sale_original_snapshot.items');
+      expect(JSON.stringify(selectItems)).toContain('$last_edit_adjustment.date');
+      expect(JSON.stringify(selectItems)).toContain('Africa/Algiers');
+    });
+
+    test('uses current payment and sale amounts for same-day edits, original snapshot for earlier-day edits', async () => {
+      salesRepository.aggregate.mockResolvedValue([]);
+      salesRepository.find.mockResolvedValue([
+        {
+          _id: 'same-day', date: new Date('2026-12-06T10:00:00Z'),
+          last_edit_adjustment: { date: new Date('2026-12-06T15:00:00Z') },
+          sales_total: 120, total: 120, payment_mode: 'Cash',
+          sale_original_snapshot: { sales_total: 100, total: 100, payment_mode: 'TPE' },
+        },
+        {
+          _id: 'older-sale', date: new Date('2026-12-05T10:00:00Z'),
+          last_edit_adjustment: { date: new Date('2026-12-06T15:00:00Z') },
+          sales_total: 120, total: 120, payment_mode: 'Cash',
+          sale_original_snapshot: { sales_total: 100, total: 100, payment_mode: 'TPE' },
+        },
+      ]);
+      const result = await salesService.getDailySalesReportAggregates(
+        { match: { branch_id: BRANCH_ID }, cancellationMatch: { branch_id: BRANCH_ID } },
+        { timeZone: 'UTC' }
+      );
+      expect(result.salesPayments[0]).toMatchObject({ sales_total: 120, payment_mode: 'Cash' });
+      expect(result.salesPayments[1]).toMatchObject({ sales_total: 100, payment_mode: 'TPE' });
+    });
+  });
+
   describe('getDailySalesReportAggregates catalogue buying-price authority', () => {
     test('exact Catalogue Buying Price uses current company_price in DA multiplied by each sold quantity, never sale-line cost snapshots', async () => {
       salesRepository.aggregate.mockResolvedValue([]);
@@ -2123,7 +2163,8 @@ describe('SalesService', () => {
       expect(encodedCost).toContain('$report_cost_item.company_price');
       expect(encodedCost).not.toContain('purchase_cost_dzd');
       expect(encodedPipeline).not.toContain('reportHistorical');
-      expect(encodedPipeline).not.toContain('sale_original_snapshot');
+      expect(encodedPipeline).toContain('sale_original_snapshot.items');
+      expect(encodedPipeline).toContain('last_edit_adjustment.date');
       expect(encodedPipeline).toContain('$items');
       const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
       expect(JSON.stringify(lineCost)).toContain('$multiply');

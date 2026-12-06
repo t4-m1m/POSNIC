@@ -1742,7 +1742,7 @@ class SalesController extends BaseController {
       const { productAgg, paymentAgg, salesPayments, taxAgg, cancellationAgg } =
         await salesService.getDailySalesReportAggregates(
           { match, cancellationMatch },
-          { SaleModel }
+          { SaleModel, timeZone: branchDoc.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC' }
         );
       const adjustmentLicenseValue = BaseModel.license || req.user?.license || req.user?.license_id;
       const adjustmentLicenseValues = adjustmentLicenseValue ? [adjustmentLicenseValue, String(adjustmentLicenseValue)] : [];
@@ -2100,24 +2100,19 @@ class SalesController extends BaseController {
       // and negative ticket edits are tracked separately and never reduce sales.
       // Ventes nettes is always Ventes brutes - Remises.
       const itemDiscountTotal = roundToTwo(productDetails.reduce((sum, item) => sum + auditNumber(item.product_discount), 0));
+      // Sale service selects the current ticket for same-day replacements and
+      // the immutable original snapshot for later-day modifications. Edit
+      // deltas must never be added to Ventes brutes or Ventes nettes.
       const baseSalesNetTotal = roundToTwo(salesPayments.reduce((sum, saleDoc) => {
-        const snapshot = saleDoc.sale_original_snapshot && typeof saleDoc.sale_original_snapshot === 'object'
-          ? saleDoc.sale_original_snapshot : {};
-        const original = snapshot.sales_total ?? snapshot.total ?? saleDoc.sale_original_total;
-        const rawInvoiceBase = original !== null && original !== undefined && original !== ''
-          ? auditNumber(original)
-          : auditNumber(saleDoc.sales_total ?? saleDoc.total) + auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
+        const retainedTotal = saleDoc.sales_total ?? saleDoc.total ?? saleDoc.sale_original_total;
+        const rawInvoiceBase = retainedTotal !== null && retainedTotal !== undefined && retainedTotal !== ''
+          ? auditNumber(retainedTotal)
+          : auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
         // Carrier fees are stored for the ZR bordereau and never enter sales.
         return sum + rawInvoiceBase;
       }, 0));
       const discountTotal = roundToTwo(itemDiscountTotal + totalSaleExtraDiscount);
-      // Keep legitimate positive price increases in gross sales. A negative
-      // modification is a separately reported adjustment, not a sales deduction.
-      const positiveEditAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
-        const amount = editPriceDelta(row);
-        return sum + (Number.isFinite(amount) && amount > 0 ? amount : 0);
-      }, 0));
-      const grossSalesTotal = roundToTwo(baseSalesNetTotal + positiveEditAdjustmentTotal + discountTotal);
+      const grossSalesTotal = roundToTwo(baseSalesNetTotal + discountTotal);
       let salesNetTotal = roundToTwo(grossSalesTotal - discountTotal);
       grossProfitTotal = Number.isFinite(Number(salesNetTotal)) && Number.isFinite(Number(costOfGoodsTotal))
         ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null;
@@ -2675,8 +2670,10 @@ class SalesController extends BaseController {
       const sameDayEditCashTotal = roundToTwo(
         knownEditCashMovements.filter(event => event.sameDay).reduce((sum, event) => sum + event.amount, 0)
       );
-      const allEditCashTotal = roundToTwo(editCashDifferenceTotal + sameDayEditCashTotal);
-      const cashSalesTotal = roundToTwo(cashSalesGross + sameDayEditCashTotal);
+      // Same-day edits are already represented by the replacement sale's
+      // current payment events. Only earlier-sale adjustments are added once.
+      const allEditCashTotal = editCashDifferenceTotal;
+      const cashSalesTotal = cashSalesGross;
       const electronicRefunds = roundToTwo(
         refundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)) ? auditNumber(row.amount) : 0), 0)
       );
@@ -2699,7 +2696,7 @@ class SalesController extends BaseController {
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
         cash: {
-          openingBalance: registerCash.openingBalance, cashSales: roundToTwo(cashSalesGross + allEditCashTotal),
+          openingBalance: registerCash.openingBalance, cashSales: roundToTwo(cashSalesGross + editCashDifferenceTotal),
           cashVersements: versementCashTotal, cashCreditCollections: debtCashCollections,
           cashExpenses, cashSalaries: salaryCash,
           cashAdvances: advanceCash, cashBonuses: primeCash, cashRefunds,
@@ -2811,9 +2808,9 @@ class SalesController extends BaseController {
           branch_id: String(branchObjectId),
         },
         calculations: [
-          { key: 'gross_sales_total', label: 'Ventes brutes', formula: 'Montant brut des ventes d’origine + hausses positives de modification + remises. Les retours et baisses de modification restent des mouvements séparés.', result: grossSalesTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sale_edit_adjustments'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les montants bruts des ventes sont incomplets.'] },
+          { key: 'gross_sales_total', label: 'Ventes brutes', formula: 'Montant retenu selon la date de modification : remplacement le même jour, instantané d’origine pour les modifications ultérieures, + remises.', result: grossSalesTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sales_total', 'sales.total'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les montants bruts des ventes sont incomplets.'] },
           { key: 'discount_total', label: 'Remises accordées', formula: 'Remises de lignes + remises panier / coupon enregistrées.', result: discountTotal, sources: ['sales.items', 'sales.extra_discount', 'sales.sale_extra_discount'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les remises historiques sont incomplètes.'] },
-          { key: 'sales_total', label: 'Ventes nettes', formula: 'Ventes brutes − remises. Les retours et baisses de modification sont affichés séparément et ne réduisent pas ce total.', result: salesNetTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sales.items', 'sale_edit_adjustments[positive delta]'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les montants des ventes ou remises sont incomplets.'] },
+          { key: 'sales_total', label: 'Ventes nettes', formula: 'Ventes brutes − remises. Les modifications d’une vente antérieure ne changent jamais ce total.', result: salesNetTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sales_total', 'sales.items'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les montants des ventes ou remises sont incomplets.'] },
           { key: 'sales_count', label: 'Nombre de ventes', formula: 'Nombre de tickets de vente comptabilisés dans la période.', result: salesCount, sources: ['sales'], complete: true, warnings: [] },
           { key: 'expenses_total', label: 'Dépenses', formula: 'Somme des dépenses de type débit sur la période, hors entrées de fonds.', result: expensesTotal, components: { count: expensesCount }, sources: ['expenses.amount', 'expenses.type', 'expenses.date'], complete: expenseDataComplete, warnings: expenseDataComplete ? [] : ['Une dépense possède un montant invalide.'] },
           { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
@@ -2845,7 +2842,7 @@ class SalesController extends BaseController {
           { label: 'Coût marchandises = Buying Price DA × quantités vendues, sans déduction des retours', expected: costDataComplete ? costOfGoodsBase : null, actual: costOfGoodsTotal, passed: costDataComplete && costOfGoodsTotal !== null ? Math.abs(costOfGoodsBase - costOfGoodsTotal) <= 0.01 : null },
           { label: 'Paiements de versement = détail des règlements', expected: roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: versementPaymentTotal, passed: Math.abs(roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - versementPaymentTotal) <= 0.01 },
           { label: 'Encaissements crédits = détail des règlements', expected: roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: debtPaymentTotal, passed: Math.abs(roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - debtPaymentTotal) <= 0.01 },
-          { label: 'Solde de caisse = fond initial + entrées − sorties', expected: roundToTwo(registerCash.openingBalance + cashSalesGross + allEditCashTotal + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows), actual: cashAccounting.cashExpected, passed: cashAccounting.cashExpected !== null ? Math.abs(roundToTwo(registerCash.openingBalance + cashSalesGross + allEditCashTotal + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows) - cashAccounting.cashExpected) <= 0.01 : null },
+          { label: 'Solde de caisse = fond initial + entrées − sorties', expected: roundToTwo(registerCash.openingBalance + cashSalesGross + editCashDifferenceTotal + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows), actual: cashAccounting.cashExpected, passed: cashAccounting.cashExpected !== null ? Math.abs(roundToTwo(registerCash.openingBalance + cashSalesGross + editCashDifferenceTotal + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows) - cashAccounting.cashExpected) <= 0.01 : null },
         ],
       };
 

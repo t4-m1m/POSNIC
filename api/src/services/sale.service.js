@@ -38,10 +38,25 @@ const { normalizeSaleCharges } = require('./sale-charges');
 //   sum the full sales_total/total as before.
 // - Finally we merge both paths and group again by tender name to produce
 //   a single { _id: <tender>, total: <amount> } list.
-const buildDailyPaymentAggregationPipeline = (match) => {
+const buildDailyPaymentAggregationPipeline = (match, timeZone = 'UTC') => {
   // Historical sales can contain legacy numeric strings or malformed values.
   // Never let one old record abort the entire cash-closing report.
   const asNumber = (input) => ({ $convert: { input, to: 'double', onError: 0, onNull: 0 } });
+  const salesDate = { $convert: { input: '$date', to: 'date', onError: null, onNull: null } };
+  const editDate = { $convert: { input: '$last_edit_adjustment.date', to: 'date', onError: null, onNull: null } };
+  const useOriginalSnapshot = { $and: [
+    { $ne: ['$sale_original_snapshot', null] },
+    { $ne: [
+      { $dateToString: { date: salesDate, format: '%Y-%m-%d', timezone: timeZone, onNull: null } },
+      { $dateToString: { date: editDate, format: '%Y-%m-%d', timezone: timeZone, onNull: null } },
+    ] },
+  ] };
+  const snapshotOrCurrent = (snapshotPath, currentPath, fallbackPath) => ({
+    $cond: [useOriginalSnapshot,
+      fallbackPath ? { $ifNull: [snapshotPath, { $ifNull: [fallbackPath, currentPath] }] } : { $ifNull: [snapshotPath, currentPath] },
+      fallbackPath ? { $ifNull: [currentPath, fallbackPath] } : currentPath,
+    ],
+  });
   const salesTotal = asNumber({ $ifNull: [{ $ifNull: ['$sales_total', '$total'] }, '$items_total'] });
   const pending = asNumber({ $ifNull: ['$payment_pending', 0] });
   return [
@@ -50,16 +65,16 @@ const buildDailyPaymentAggregationPipeline = (match) => {
     // count the whole invoice again on settlement day.
     { $match: { $and: [match, { versement_checkout: { $exists: false } }] } },
     { $addFields: {
-      sales_total: { $ifNull: ['$sale_original_snapshot.sales_total', { $ifNull: ['$sale_original_total', '$sales_total'] }] },
-      total: { $ifNull: ['$sale_original_snapshot.total', { $ifNull: ['$sale_original_total', '$total'] }] },
-      multi_payment: { $ifNull: ['$sale_original_snapshot.multi_payment', '$multi_payment'] },
-      payment_mode: { $ifNull: ['$sale_original_snapshot.payment_mode', '$payment_mode'] },
-      payment_status: { $ifNull: ['$sale_original_snapshot.payment_status', '$payment_status'] },
-      payment_pending: { $ifNull: ['$sale_original_snapshot.payment_pending', '$payment_pending'] },
-      partial_check: { $ifNull: ['$sale_original_snapshot.partial_check', '$partial_check'] },
-      partial_balance: { $ifNull: ['$sale_original_snapshot.partial_balance', '$partial_balance'] },
-      paid_amount: { $ifNull: ['$sale_original_snapshot.paid_amount', '$paid_amount'] },
-      items_total: { $ifNull: ['$sale_original_snapshot.items_total', { $ifNull: ['$sale_original_total', '$items_total'] }] },
+      sales_total: snapshotOrCurrent('$sale_original_snapshot.sales_total', '$sales_total', '$sale_original_total'),
+      total: snapshotOrCurrent('$sale_original_snapshot.total', '$total', '$sale_original_total'),
+      multi_payment: snapshotOrCurrent('$sale_original_snapshot.multi_payment', '$multi_payment'),
+      payment_mode: snapshotOrCurrent('$sale_original_snapshot.payment_mode', '$payment_mode'),
+      payment_status: snapshotOrCurrent('$sale_original_snapshot.payment_status', '$payment_status'),
+      payment_pending: snapshotOrCurrent('$sale_original_snapshot.payment_pending', '$payment_pending'),
+      partial_check: snapshotOrCurrent('$sale_original_snapshot.partial_check', '$partial_check'),
+      partial_balance: snapshotOrCurrent('$sale_original_snapshot.partial_balance', '$partial_balance'),
+      paid_amount: snapshotOrCurrent('$sale_original_snapshot.paid_amount', '$paid_amount'),
+      items_total: snapshotOrCurrent('$sale_original_snapshot.items_total', '$items_total', '$sale_original_total'),
     } },
     { $project: {
       sales_total: salesTotal,
@@ -2877,12 +2892,23 @@ const getLatestSales = async ({ branchId, licenseId, holdOnly }, { SaleModel } =
  * @param {mongoose.Model} [options.SaleModel]
  * @returns {Promise<{productAgg: Array, paymentAgg: Array, salesPayments: Array, taxAgg: Array, cancellationAgg: Array}>}
  */
-const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { SaleModel } = {}) => {
+const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { SaleModel, timeZone = 'UTC' } = {}) => {
   const Model = getModel(SaleModel);
 
+  const saleDateForEdit = { $convert: { input: '$date', to: 'date', onError: null, onNull: null } };
+  const editDateForSale = { $convert: { input: '$last_edit_adjustment.date', to: 'date', onError: null, onNull: null } };
+  const useOriginalSaleSnapshot = { $and: [
+    { $isArray: '$sale_original_snapshot.items' },
+    { $gt: [{ $size: '$sale_original_snapshot.items' }, 0] },
+    { $ne: [
+      { $dateToString: { date: saleDateForEdit, format: '%Y-%m-%d', timezone: timeZone, onNull: null } },
+      { $dateToString: { date: editDateForSale, format: '%Y-%m-%d', timezone: timeZone, onNull: null } },
+    ] },
+  ] };
   const productPipeline = [
     { $match: match },
-    // Use the current sale lines and the current Catalogue item master.
+    { $addFields: { items: { $cond: [useOriginalSaleSnapshot, '$sale_original_snapshot.items', '$items'] } } },
+    // Catalogue item master remains the authority for Buying Price.
     // The only authoritative buying price is items.company_price (DA), already
     // calculated by ItemService from EUR × exchange rate + DA additions.
     // Never use sale snapshots, historical unit costs, or stored line COGS.
@@ -2999,7 +3025,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
     { $sort: { totalQty: -1, totalAmount: -1 } },
   ];
 
-  const paymentPipeline = buildDailyPaymentAggregationPipeline(match);
+  const paymentPipeline = buildDailyPaymentAggregationPipeline(match, timeZone);
 
   const taxPipeline = [
     { $match: match },
@@ -3063,7 +3089,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
     salesRepository.aggregate(paymentPipeline, { SaleModel: Model }),
     salesRepository.find(
       match,
-      'dine_type table_id table_number person_count extra_discount sale_extra_discount extra_discount_type items total sales_total payment_pending sale_original_snapshot sale_original_total multi_payment payment_mode payment_method delivery_provider delivery_fee payment_status partial_check partial_balance paid_amount payments versement_checkout date created_date items_total discount tax',
+      'dine_type table_id table_number person_count extra_discount sale_extra_discount extra_discount_type items total sales_total payment_pending sale_original_snapshot sale_original_total last_edit_adjustment multi_payment payment_mode payment_method delivery_provider delivery_fee payment_status partial_check partial_balance paid_amount payments versement_checkout date created_date items_total discount tax',
       { SaleModel: Model }
     ),
     salesRepository.aggregate(taxPipeline, { SaleModel: Model }),
@@ -3072,24 +3098,32 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
 
   const salesPayments = salesPaymentsRaw.map((saleDoc) => {
     const snapshot = saleDoc?.sale_original_snapshot && typeof saleDoc.sale_original_snapshot === 'object' ? saleDoc.sale_original_snapshot : {};
-    if (!Object.keys(snapshot).length && saleDoc?.sale_original_total == null) return saleDoc;
     const plain = typeof saleDoc.toObject === 'function' ? saleDoc.toObject() : { ...saleDoc };
+    const saleDate = plain.date || plain.created_date;
+    const editDate = plain.last_edit_adjustment?.date;
+    const sameCalendarDayEdit = !!saleDate && !!editDate &&
+      Number.isFinite(new Date(saleDate).getTime()) && Number.isFinite(new Date(editDate).getTime()) &&
+      new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(saleDate)) ===
+        new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(editDate));
+    const useSnapshot = Object.keys(snapshot).length > 0 && !sameCalendarDayEdit;
+    if (!useSnapshot && plain.sale_original_total == null) return plain;
     return {
       ...plain,
-      sales_total: snapshot.sales_total ?? plain.sale_original_total ?? plain.sales_total,
-      total: snapshot.total ?? plain.sale_original_total ?? plain.total,
-      items: Array.isArray(snapshot.items) && snapshot.items.length ? snapshot.items : plain.items,
-      multi_payment: snapshot.multi_payment ?? plain.multi_payment,
-      payment_mode: snapshot.payment_mode ?? plain.payment_mode,
-      payment_status: snapshot.payment_status ?? plain.payment_status,
-      payment_pending: snapshot.payment_pending ?? plain.payment_pending,
-      partial_check: snapshot.partial_check ?? plain.partial_check,
-      partial_balance: snapshot.partial_balance ?? plain.partial_balance,
-      items_total: snapshot.items_total ?? plain.sale_original_total ?? plain.items_total,
-      extra_discount: snapshot.extra_discount ?? plain.extra_discount,
-      sale_extra_discount: snapshot.sale_extra_discount ?? plain.sale_extra_discount,
-      discount: snapshot.discount ?? plain.discount,
-      tax: snapshot.tax ?? plain.tax,
+      sales_total: useSnapshot ? (snapshot.sales_total ?? plain.sale_original_total ?? plain.sales_total) : plain.sales_total,
+      total: useSnapshot ? (snapshot.total ?? plain.sale_original_total ?? plain.total) : plain.total,
+      items: useSnapshot && Array.isArray(snapshot.items) && snapshot.items.length ? snapshot.items : plain.items,
+      multi_payment: useSnapshot ? (snapshot.multi_payment ?? plain.multi_payment) : plain.multi_payment,
+      payment_mode: useSnapshot ? (snapshot.payment_mode ?? plain.payment_mode) : plain.payment_mode,
+      payment_status: useSnapshot ? (snapshot.payment_status ?? plain.payment_status) : plain.payment_status,
+      payment_pending: useSnapshot ? (snapshot.payment_pending ?? plain.payment_pending) : plain.payment_pending,
+      partial_check: useSnapshot ? (snapshot.partial_check ?? plain.partial_check) : plain.partial_check,
+      partial_balance: useSnapshot ? (snapshot.partial_balance ?? plain.partial_balance) : plain.partial_balance,
+      paid_amount: useSnapshot ? (snapshot.paid_amount ?? plain.paid_amount) : plain.paid_amount,
+      items_total: useSnapshot ? (snapshot.items_total ?? plain.sale_original_total ?? plain.items_total) : plain.items_total,
+      extra_discount: useSnapshot ? (snapshot.extra_discount ?? plain.extra_discount) : plain.extra_discount,
+      sale_extra_discount: useSnapshot ? (snapshot.sale_extra_discount ?? plain.sale_extra_discount) : plain.sale_extra_discount,
+      discount: useSnapshot ? (snapshot.discount ?? plain.discount) : plain.discount,
+      tax: useSnapshot ? (snapshot.tax ?? plain.tax) : plain.tax,
     };
   });
   return { productAgg, paymentAgg, salesPayments, taxAgg, cancellationAgg };
