@@ -1119,7 +1119,7 @@ describe('SalesController', () => {
       }
     });
 
-    test('reads ISO-string negative edit events without reducing original-date sales revenue', async () => {
+    test('reads ISO-string negative edit events and applies the signed delta on the modification date', async () => {
       const editRow = {
         sale_id: 'sale-edited-today', amount: -5000, old_total: 15400, new_total: 10400,
         payment_mode: 'Cash', payment_amount: -5000, event_type: 'refund',
@@ -1132,6 +1132,7 @@ describe('SalesController', () => {
           : {})),
       };
       const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
       salesService.getDailySalesReportAggregates.mockResolvedValue({
         productAgg: [{ subtotal: 10400, totalAmount: 10400, totalQty: 2, totalCompanyPrice: 460 }],
         paymentAgg: [],
@@ -1157,6 +1158,7 @@ describe('SalesController', () => {
         const cashCloseCall = accountingEngine.calculateDailyClose.mock.calls[accountingEngine.calculateDailyClose.mock.calls.length - 1]?.[0];
         expect(cashCloseCall?.cash?.cashSales).toBe(10400);
       } finally {
+        closeSpy.mockRestore();
         dbSpy.mockRestore();
       }
     });
@@ -1179,7 +1181,7 @@ describe('SalesController', () => {
         productAgg: [{ subtotal: 10400, totalAmount: 10400, totalQty: 2, totalCompanyPrice: 6200 }],
         paymentAgg: [],
         salesPayments: [{
-          sales_total: 10400, total: 10400, sale_original_total: 10400,
+          sales_total: 15400, total: 15400, sale_original_total: 10400,
           date: '2025-01-15T09:00:00.000Z',
           sale_original_snapshot: { sales_total: 15400, total: 15400, payment_mode: 'cash', payment_status: 'Paid', payment_pending: 0 },
           payment_mode: 'cash', payment_status: 'Paid', multi_payment: {},
