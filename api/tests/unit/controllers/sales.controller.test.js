@@ -1226,6 +1226,67 @@ describe('SalesController', () => {
       }
     });
 
+    test('counts same-day F2 replacement once and excludes it from modification differences', async () => {
+      const editRow = {
+        sale_id: 'same-day-sale', amount: 4000, signed_amount: 4000,
+        old_total: 6600, new_total: 10600, payment_mode: 'Cash',
+        payment_amount: 4000, payment_breakdown: { Cash: 4000 },
+        event_type: 'collection', is_same_day_edit: true,
+        sale_date: '2025-01-15T10:00:00.000Z',
+        created_at: '2025-01-15T12:00:00.000Z',
+      };
+      const editedSale = {
+        _id: 'same-day-sale',
+        date: new Date('2025-01-15T10:00:00.000Z'),
+        last_edit_adjustment: { date: new Date('2025-01-15T12:00:00.000Z') },
+        sale_original_snapshot: {
+          date: new Date('2025-01-15T10:00:00.000Z'),
+          sales_total: 10600, payment_mode: 'Cash', payment_status: 'Paid',
+          paid_amount: 10600, payment_pending: 0,
+        },
+      };
+      const db = {
+        collection: jest.fn((name) => Object.assign(emptyCollection(),
+          name === 'sale_edit_adjustments'
+            ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
+            : name === 'sales'
+              ? { find: jest.fn(() => ({ toArray: async () => [editedSale], project() { return this; } })) }
+              : {}
+        )),
+      };
+      const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
+      sessionFilterUtil.applySessionFilter.mockResolvedValue({
+        start_date: new Date('2025-01-15T00:00:00.000Z'),
+        end_date: new Date('2025-01-16T00:00:00.000Z'),
+        session_applied: false,
+      });
+      salesService.getDailySalesReportAggregates.mockResolvedValue({
+        productAgg: [], paymentAgg: [],
+        salesPayments: [{
+          _id: 'same-day-sale', sales_total: 10600, total: 10600,
+          date: new Date('2025-01-15T10:00:00.000Z'),
+          payment_mode: 'Cash', payment_status: 'Paid', paid_amount: 10600,
+          payment_pending: 0, multi_payment: { Cash: 10600 },
+          _replace_payment_events: true, items: [],
+        }],
+        taxAgg: [], cancellationAgg: [],
+      });
+      try {
+        const res = mockRes();
+        await ctrl.dailySalesReports(mockReq({ query: q }), res);
+        const response = res.json.mock.calls[0][0];
+        expect(response.type).toBe('success');
+        expect(response.data.sale_edit_adjustment_total).toBe(0);
+        expect(response.data.sale_edit_cash_difference_total).toBe(0);
+        const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
+        expect(cashCloseCall.cash.cashSales).toBe(10600);
+      } finally {
+        closeSpy.mockRestore();
+        dbSpy.mockRestore();
+      }
+    });
+
     test('reads ISO-string negative edit events and applies the signed delta on the modification date', async () => {
       const editRow = {
         sale_id: 'sale-edited-today', amount: -5000, old_total: 15400, new_total: 10400,
