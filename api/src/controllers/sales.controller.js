@@ -1786,6 +1786,7 @@ class SalesController extends BaseController {
         ],
       }).project({
         _id: 1, sales_id: 1, date: 1, created_date: 1, payment_mode: 1, payment_method: 1,
+        payment_status: 1, payment_pending: 1, paid_amount: 1,
         sale_original_snapshot: 1, last_edit_adjustment: 1,
       }).toArray();
       const adjustmentEventTime = value => {
@@ -1797,9 +1798,19 @@ class SalesController extends BaseController {
       for (const sale of salesWithEditMetadata) {
         const saleId = String(sale._id || '');
         const originalDate = sale.date || sale.created_date || sale.sale_original_snapshot?.date || null;
-        const originalTender = sale.sale_original_snapshot?.payment_mode ||
-          sale.payment_mode || sale.payment_method || '';
-        saleEditMetadata.set(saleId, { sale_date: originalDate, original_payment_mode: originalTender });
+        const originalSnapshot = sale.sale_original_snapshot && typeof sale.sale_original_snapshot === 'object'
+          ? sale.sale_original_snapshot : {};
+        const originalTender = originalSnapshot.payment_mode || sale.payment_mode || sale.payment_method || '';
+        const originalPaymentStatus = originalSnapshot.payment_status || sale.payment_status || '';
+        const originalPaymentPending = originalSnapshot.payment_pending ?? sale.payment_pending ?? null;
+        const originalPaidAmount = originalSnapshot.paid_amount ?? sale.paid_amount ?? null;
+        saleEditMetadata.set(saleId, {
+          sale_date: originalDate,
+          original_payment_mode: originalTender,
+          original_payment_status: originalPaymentStatus,
+          original_payment_pending: originalPaymentPending,
+          original_paid_amount: originalPaidAmount,
+        });
 
         // Enrich every edit-ledger event for this ticket, not just the latest
         // receipt snapshot. Older edits on the same ticket need the same-day
@@ -1808,6 +1819,9 @@ class SalesController extends BaseController {
           if (String(row.sale_id || '') !== saleId) continue;
           row.sale_date = row.sale_date || originalDate;
           row.original_payment_mode = row.original_payment_mode || originalTender;
+          row.original_payment_status = row.original_payment_status || originalPaymentStatus;
+          row.original_payment_pending = row.original_payment_pending ?? originalPaymentPending;
+          row.original_paid_amount = row.original_paid_amount ?? originalPaidAmount;
         }
 
         const edit = sale.last_edit_adjustment;
@@ -1847,6 +1861,9 @@ class SalesController extends BaseController {
             created_at: edit.date,
             sale_date: originalDate,
             original_payment_mode: originalTender,
+            original_payment_status: originalPaymentStatus,
+            original_payment_pending: originalPaymentPending,
+            original_paid_amount: originalPaidAmount,
             _receipt_adjustment_fallback: true,
           });
         }
@@ -1905,10 +1922,15 @@ class SalesController extends BaseController {
         filteredDateRange.start_date, filteredDateRange.end_date
       );
       const paymentDetails = paymentEventSummary.details;
-      const editAdjustmentTenderComplete = editAdjustmentRows.every(row =>
-        Math.abs(Number(row.amount) || 0) < 0.01 ||
-        ['cash', 'tpe', 'baridimob', 'credit'].includes(String(row.payment_mode || '').trim().toLowerCase())
-      );
+      const editAdjustmentTenderComplete = editAdjustmentRows.every(row => {
+        const mode = accountingEngine.normalizeTenderName(
+          Math.abs(Number(row.payment_amount) || 0) >= 0.01
+            ? row.payment_mode
+            : (row.original_payment_mode || row.payment_mode)
+        );
+        return Math.abs(Number(row.amount) || 0) < 0.01 ||
+          ['CASH', 'TPE', 'BaridiMob', 'Crédit', 'Autre', 'LIVRAISON_ZR', 'Livraison / COD'].includes(mode);
+      });
       const paymentDataComplete = paymentEventSummary.complete && editAdjustmentTenderComplete;
 
       // Payment aggregation, dine/table and tax aggregations are provided
@@ -2071,7 +2093,12 @@ class SalesController extends BaseController {
       // to the cash reconciliation only. COGS remains separately adjusted from
       // the validated old/new item-cost snapshots below.
       let salesNetTotal = roundToTwo(salesPayments.reduce((sum, saleDoc) => {
-        const original = saleDoc.sale_original_total;
+        // Use the immutable first-edit snapshot as the baseline, not the
+        // currently edited ticket total. Dated signed edit events are added
+        // separately below exactly once on their modification date.
+        const snapshot = saleDoc.sale_original_snapshot && typeof saleDoc.sale_original_snapshot === 'object'
+          ? saleDoc.sale_original_snapshot : {};
+        const original = snapshot.sales_total ?? snapshot.total ?? saleDoc.sale_original_total;
         const rawInvoiceBase = original !== null && original !== undefined && original !== ''
           ? auditNumber(original)
           : auditNumber(saleDoc.sales_total ?? saleDoc.total) + auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
@@ -2079,19 +2106,6 @@ class SalesController extends BaseController {
         // ZR bordereau and must not change revenue or cash-close sales.
         return sum + rawInvoiceBase;
       }, 0));
-      editAdjustmentRows.forEach(row => {
-        const amount = roundToTwo(Number(row.amount) || 0);
-        const paymentAmount = roundToTwo(row.payment_amount === undefined ? 0 : Number(row.payment_amount) || 0);
-        if (Math.abs(amount) < 0.01 && Math.abs(paymentAmount) < 0.01) return;
-        const tender = accountingEngine.normalizeTenderName(row.payment_mode || 'Credit');
-        paymentDetails.push({
-          payment_mode: tender,
-          sale_payment: paymentAmount,
-          is_refund: paymentAmount < -0.01 && row.is_refund !== false && tender !== 'Crédit',
-          is_edit_adjustment: true,
-          credit_adjustment: tender === 'Crédit' ? amount : undefined,
-        });
-      });
       const discountTotal = roundToTwo(itemDiscountTotal + totalSaleExtraDiscount);
       grossProfitTotal = Number.isFinite(Number(salesNetTotal)) && Number.isFinite(Number(costOfGoodsTotal)) ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null;
 
@@ -2616,13 +2630,14 @@ class SalesController extends BaseController {
         { $group: { _id: null, amount: { $sum: '$amount' } } },
       ]).toArray();
       const deliveryPayoutCash = roundToTwo(deliveryPayoutRows.length ? deliveryPayoutRows[0].amount || 0 : 0);
-      const editRefundRows = editAdjustmentRows.filter(row => row.is_refund === true || (Number(row.payment_amount ?? 0) < -0.01 && String(row.payment_mode || '').toLowerCase() !== 'credit'));
-      const editRefundUnknown = editRefundRows.some(row => accountingEngine.classifyRefundTender(row.payment_mode) === 'UNKNOWN');
-      const refundCashUnknown = editRefundUnknown || refundRows.some(row => auditNumber(row.amount) > 0 && accountingEngine.classifyRefundTender(row._id) === 'UNKNOWN');
-      const completeRefundData = refundDataComplete && !editRefundUnknown;
+      // Sale-price edits are not return-refund transactions. Keep true returns
+      // in their own refund totals and account for sale edits separately below.
+      const refundCashUnknown = refundRows.some(row =>
+        auditNumber(row.amount) > 0 && accountingEngine.classifyRefundTender(row._id) === 'UNKNOWN'
+      );
+      const completeRefundData = refundDataComplete;
       const cashRefunds = roundToTwo(
-        refundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row._id) ? auditNumber(row.cash_outflow_amount) : 0), 0) +
-        editRefundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? Math.abs(auditNumber(row.payment_amount)) : 0), 0)
+        refundRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row._id) ? auditNumber(row.cash_outflow_amount) : 0), 0)
       );
       const debtCashCollections = roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? auditNumber(row.amount) : 0), 0));
       const isDeliveryCodTender = method => /livraison|(?:^|[\s/])cod(?:$|[\s/])|zr\s*express/i.test(String(method || '').trim());
@@ -2638,16 +2653,53 @@ class SalesController extends BaseController {
         const method = String(row.payment_mode || '').trim();
         return sum + (accountingEngine.isCashTender(method) ? auditNumber(row.sale_payment) : 0);
       }, 0));
-      const editCashDifferenceTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? auditNumber(row.payment_amount) : 0), 0));
-      const editCashCollections = roundToTwo(editAdjustmentRows.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.payment_mode) ? Math.max(0, auditNumber(row.payment_amount)) : 0), 0));
-      const cashSales = roundToTwo(cashSalesGross + editCashCollections - cashRefunds);
+      const editCashMovements = editAdjustmentRows.map(row => {
+        const storedPayment = Number(row.payment_amount);
+        const hasExplicitPayment = Number.isFinite(storedPayment) && Math.abs(storedPayment) >= 0.01;
+        const tender = accountingEngine.normalizeTenderName(
+          hasExplicitPayment ? row.payment_mode : (row.original_payment_mode || row.payment_mode)
+        );
+        let signedAmount = 0;
+        if (hasExplicitPayment) {
+          signedAmount = row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund'
+            ? -Math.abs(storedPayment)
+            : String(row.event_type || '').toLowerCase() === 'collection'
+              ? Math.abs(storedPayment)
+              : storedPayment;
+        } else {
+          const originalPaidAmount = Number(row.original_paid_amount);
+          const originalPending = Number(row.original_payment_pending);
+          const originalWasPaid = String(row.original_payment_status || '').toLowerCase() === 'paid' ||
+            (Number.isFinite(originalPaidAmount) && originalPaidAmount > 0 &&
+              Number.isFinite(originalPending) && originalPending <= 0.01);
+          // With no separate settlement amount, only mirror a ticket delta to
+          // physical cash when the original ticket was already fully paid in cash.
+          if (tender === 'CASH' && originalWasPaid) {
+            const rawDelta = row.amount !== null && row.amount !== undefined && row.amount !== ''
+              ? parseAuditNumber(row.amount)
+              : parseAuditNumber(row.new_total) - parseAuditNumber(row.old_total);
+            signedAmount = Number.isFinite(rawDelta) ? rawDelta : 0;
+          }
+        }
+        const saleDateTime = adjustmentEventTime(row.sale_date);
+        const sameDay = Number.isFinite(saleDateTime) &&
+          saleDateTime >= adjustmentPeriodStart && saleDateTime < adjustmentPeriodEnd;
+        return { row, tender, amount: roundToTwo(signedAmount), sameDay };
+      });
+      const knownEditCashMovements = editCashMovements.filter(event => event.tender === 'CASH');
+      const editCashDifferenceTotal = roundToTwo(
+        knownEditCashMovements.filter(event => !event.sameDay).reduce((sum, event) => sum + event.amount, 0)
+      );
+      const sameDayEditCashTotal = roundToTwo(
+        knownEditCashMovements.filter(event => event.sameDay).reduce((sum, event) => sum + event.amount, 0)
+      );
+      const allEditCashTotal = roundToTwo(editCashDifferenceTotal + sameDayEditCashTotal);
+      const cashSalesTotal = roundToTwo(cashSalesGross + sameDayEditCashTotal);
       const electronicRefunds = roundToTwo(
-        refundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)) ? auditNumber(row.amount) : 0), 0) +
-        editRefundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row.payment_mode)) ? Math.abs(auditNumber(row.payment_amount)) : 0), 0)
+        refundRows.reduce((sum, row) => sum + (['TPE', 'BaridiMob'].includes(accountingEngine.normalizeTenderName(row._id)) ? auditNumber(row.amount) : 0), 0)
       );
       const totalRefundsSigned = roundToTwo(
-        -refundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row._id) === 'CREDIT' ? 0 : auditNumber(row.amount)), 0) -
-        editRefundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row.payment_mode) === 'CREDIT' ? 0 : Math.abs(auditNumber(row.payment_amount))), 0)
+        -refundRows.reduce((sum, row) => sum + (accountingEngine.classifyRefundTender(row._id) === 'CREDIT' ? 0 : auditNumber(row.amount)), 0)
       );
       // Returns are reported separately through cash_returns_total. Do not
       // inject them into debt_payment_details, which is reserved for actual
@@ -2665,7 +2717,7 @@ class SalesController extends BaseController {
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
         cash: {
-          openingBalance: registerCash.openingBalance, cashSales: roundToTwo(cashSalesGross + editCashCollections),
+          openingBalance: registerCash.openingBalance, cashSales: roundToTwo(cashSalesGross + allEditCashTotal),
           cashVersements: versementCashTotal, cashCreditCollections: debtCashCollections,
           cashExpenses, cashSalaries: salaryCash,
           cashAdvances: advanceCash, cashBonuses: primeCash, cashRefunds,
@@ -2683,8 +2735,8 @@ class SalesController extends BaseController {
         debt_payment_data_complete: debtPaymentDataComplete,
         versement_data_complete: versementDataComplete,
         debt_payment_total: debtPaymentTotal,
-        sales_cash_total: cashSalesGross,
-        sales_cash_gross_total: cashSalesGross,
+        sales_cash_total: cashSalesTotal,
+        sales_cash_gross_total: cashSalesTotal,
         sale_edit_cash_difference_total: editCashDifferenceTotal,
         delivery_cod_sales_total: deliveryCodSalesTotal,
         cash_refunds_total: completeRefundData ? cashRefunds : null,
@@ -2789,8 +2841,8 @@ class SalesController extends BaseController {
           { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des quantités vendues × Buying Price (DA) du Catalogue + écarts de modification calculés avec ce même prix − quantités retournées × Buying Price (DA) du Catalogue.', result: costOfGoodsTotal, components: { known_or_estimated_sale_line_costs: costOfGoodsBase, edit_cost_adjustments: editCostAdjustmentTotal, returned_historical_cost_adjustment: returnCostAdjustmentTotal, estimated_lines: estimatedCostLines, unresolved_lines: unresolvedCostLines, sales_without_item_lines: salesWithoutItemLines }, sources: ['sales.sale_original_snapshot.items', 'sales.items', 'sale_edit_adjustments', 'sales.items_return'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['items.company_price (Catalogue Buying Price DA), items.purchase_cost_dzd (fallback), sales quantities, sale_edit_adjustments, returns'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'net_profit_total', label: 'Bénéfice net', formula: 'Bénéfice brut − dépenses − salaires − acomptes − primes.', result: netProfitTotal, components: { gross_profit: grossProfitTotal, expenses: expensesTotal, salaries: salaryPaymentsTotal, advances: salaryAdvancesTotal, bonuses: salaryPrimesTotal }, sources: ['expenses', 'hr_transactions'], complete: dailyAccounting.profitDataComplete, warnings: [...(!expenseDataComplete ? ['Montant d’une dépense invalide.'] : []), ...(!payrollComplete ? ['Certaines opérations RH ne sont pas rattachées à cette agence.'] : [])] },
-          { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesGross, components: paymentDetails.filter(row => !row.is_edit_adjustment && accountingEngine.isCashTender(row.payment_mode)), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
-          { key: 'sale_edit_cash_difference_total', label: 'Différences de modifications en espèces', formula: 'Somme signée des compléments et remboursements CASH liés aux modifications de tickets, datés du jour de modification et comptés une seule fois.', result: editCashDifferenceTotal, components: editAdjustmentRows.filter(row => accountingEngine.isCashTender(row.payment_mode)), sources: ['sale_edit_adjustments.payment_amount', 'sale_edit_adjustments.created_at'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['Une modification possède un mode ou montant de règlement non fiable.'] },
+          { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesTotal, components: paymentDetails.filter(row => !row.is_edit_adjustment && accountingEngine.isCashTender(row.payment_mode)), sources: ['sales.payments', 'sales.multi_payment'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
+          { key: 'sale_edit_cash_difference_total', label: 'Différences de modification', formula: 'Somme signée des modifications CASH de tickets vendus avant cette journée. Les modifications des tickets vendus le même jour sont déjà intégrées aux ventes CASH.', result: editCashDifferenceTotal, components: knownEditCashMovements.filter(event => !event.sameDay), sources: ['sale_edit_adjustments.payment_amount', 'sale_edit_adjustments.created_at'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['Une modification possède un mode ou montant de règlement non fiable.'] },
           { key: 'cash_refunds_total', label: 'Remboursements espèces', formula: 'Remboursements de retours réglés en espèces, déduits une seule fois du tiroir.', result: refundDataComplete ? cashRefunds : null, sources: ['sales.return_refund_transactions'], complete: refundDataComplete && !refundCashUnknown, warnings: refundDataComplete && !refundCashUnknown ? [] : ['Un remboursement possède un montant ou un mode de paiement non fiable.'] },
           { key: 'electronic_refunds_total', label: 'Remboursements TPE / BaridiMob', formula: 'Remboursements de retours versés par les moyens électroniques.', result: refundDataComplete ? electronicRefunds : null, sources: ['sales.return_refund_transactions'], complete: refundDataComplete && !refundCashUnknown, warnings: refundDataComplete && !refundCashUnknown ? [] : ['Un remboursement possède un montant ou un mode de paiement non fiable.'] },
           { key: 'delivery_cod_sales_total', label: 'Livraison / COD (hors caisse)', formula: 'Paiements de vente Livraison / COD ; exclus des espèces attendues.', result: deliveryCodSalesTotal, sources: ['sales.payments', 'sales.multi_payment', 'sales.payment_mode'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['La répartition COD peut être partielle.'] },
@@ -2803,7 +2855,7 @@ class SalesController extends BaseController {
           { key: 'credit_return_adjustment_total', label: 'Réduction crédit / avoir', formula: 'Somme des retours imputés au compte client sous forme d’avoir ; aucun mouvement physique de caisse.', result: refundDataComplete ? creditReturnAdjustmentTotal : null, sources: ['sales.return_refund_transactions[refund_method=credit|avoir]'], complete: refundDataComplete, warnings: refundDataComplete ? [] : ['Un retour possède un montant ou un mode de règlement non fiable.'] },
           { key: 'debt_payment_total', label: 'Encaissements de crédits', formula: 'Somme des règlements de dettes clients reçus pendant la période.', result: debtPaymentTotal, components: debtPaymentDetails, sources: ['credit_payments', 'customer debt ledger'], complete: debtPaymentDataComplete, warnings: debtPaymentDataComplete ? [] : ['Un encaissement de crédit ne possède pas de mode de paiement fiable.'] },
           { key: 'outstanding_amount', label: 'Crédit restant à encaisser', formula: 'Solde des dettes antérieures à la clôture + règlements postérieurs réintégrés − modifications et retours postérieurs.', result: outstandingDataComplete ? roundToTwo(outstandingAmount) : null, components: { unresolved_records: outstandingResult.unresolved + futureReturnEvents.length, versements: linkedVersements.length, orphan_versements: orphanVersements.length }, sources: ['customer debt ledger', 'credit_payments', 'sale_edit_adjustments', 'sales.items_return', 'versements', 'sales'], complete: outstandingDataComplete, warnings: responseData.outstanding_data_warnings },
-          { key: 'cash_expected', label: 'Espèces nettes attendues en caisse', formula: 'Fond de caisse initial + mouvements antérieurs + ventes CASH + différences de modifications CASH (signées, une seule fois) + versements CASH reçus ce jour + encaissements de dettes CASH − remboursements CASH − dépenses CASH − salaires CASH − acomptes CASH − primes CASH − sorties manuelles nettes. TPE, BaridiMob et Livraison / COD sont exclus.', result: cashAccounting.cashExpected, components: { cash_sales: cashSalesGross, cash_sale_modifications: editCashDifferenceTotal, cash_versements: versementCashTotal, cash_credit_collections: debtCashCollections, cash_expenses: cashExpenses, cash_salaries: salaryCash, cash_advances: advanceCash, cash_bonuses: primeCash, cash_refunds: cashRefunds, excluded_delivery_cod_sales: deliveryCodSalesTotal, excluded_zr_delivery_payouts: deliveryPayoutCash, opening_balance_reported_separately: registerCash.openingBalance, other_cash_movements_reported_separately: registerCash.otherCashOutflows }, sources: ['sales.payments', 'versements', 'credit_payments', 'expenses', 'hr_transactions'], complete: cashAccounting.cashDataComplete, warnings: responseData.cash_data_warnings },
+          { key: 'cash_expected', label: 'Espèces nettes attendues en caisse', formula: 'Fond de caisse initial + mouvements antérieurs + ventes CASH + différences de modifications CASH (signées, une seule fois) + versements CASH reçus ce jour + encaissements de dettes CASH − remboursements CASH − dépenses CASH − salaires CASH − acomptes CASH − primes CASH − sorties manuelles nettes. TPE, BaridiMob et Livraison / COD sont exclus.', result: cashAccounting.cashExpected, components: { cash_sales: cashSalesTotal, cash_sale_modifications: editCashDifferenceTotal, cash_versements: versementCashTotal, cash_credit_collections: debtCashCollections, cash_expenses: cashExpenses, cash_salaries: salaryCash, cash_advances: advanceCash, cash_bonuses: primeCash, cash_refunds: cashRefunds, excluded_delivery_cod_sales: deliveryCodSalesTotal, excluded_zr_delivery_payouts: deliveryPayoutCash, opening_balance_reported_separately: registerCash.openingBalance, other_cash_movements_reported_separately: registerCash.otherCashOutflows }, sources: ['sales.payments', 'versements', 'credit_payments', 'expenses', 'hr_transactions'], complete: cashAccounting.cashDataComplete, warnings: responseData.cash_data_warnings },
         ],
         consistency_checks: [
           { label: 'Bénéfice brut = ventes − coût', expected: salesNetTotal !== null && costOfGoodsTotal !== null ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null, actual: grossProfitTotal, passed: salesNetTotal !== null && costOfGoodsTotal !== null && grossProfitTotal !== null ? Math.abs(roundToTwo(salesNetTotal - costOfGoodsTotal) - grossProfitTotal) <= 0.01 : null },
@@ -2811,7 +2863,7 @@ class SalesController extends BaseController {
           { label: 'Coût marchandises = prix catalogue × quantités vendues + modifications − retours', expected: costDataComplete ? roundToTwo(costOfGoodsBase + editCostAdjustmentTotal - returnCostAdjustmentTotal) : null, actual: costOfGoodsTotal, passed: costDataComplete && costOfGoodsTotal !== null ? Math.abs(roundToTwo(costOfGoodsBase + editCostAdjustmentTotal - returnCostAdjustmentTotal) - costOfGoodsTotal) <= 0.01 : null },
           { label: 'Paiements de versement = détail des règlements', expected: roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: versementPaymentTotal, passed: Math.abs(roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - versementPaymentTotal) <= 0.01 },
           { label: 'Encaissements crédits = détail des règlements', expected: roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: debtPaymentTotal, passed: Math.abs(roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - debtPaymentTotal) <= 0.01 },
-          { label: 'Solde de caisse = fond initial + entrées − sorties', expected: roundToTwo(registerCash.openingBalance + cashSalesGross + editCashCollections + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows), actual: cashAccounting.cashExpected, passed: cashAccounting.cashExpected !== null ? Math.abs(roundToTwo(registerCash.openingBalance + cashSalesGross + editCashCollections + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows) - cashAccounting.cashExpected) <= 0.01 : null },
+          { label: 'Solde de caisse = fond initial + entrées − sorties', expected: roundToTwo(registerCash.openingBalance + cashSalesGross + allEditCashTotal + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows), actual: cashAccounting.cashExpected, passed: cashAccounting.cashExpected !== null ? Math.abs(roundToTwo(registerCash.openingBalance + cashSalesGross + editCashCollections + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows) - cashAccounting.cashExpected) <= 0.01 : null },
         ],
       };
 
