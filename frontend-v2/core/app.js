@@ -931,7 +931,7 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
   const dayKey=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:editTimeZone}).format(d):'';};
   const earlierDateEdit=!!(dayKey(originalDate)&&dayKey(originalDate)<dayKey(new Date()));
   const amount=earlierDateEdit?Math.abs(difference):sum;
-  const initialF2=earlierDateEdit?{Cash:difference>0?amount:0,Credit:0,TPE:0,BaridiMob:0}:{...initialSplit};
+  const initialF2=earlierDateEdit?{Cash:difference>0?amount:0,Credit:0,TPE:0,BaridiMob:0}:{Cash:sum,Credit:0,TPE:0,BaridiMob:0};
   if(earlierDateEdit&&difference< -0.009){const refundField=tenderField(primaryTender)||'Cash';initialF2[refundField]=amount;}
   const initialAllocated=Object.values(initialF2).reduce((n,value)=>n+value,0),initialRemainder=Math.round((amount-initialAllocated)*100)/100;
   const title=earlierDateEdit?(difference<0?'MONTANT À REMBOURSER':'DIFFÉRENCE À RÉGLER'):'TOTAL À PAYER';
@@ -952,7 +952,8 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
    for(const method of ['Cash','Credit','TPE','BaridiMob']){const delta=Math.round(newSplit[method]*sign*100)/100;if(Math.abs(delta)>0.009)adjustmentPayments[method]=delta;}
    for(const method of ['Cash','TPE','BaridiMob']){const delta=Number(adjustmentPayments[method]||0);if(Math.abs(delta)<0.009)continue;const existing=paymentRows.find(row=>tenderField(row.method)===method);if(delta<0&&(!existing||existing.amount+delta< -0.009))throw new Error('Le remboursement '+method+' dépasse le montant initialement encaissé par ce moyen.');if(existing){existing.amount=Math.round((existing.amount+delta)*100)/100;if(existing.amount<=0.009)paymentRows.splice(paymentRows.indexOf(existing),1);}else if(delta>0)addPayment(method,delta);}
   }else{
-   for(const method of ['Cash','Credit','TPE','BaridiMob']){const delta=Math.round((newSplit[method]-initialSplit[method])*100)/100;if(Math.abs(delta)>0.009)adjustmentPayments[method]=delta;}
+   // Same-day F2 is a complete replacement sale, not a dated adjustment.
+   // Do not write tender deltas into the later-day modification ledger.
    paymentRows.length=0;for(const [method,amount] of Object.entries(newSplit))if(method!=='Credit')addPayment(method,amount);
   }
  }

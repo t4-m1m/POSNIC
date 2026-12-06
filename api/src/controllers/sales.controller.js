@@ -1742,7 +1742,7 @@ class SalesController extends BaseController {
       const { productAgg, paymentAgg, salesPayments, taxAgg, cancellationAgg } =
         await salesService.getDailySalesReportAggregates(
           { match, cancellationMatch },
-          { SaleModel, timeZone: branchDoc.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC' }
+          { SaleModel, timeZone: branchDoc.time_zone || branchDoc.timezone || 'Africa/Algiers' }
         );
       const adjustmentLicenseValue = BaseModel.license || req.user?.license || req.user?.license_id;
       const adjustmentLicenseValues = adjustmentLicenseValue ? [adjustmentLicenseValue, String(adjustmentLicenseValue)] : [];
@@ -1896,6 +1896,7 @@ class SalesController extends BaseController {
           existingLedgerRow.tender_deltas_signed = existingLedgerRow.tender_deltas_signed === true || edit.tender_deltas_signed === true;
           existingLedgerRow.credit_amount = existingLedgerRow.credit_amount ?? edit.credit_amount ?? 0;
           existingLedgerRow.is_refund = direction === 'refund' || signedPayment < -0.01;
+          existingLedgerRow.is_same_day_edit = existingLedgerRow.is_same_day_edit === true || edit.is_same_day_edit === true;
           if (!existingLedgerRow.created_at) existingLedgerRow.created_at = edit.date;
           existingLedgerRow.sale_date = existingLedgerRow.sale_date || originalDate;
           existingLedgerRow.original_payment_mode = existingLedgerRow.original_payment_mode || originalTender;
@@ -1911,6 +1912,7 @@ class SalesController extends BaseController {
             credit_amount: Number(edit.credit_amount) || 0,
             is_refund: direction === 'refund' || signedPayment < -0.01,
             event_type: direction || 'balance_adjustment',
+            is_same_day_edit: edit.is_same_day_edit === true,
             created_at: edit.date,
             sale_date: originalDate,
             original_payment_mode: originalTender,
@@ -1935,7 +1937,7 @@ class SalesController extends BaseController {
         else if (direction === 'collection') amount = Math.abs(amount);
         return roundToTwo(amount);
       };
-      const adjustmentTimeZone = branchDoc.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC';
+      const adjustmentTimeZone = branchDoc.time_zone || branchDoc.timezone || 'Africa/Algiers';
       const sameCalendarDate = (left, right) => {
         const leftTime = adjustmentEventTime(left);
         const rightTime = adjustmentEventTime(right);
