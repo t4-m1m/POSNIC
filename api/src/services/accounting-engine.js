@@ -147,7 +147,7 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
     map.set(normalized, row);
   };
   for (const sale of sales) {
-    const events = Array.isArray(sale.payments) ? sale.payments : null;
+    const events = Array.isArray(sale.payments) && sale._replace_payment_events !== true ? sale.payments : null;
     if (events && events.length) {
       for (const event of events) {
         const origin = event.origin && typeof event.origin === 'object' ? event.origin : {};
