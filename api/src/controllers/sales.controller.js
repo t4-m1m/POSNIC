@@ -2013,13 +2013,16 @@ class SalesController extends BaseController {
             : []);
         const priceDelta = editPriceDelta(row);
         const sign = Number.isFinite(priceDelta) && priceDelta < -0.009 ? -1 : 1;
+        const hasSignedTenderDeltas = Boolean(source && typeof source === 'object' &&
+          !Array.isArray(source) && Object.values(source).some(value => auditNumber(value) < -0.009));
         return entries.flatMap(([method, rawAmount]) => {
           const tender = accountingEngine.normalizeTenderName(method);
-          const amount = Math.max(0, auditNumber(rawAmount));
+          const signedTenderAmount = auditNumber(rawAmount);
+          const amount = Math.abs(signedTenderAmount);
           if (amount <= 0.009 || tender === 'Crédit' || tender === 'Credit') return [];
           return [{
             payment_mode: tender,
-            sale_payment: roundToTwo(sign * amount),
+            sale_payment: roundToTwo(hasSignedTenderDeltas ? signedTenderAmount : sign * amount),
             date: row.created_at ?? row.date ?? row.updated_at,
             is_edit_adjustment: true,
             sale_id: row.sale_id,
