@@ -1438,6 +1438,8 @@ const processSale = async (
         last_edit_adjustment: {
           amount: Math.abs(editAdjustmentAmount),
           signed_amount: editAdjustmentAmount,
+          old_total: editPreviousTotal,
+          new_total: Number(salesTotalForDoc) || 0,
           method: editAdjustmentPaymentAmount === 0 ? 'Credit' : editAdjustmentMethod,
           payment_amount: editAdjustmentPaymentAmount,
           payments: editAdjustmentPayments,
@@ -1445,6 +1447,27 @@ const processSale = async (
           direction: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 || editAdjustmentCreditAmount > 0.009 ? 'collection' : 'balance_adjustment',
           date: editRecordedAt,
         },
+        // Keep the complete append-only edit history on the synced sale
+        // document. The local sale_edit_adjustments ledger remains the
+        // operational index, while this mirror lets another authorized till
+        // reconstruct every dated difference after sales sync.
+        edit_adjustment_history: [
+          ...(Array.isArray(existingSale?.edit_adjustment_history) ? existingSale.edit_adjustment_history : []),
+          ...(Math.abs(editAdjustmentAmount) >= 0.01 ? [{
+            amount: Math.abs(editAdjustmentAmount),
+            signed_amount: editAdjustmentAmount,
+            old_total: editPreviousTotal,
+            new_total: Number(salesTotalForDoc) || 0,
+            payment_mode: editAdjustmentPaymentAmount === 0 ? (editAdjustmentMethod || 'Credit') : editAdjustmentMethod,
+            payment_amount: editAdjustmentPaymentAmount,
+            payment_breakdown: editAdjustmentPayments,
+            credit_amount: editAdjustmentCreditAmount,
+            event_type: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 || editAdjustmentCreditAmount > 0.009 ? 'collection' : 'balance_adjustment',
+            is_refund: editAdjustmentPaymentAmount < -0.01,
+            created_at: editRecordedAt,
+            sale_date: existingSale?.date || existingSale?.created_date || existingSale?.sale_original_snapshot?.date || null,
+          }] : []),
+        ],
       } : {}),
       ...(id !== '' ? { sale_original_snapshot: existingSale?.sale_original_snapshot || {
         date: existingSale?.date || existingSale?.created_date || mongo_date,
