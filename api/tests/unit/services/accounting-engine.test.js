@@ -240,6 +240,9 @@ describe('catalogue-authoritative return costs', () => {
       catalogueCosts: new Map(),
     });
     expect(result.costComplete).toBe(false);
+    // A stale return-ticket cost must never replace the missing current
+    // Catalogue company_price.
+    expect(result.cost).toBe(0);
   });
 });
 
