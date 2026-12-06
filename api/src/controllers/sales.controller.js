@@ -1787,7 +1787,7 @@ class SalesController extends BaseController {
       }).project({
         _id: 1, sales_id: 1, date: 1, created_date: 1, payment_mode: 1, payment_method: 1,
         payment_status: 1, payment_pending: 1, paid_amount: 1,
-        sale_original_snapshot: 1, last_edit_adjustment: 1,
+        sale_original_snapshot: 1, last_edit_adjustment: 1, edit_adjustment_history: 1,
       }).toArray();
       const adjustmentEventTime = value => {
         if (!value) return NaN;
@@ -1824,11 +1824,51 @@ class SalesController extends BaseController {
           row.original_paid_amount = row.original_paid_amount ?? originalPaidAmount;
         }
 
+        // Sales sync is the cross-installation authority. Rehydrate every
+        // dated edit event from the synced sale history when the local
+        // operational ledger row has not arrived on this till yet.
+        for (const history of Array.isArray(sale.edit_adjustment_history) ? sale.edit_adjustment_history : []) {
+          const historyDate = history.created_at ?? history.date;
+          const historyTime = adjustmentEventTime(historyDate);
+          if (!Number.isFinite(historyTime) || historyTime < adjustmentPeriodStart || historyTime >= adjustmentPeriodEnd) continue;
+          const existingEvent = editAdjustmentRows.find(row =>
+            String(row.sale_id || '') === saleId &&
+            Math.abs(adjustmentEventTime(row.created_at ?? row.date ?? row.updated_at) - historyTime) < 1000
+          );
+          if (existingEvent) {
+            existingEvent.payment_breakdown = existingEvent.payment_breakdown || history.payment_breakdown || history.payments || {};
+            existingEvent.credit_amount = existingEvent.credit_amount ?? history.credit_amount ?? 0;
+            existingEvent.sale_date = existingEvent.sale_date || history.sale_date || originalDate;
+            continue;
+          }
+          editAdjustmentRows.push({
+            sale_id: saleId,
+            sales_id: sale.sales_id || '',
+            amount: Number(history.signed_amount ?? history.amount) || 0,
+            signed_amount: Number(history.signed_amount ?? history.amount) || 0,
+            old_total: history.old_total,
+            new_total: history.new_total,
+            payment_mode: history.payment_mode || history.method || 'Credit',
+            payment_amount: Number(history.payment_amount) || 0,
+            payment_breakdown: history.payment_breakdown || history.payments || {},
+            credit_amount: Number(history.credit_amount) || 0,
+            event_type: history.event_type || history.direction || 'balance_adjustment',
+            is_refund: history.is_refund === true,
+            created_at: historyDate,
+            sale_date: history.sale_date || originalDate,
+            original_payment_mode: originalTender,
+            original_payment_status: originalPaymentStatus,
+            original_payment_pending: originalPaymentPending,
+            original_paid_amount: originalPaidAmount,
+            _synced_history_fallback: true,
+          });
+        }
+
         const edit = sale.last_edit_adjustment;
         if (!edit) continue;
         const eventTime = adjustmentEventTime(edit.date);
         if (!Number.isFinite(eventTime) || eventTime < adjustmentPeriodStart || eventTime >= adjustmentPeriodEnd) continue;
-        const existingLedgerRow = editAdjustmentLedgerRows.find(row =>
+        const existingLedgerRow = editAdjustmentRows.find(row =>
           String(row.sale_id || '') === saleId &&
           Math.abs(adjustmentEventTime(row.created_at ?? row.date ?? row.updated_at) - eventTime) < 1000
         );
@@ -1845,6 +1885,8 @@ class SalesController extends BaseController {
         if (existingLedgerRow) {
           existingLedgerRow.payment_mode = method;
           existingLedgerRow.payment_amount = signedPayment;
+          existingLedgerRow.payment_breakdown = existingLedgerRow.payment_breakdown || edit.payments || {};
+          existingLedgerRow.credit_amount = existingLedgerRow.credit_amount ?? edit.credit_amount ?? 0;
           existingLedgerRow.is_refund = direction === 'refund' || signedPayment < -0.01;
           if (!existingLedgerRow.created_at) existingLedgerRow.created_at = edit.date;
           existingLedgerRow.sale_date = existingLedgerRow.sale_date || originalDate;
@@ -1856,6 +1898,8 @@ class SalesController extends BaseController {
             amount: Number(edit.signed_amount ?? edit.amount) || 0,
             payment_mode: method,
             payment_amount: signedPayment,
+            payment_breakdown: edit.payments || {},
+            credit_amount: Number(edit.credit_amount) || 0,
             is_refund: direction === 'refund' || signedPayment < -0.01,
             event_type: direction || 'balance_adjustment',
             created_at: edit.date,
