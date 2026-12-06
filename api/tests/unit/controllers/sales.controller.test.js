@@ -1106,7 +1106,11 @@ describe('SalesController', () => {
       try {
         const res = mockRes();
         await ctrl.dailySalesReports(mockReq({ query: q }), res);
-        const data = res.json.mock.calls[0][0].data;
+        const response = res.json.mock.calls[0][0];
+        if (response.type !== 'success') {
+          throw new Error(`dailySalesReports failed in positive edit fixture: ${JSON.stringify(response)}`);
+        }
+        const data = response.data;
         expect(data.sales_cash_total).toBe(100);
         expect(data.sales_total).toBe(125);
         expect(data.gross_sales_total).toBe(125);
