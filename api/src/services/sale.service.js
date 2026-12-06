@@ -1893,50 +1893,15 @@ const processSale = async (
     const salePrefixedId =
       id === '' ? prefixId : existingSale && existingSale.sales_id ? existingSale.sales_id : '';
 
-    // A sale edit keeps the original bill date and records only the price
-    // difference on the date of this edit. Daily reports use the immutable
-    // first-edit snapshot plus these dated deltas.
+    // A sale edit keeps the original bill date and records the signed
+    // invoice-price difference as an event on the modification date.
+    // Merchandise cost is never stored or adjusted here; daily COGS reads
+    // current Catalogue company_price × the sale's current item quantities.
     if (id !== '') {
       const previousTotal = Math.max(0, round2(Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2));
       const nextTotal = Number(salesTotalForDoc) || 0;
       const adjustment = round2(nextTotal - previousTotal, 2);
-      // Prefer the stored ticket-level COGS total, but reconstruct it from
-      // its own line snapshot when older tickets did not persist that header.
-      // A unit buying price is multiplied by the sold quantity; an explicit
-      // line total always wins. This avoids marking an entire edit day
-      // "Indisponible" merely because a legacy header field was absent.
-      const calculateCatalogueLinesCost = async (lines) => {
-        if (!Array.isArray(lines) || !lines.length) return null;
-        const cache = new Map();
-        let total = 0;
-        for (const line of lines) {
-          const qty = Number(line?.item_quantity ?? line?.quantity ?? line?.qty);
-          if (!Number.isFinite(qty) || qty < 0) return null;
-          const rawId = line?.item_id ?? line?.item ?? line?._id ?? line?.id;
-          const itemId = rawId && typeof rawId === 'object'
-            ? String(rawId._id || rawId.id || rawId)
-            : String(rawId || '');
-          if (!itemId) return null;
-          if (!cache.has(itemId)) {
-            try { cache.set(itemId, await itemRepository.findItemById(itemId)); }
-            catch (_) { cache.set(itemId, null); }
-          }
-          const catalogueItem = cache.get(itemId);
-          if (!catalogueItem) return null;
-          // Exactly the Catalogue's displayed value: company_price || purchase_cost_dzd.
-          const rawCost = catalogueItem.company_price || catalogueItem.purchase_cost_dzd;
-          const unitCost = Number(rawCost ?? 0);
-          if (!Number.isFinite(unitCost) || unitCost < 0) return null;
-          total += unitCost * qty;
-        }
-        return round2(total, 2);
-      };
-      const oldCostTotal = await calculateCatalogueLinesCost(existingSale?.items);
-      const newCostTotal = await calculateCatalogueLinesCost(itemsale);
-      const costAdjustment = oldCostTotal !== null && Number.isFinite(oldCostTotal) && newCostTotal !== null
-        ? round2(newCostTotal - oldCostTotal, 2)
-        : null;
-      if (Math.abs(adjustment) >= 0.01 || (costAdjustment !== null && Math.abs(costAdjustment) >= 0.01) || costAdjustment === null) {
+      if (Math.abs(adjustment) >= 0.01) {
         const adjustmentDb = await BaseModel.getDb();
         await adjustmentDb.collection('sale_edit_adjustments').updateOne(
           { sale_id: saleId, old_total: previousTotal, new_total: nextTotal, created_at: editRecordedAt },
@@ -1949,10 +1914,6 @@ const processSale = async (
             new_total: nextTotal,
             amount: adjustment,
             receivable_adjustment: editReceivableAdjustment,
-            old_cost_total: oldCostTotal,
-            new_cost_total: newCostTotal,
-            cost_adjustment: costAdjustment,
-            cost_data_complete: costAdjustment !== null,
             payment_mode: editAdjustmentPaymentAmount === 0 ? 'Credit' : editAdjustmentMethod,
             payment_amount: editAdjustmentPaymentAmount,
             event_type: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 ? 'collection' : 'balance_adjustment',
