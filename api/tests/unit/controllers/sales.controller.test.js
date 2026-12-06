@@ -1232,7 +1232,7 @@ describe('SalesController', () => {
       }
     });
 
-    test('keeps an earlier-sale cash difference when a different sale is replaced on the same day', async () => {
+    test('counts a cash sale modification once while a same-day replacement preserves prior differences', async () => {
       const editRows = [
         {
           sale_id: 'sale-from-yesterday', amount: 2500, old_total: 4500, new_total: 7000,
