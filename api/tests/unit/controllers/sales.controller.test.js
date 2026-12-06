@@ -1226,7 +1226,7 @@ describe('SalesController', () => {
       }
     });
 
-    test('counts same-day F2 replacement once and excludes it from modification differences', async () => {
+    test('counts a cash sale modification once for same-day replacement without modification difference', async () => {
       const editRow = {
         sale_id: 'same-day-sale', amount: 4000, signed_amount: 4000,
         old_total: 6600, new_total: 10600, payment_mode: 'Cash',
