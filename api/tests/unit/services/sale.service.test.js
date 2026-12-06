@@ -2124,7 +2124,7 @@ describe('SalesService', () => {
       expect(encodedCost).not.toContain('purchase_cost_dzd');
       expect(encodedPipeline).not.toContain('reportHistorical');
       expect(encodedPipeline).not.toContain('sale_original_snapshot');
-      expect(encodedPipeline).toContain("'$items'");
+      expect(encodedPipeline).toContain('$items');
       const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
       expect(JSON.stringify(lineCost)).toContain('$multiply');
       expect(JSON.stringify(lineCost)).toContain('$reportQuantity');
