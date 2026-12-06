@@ -2096,30 +2096,31 @@ class SalesController extends BaseController {
         count_sales: data.count_sales,
       }));
 
-      // sale_original_total preserves the discounted invoice amount before returns. Use it
-      // as the invoice base, then subtract returns on their actual return date below;
-      // sales_total is already reduced by the return workflow and would double-subtract.
+      // The original ticket snapshot is the revenue baseline. Returns/refunds
+      // and negative ticket edits are tracked separately and never reduce sales.
+      // Ventes nettes is always Ventes brutes - Remises.
       const itemDiscountTotal = roundToTwo(productDetails.reduce((sum, item) => sum + auditNumber(item.product_discount), 0));
-      // A ticket edit never rewrites sales revenue or moves it to the edit day.
-      // Revenue stays on the original sale date; the signed edit delta belongs
-      // to the cash reconciliation only. COGS remains separately adjusted from
-      // the validated old/new item-cost snapshots below.
-      let salesNetTotal = roundToTwo(salesPayments.reduce((sum, saleDoc) => {
-        // Use the immutable first-edit snapshot as the baseline, not the
-        // currently edited ticket total. Dated signed edit events are added
-        // separately below exactly once on their modification date.
+      const baseSalesNetTotal = roundToTwo(salesPayments.reduce((sum, saleDoc) => {
         const snapshot = saleDoc.sale_original_snapshot && typeof saleDoc.sale_original_snapshot === 'object'
           ? saleDoc.sale_original_snapshot : {};
         const original = snapshot.sales_total ?? snapshot.total ?? saleDoc.sale_original_total;
         const rawInvoiceBase = original !== null && original !== undefined && original !== ''
           ? auditNumber(original)
           : auditNumber(saleDoc.sales_total ?? saleDoc.total) + auditNumber(saleDoc.items_return_total ?? saleDoc.return_total);
-        // Sales totals are merchandise-only. Carrier fees are stored for the
-        // ZR bordereau and must not change revenue or cash-close sales.
+        // Carrier fees are stored for the ZR bordereau and never enter sales.
         return sum + rawInvoiceBase;
       }, 0));
       const discountTotal = roundToTwo(itemDiscountTotal + totalSaleExtraDiscount);
-      grossProfitTotal = Number.isFinite(Number(salesNetTotal)) && Number.isFinite(Number(costOfGoodsTotal)) ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null;
+      // Keep legitimate positive price increases in gross sales. A negative
+      // modification is a separately reported adjustment, not a sales deduction.
+      const positiveEditAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
+        const amount = editPriceDelta(row);
+        return sum + (Number.isFinite(amount) && amount > 0 ? amount : 0);
+      }, 0));
+      const grossSalesTotal = roundToTwo(baseSalesNetTotal + positiveEditAdjustmentTotal + discountTotal);
+      let salesNetTotal = roundToTwo(grossSalesTotal - discountTotal);
+      grossProfitTotal = Number.isFinite(Number(salesNetTotal)) && Number.isFinite(Number(costOfGoodsTotal))
+        ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null;
 
       const timeZone = branchDoc.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC';
 
@@ -2160,26 +2161,17 @@ class SalesController extends BaseController {
       const returnAdjustmentTotal = returnSummary.amount;
       let salesDataComplete = salesPayments.every(sale => {
         const total = sale.sales_total ?? sale.total;
-        const original = sale.sale_original_total;
-        const returned = sale.items_return_total ?? sale.return_total;
-        return total !== null && total !== undefined && total !== '' && Number.isFinite(parseAuditNumber(total)) && parseAuditNumber(total) >= 0 &&
-          (original === null || original === undefined || original === '' || (Number.isFinite(parseAuditNumber(original)) && parseAuditNumber(original) >= 0)) &&
-          (returned === null || returned === undefined || returned === '' || (Number.isFinite(parseAuditNumber(returned)) && parseAuditNumber(returned) >= 0));
-      }) && editAdjustmentRows.every(row => Number.isFinite(editPriceDelta(row)));
-      // Sales-price edit events do not modify merchandise cost. COGS is
-      // calculated independently from current Catalogue company_price × qty.
-      if (returnAdjustmentTotal > 0) {
-        // A return affects the sale/refund value, never merchandise cost.
-        salesNetTotal = roundToTwo(salesNetTotal - returnAdjustmentTotal);
-      }
-      // Attribute the signed price difference to the date of the edit. This
-      // applies to increases and decreases, and works for same-day edits too:
-      // salesPayments carries the first-edit snapshot as its baseline.
-      salesNetTotal = roundToTwo(salesNetTotal + editAdjustmentTotal);
-      // Do not publish catalogue-cost estimates or incomplete return/edit
-      // adjustments as the official historical COGS total.
+        const snapshot = sale.sale_original_snapshot && typeof sale.sale_original_snapshot === 'object'
+          ? sale.sale_original_snapshot : {};
+        const original = snapshot.sales_total ?? snapshot.total ?? sale.sale_original_total;
+        const revenueBase = original !== null && original !== undefined && original !== '' ? original : total;
+        return revenueBase !== null && revenueBase !== undefined && revenueBase !== '' &&
+          Number.isFinite(parseAuditNumber(revenueBase)) && parseAuditNumber(revenueBase) >= 0;
+      });
+      // Returns and negative edits remain separate movements. Neither may
+      // reduce Ventes nettes; that value is derived only from gross less discounts.
+      // COGS is independently calculated from current Catalogue company_price × qty.
       if (!costDataComplete) costOfGoodsTotal = null;
-      const grossSalesTotal = roundToTwo(salesNetTotal + returnAdjustmentTotal + discountTotal);
       // F6 is recognized as one complete sale on its final settlement day.
       // Earlier deposits remain in the versement ledger for customer balances,
       // but they must never create sales/cash turnover on their collection date.
@@ -2389,9 +2381,8 @@ class SalesController extends BaseController {
         })
       );
       const outstandingDataComplete = outstandingResult.complete && futureReturnEvents.length === 0 && returnHistoryComplete;
-      // The historical return audit is only available after the linked sale records are loaded.
-      // Apply it before using completeness to decide whether cost/profit figures are trustworthy.
-      salesDataComplete = salesDataComplete && returnHistoryComplete && returnSummary.complete;
+      // Return-ledger completeness affects outstanding-credit reconstruction only.
+      // It cannot invalidate the Ventes brutes − Remises calculation or COGS.
       if (!salesDataComplete) {
         costDataComplete = false;
         costOfGoodsTotal = null;
@@ -2820,9 +2811,9 @@ class SalesController extends BaseController {
           branch_id: String(branchObjectId),
         },
         calculations: [
-          { key: 'gross_sales_total', label: 'Ventes brutes', formula: 'Ventes nettes + remises accordées + retours nets de la période. Les modifications de ticket ne réécrivent pas le chiffre d’affaires de la vente d’origine.', result: grossSalesTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sales.items', 'sales.items_return'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['L’historique des retours ou des ventes contient des données incomplètes.'] },
+          { key: 'gross_sales_total', label: 'Ventes brutes', formula: 'Montant brut des ventes d’origine + hausses positives de modification + remises. Les retours et baisses de modification restent des mouvements séparés.', result: grossSalesTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sale_edit_adjustments'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les montants bruts des ventes sont incomplets.'] },
           { key: 'discount_total', label: 'Remises accordées', formula: 'Remises de lignes + remises panier / coupon enregistrées.', result: discountTotal, sources: ['sales.items', 'sales.extra_discount', 'sales.sale_extra_discount'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les remises historiques sont incomplètes.'] },
-          { key: 'sales_total', label: 'Ventes nettes', formula: 'Ventes brutes − remises − retours. Les écarts de modification sont exclus du chiffre d’affaires et restent affectés à la caisse.', result: salesNetTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sales.items_return'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['L’historique des retours ou des ventes contient des données incomplètes.'] },
+          { key: 'sales_total', label: 'Ventes nettes', formula: 'Ventes brutes − remises. Les retours et baisses de modification sont affichés séparément et ne réduisent pas ce total.', result: salesNetTotal, rows: salesCount, sources: ['sales.sale_original_snapshot', 'sales.sale_original_total', 'sales.items', 'sale_edit_adjustments[positive delta]'], complete: salesDataComplete, warnings: salesDataComplete ? [] : ['Les montants des ventes ou remises sont incomplets.'] },
           { key: 'sales_count', label: 'Nombre de ventes', formula: 'Nombre de tickets de vente comptabilisés dans la période.', result: salesCount, sources: ['sales'], complete: true, warnings: [] },
           { key: 'expenses_total', label: 'Dépenses', formula: 'Somme des dépenses de type débit sur la période, hors entrées de fonds.', result: expensesTotal, components: { count: expensesCount }, sources: ['expenses.amount', 'expenses.type', 'expenses.date'], complete: expenseDataComplete, warnings: expenseDataComplete ? [] : ['Une dépense possède un montant invalide.'] },
           { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
