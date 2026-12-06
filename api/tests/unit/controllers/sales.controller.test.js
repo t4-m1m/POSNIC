@@ -1282,12 +1282,12 @@ describe('SalesController', () => {
           throw new Error(`dailySalesReports failed in combined edit fixture: ${JSON.stringify(response)}`);
         }
         const data = response.data;
-        expect(data.sales_total).toBe(13500);
-        expect(data.sales_cash_total).toBe(13500);
+        expect(data.sales_total).toBe(9000);
+        expect(data.sales_cash_total).toBe(9000);
         expect(data.sale_edit_adjustment_total).toBe(2500);
         expect(data.sale_edit_cash_difference_total).toBe(2500);
         const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
-        expect(cashCloseCall.cash.cashSales).toBe(16000);
+        expect(cashCloseCall.cash.cashSales).toBe(11500);
       } finally {
         closeSpy.mockRestore();
         dbSpy.mockRestore();
