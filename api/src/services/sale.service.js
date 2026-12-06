@@ -1400,7 +1400,7 @@ const processSale = async (
     const editAdjustmentAmount = id !== '' ? round2(Number(salesTotalForDoc || 0) - editPreviousTotal, 2) : 0;
     const editRecordedAt = id !== '' ? new Date() : mongo_date;
     const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || process.env.DEFAULT_TIMEZONE || 'UTC';
-    const originalSaleDateForEdit = existingSale?.date || existingSale?.created_date || existingSale?.sale_original_snapshot?.date || null;
+    const originalSaleDateForEdit = existingSale?.sale_original_snapshot?.date || existingSale?.sale_original_snapshot?.created_date || existingSale?.date || existingSale?.created_date || null;
     const editIsSameCalendarDay = id !== '' && originalSaleDateForEdit &&
       Number.isFinite(new Date(originalSaleDateForEdit).getTime()) &&
       new Intl.DateTimeFormat('en-CA', { timeZone: editTimeZone }).format(new Date(originalSaleDateForEdit)) ===
@@ -1448,7 +1448,7 @@ const processSale = async (
 
     const updateData = {
       // Core PHP ordering
-      date: id === '' ? mongo_date : (existingSale?.date || existingSale?.created_date || mongo_date),
+      date: id === '' ? mongo_date : (originalSaleDateForEdit || existingSale?.date || existingSale?.created_date || mongo_date),
       ...(id !== '' ? {
         last_edit_adjustment: {
           amount: Math.abs(editAdjustmentAmount),
@@ -1479,7 +1479,7 @@ const processSale = async (
             )) ? [{
               ...existingSale.last_edit_adjustment,
               created_at: existingSale.last_edit_adjustment.date || existingSale.last_edit_adjustment.created_at,
-              sale_date: existingSale.date || existingSale.created_date || existingSale.sale_original_snapshot?.date || null,
+              sale_date: existingSale.sale_original_snapshot?.date || existingSale.sale_original_snapshot?.created_date || existingSale.date || existingSale.created_date || null,
             }] : []),
           ...(Math.abs(editAdjustmentAmount) >= 0.01 || hasTenderAdjustment ? [{
             amount: Math.abs(editAdjustmentAmount),
@@ -1495,7 +1495,7 @@ const processSale = async (
             is_refund: editAdjustmentAmount < -0.01,
             is_same_day_edit: editIsSameCalendarDay === true,
             created_at: editRecordedAt,
-            sale_date: existingSale?.date || existingSale?.created_date || existingSale?.sale_original_snapshot?.date || null,
+            sale_date: originalSaleDateForEdit,
           }] : []),
         ],
       } : {}),
