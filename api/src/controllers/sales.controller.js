@@ -2733,23 +2733,35 @@ class SalesController extends BaseController {
         const storedPayment = Number(row.payment_amount);
         const breakdown = row.payment_breakdown || row.payments;
         const hasBreakdown = breakdown && typeof breakdown === 'object' && !Array.isArray(breakdown);
-        const cashAmount = hasBreakdown
-          ? Object.entries(breakdown).reduce((sum, [method, amount]) =>
-              sum + (accountingEngine.isCashTender(method) ? Math.max(0, auditNumber(amount)) : 0), 0)
-          : 0;
+        const cashBreakdownValues = hasBreakdown
+          ? Object.entries(breakdown).filter(([method]) => accountingEngine.isCashTender(method)).map(([, amount]) => auditNumber(amount))
+          : [];
+        const cashAmount = cashBreakdownValues.reduce((sum, amount) => sum + amount, 0);
+        const hasSignedCashDelta = cashBreakdownValues.some(amount => amount < -0.009);
         const hasExplicitPayment = Number.isFinite(storedPayment) && Math.abs(storedPayment) >= 0.01;
+        const explicitCreditAmount = Math.max(0, auditNumber(row.credit_amount ?? row.edit_adjustment_credit_amount ?? 0));
+        const rowTender = accountingEngine.normalizeTenderName(row.payment_mode || row.method || '');
+        const hasCreditBreakdown = hasBreakdown && Object.entries(breakdown).some(([method, amount]) =>
+          ['CREDIT', 'CRÉDIT'].includes(accountingEngine.normalizeTenderName(method).toUpperCase()) &&
+          Math.abs(auditNumber(amount)) > 0.009
+        );
+        const isExplicitCreditOnly = explicitCreditAmount > 0.009 ||
+          ['CREDIT', 'CRÉDIT'].includes(rowTender.toUpperCase()) ||
+          (hasCreditBreakdown && Math.abs(cashAmount) <= 0.009);
         const tender = hasBreakdown
-          ? (cashAmount > 0.009 ? 'CASH' : accountingEngine.normalizeTenderName(row.payment_mode || row.original_payment_mode))
-          : accountingEngine.normalizeTenderName(
+          ? (Math.abs(cashAmount) > 0.009 ? 'CASH' : hasCreditBreakdown ? 'Crédit' : accountingEngine.normalizeTenderName(row.payment_mode || row.original_payment_mode))
+          : (isExplicitCreditOnly ? 'Crédit' : accountingEngine.normalizeTenderName(
               hasExplicitPayment ? row.payment_mode : (row.original_payment_mode || row.payment_mode)
-            );
+            ));
         let signedAmount = 0;
         if (hasBreakdown) {
           const priceDelta = editPriceDelta(row);
           const directionSign = Number.isFinite(priceDelta) && Math.abs(priceDelta) >= 0.01
             ? Math.sign(priceDelta)
             : (row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund' ? -1 : 1);
-          signedAmount = directionSign * cashAmount;
+          signedAmount = hasSignedCashDelta ? cashAmount : directionSign * cashAmount;
+        } else if (isExplicitCreditOnly) {
+          signedAmount = 0;
         } else if (hasExplicitPayment) {
           const priceDelta = editPriceDelta(row);
           const directionSign = Number.isFinite(priceDelta) && Math.abs(priceDelta) >= 0.01
@@ -2763,7 +2775,7 @@ class SalesController extends BaseController {
           const originalWasPaid = String(row.original_payment_status || '').toLowerCase() === 'paid' ||
             (Number.isFinite(originalPaidAmount) && originalPaidAmount > 0 &&
               Number.isFinite(originalPending) && originalPending <= 0.01);
-          if (tender === 'CASH' && originalWasPaid) {
+          if (tender === 'CASH' && !isExplicitCreditOnly && originalWasPaid) {
             const rawDelta = editPriceDelta(row);
             signedAmount = Number.isFinite(rawDelta) ? rawDelta : 0;
           }
