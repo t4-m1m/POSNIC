@@ -1126,10 +1126,27 @@ describe('SalesController', () => {
         is_refund: true, sale_date: '2025-01-10T10:00:00.000Z',
         created_at: '2025-01-15T12:00:00.000Z',
       };
+      const returnedSale = {
+        sales_id: 'sale-edited-today',
+        items_return: [{
+          returnArray: {
+            returnDate: '2025-01-15T11:00:00.000Z',
+            itemsTotalAmount: 2000,
+            returnValue: [{ item_quantity: 1 }],
+          },
+        }],
+      };
       const db = {
-        collection: jest.fn((name) => Object.assign(emptyCollection(), name === 'sale_edit_adjustments'
-          ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
-          : {})),
+        collection: jest.fn((name) => Object.assign(emptyCollection(),
+          name === 'sale_edit_adjustments'
+            ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
+            : name === 'sales'
+              ? { find: jest.fn((filter) => ({
+                  toArray: async () => filter?.items_return ? [returnedSale] : [],
+                  project() { return this; },
+                })) }
+              : {}
+        )),
       };
       const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
       const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
@@ -1148,12 +1165,17 @@ describe('SalesController', () => {
         const res = mockRes();
         await ctrl.dailySalesReports(mockReq({ query: q }), res);
         const data = res.json.mock.calls[0][0].data;
-        expect(data.sales_total).toBe(10400);
-        expect(data.gross_sales_total).toBe(10400);
+        expect(data.sales_total).toBe(15400);
+        expect(data.gross_sales_total).toBe(15400);
+        expect(data.discount_total).toBe(0);
+        expect(data.return_adjustment_total).toBe(2000);
         expect(data.cost_of_goods_total).toBe(460);
-        expect(data.gross_profit_total).toBe(9940);
+        expect(data.gross_profit_total).toBe(14940);
         expect(data.sale_edit_adjustment_total).toBe(-5000);
         expect(data.sale_edit_cash_difference_total).toBe(-5000);
+        const salesFormula = data.calculation_audit.calculations.find(row => row.key === 'sales_total');
+        expect(salesFormula.formula).toBe('Ventes brutes − remises. Les retours et baisses de modification sont affichés séparément et ne réduisent pas ce total.');
+        expect(data.sales_total).toBe(data.gross_sales_total - data.discount_total);
         expect(data.sales_cash_total).toBe(15400);
         const cashCloseCall = accountingEngine.calculateDailyClose.mock.calls[accountingEngine.calculateDailyClose.mock.calls.length - 1]?.[0];
         expect(cashCloseCall?.cash?.cashSales).toBe(10400);
@@ -1193,8 +1215,8 @@ describe('SalesController', () => {
         const res = mockRes();
         await ctrl.dailySalesReports(mockReq({ query: q }), res);
         const data = res.json.mock.calls[0][0].data;
-        expect(data.sales_total).toBe(10400);
-        expect(data.gross_sales_total).toBe(10400);
+        expect(data.sales_total).toBe(15400);
+        expect(data.gross_sales_total).toBe(15400);
         expect(data.sales_cash_total).toBe(10400);
         expect(data.sale_edit_cash_difference_total).toBe(0);
         const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
