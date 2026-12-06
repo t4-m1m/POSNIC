@@ -1232,6 +1232,68 @@ describe('SalesController', () => {
       }
     });
 
+    test('keeps an earlier-sale cash difference when a different sale is replaced on the same day', async () => {
+      const editRows = [
+        {
+          sale_id: 'sale-from-yesterday', amount: 2500, old_total: 4500, new_total: 7000,
+          payment_mode: 'Cash', payment_amount: 2500, event_type: 'collection',
+          sale_date: '2025-01-10T10:00:00.000Z',
+          created_at: '2025-01-15T11:00:00.000Z',
+        },
+        {
+          sale_id: 'sale-from-today', amount: 4500, old_total: 4500, new_total: 9000,
+          payment_mode: 'Cash', payment_amount: 4500, event_type: 'collection',
+          sale_date: '2025-01-15T09:00:00.000Z',
+          created_at: '2025-01-15T12:00:00.000Z',
+        },
+      ];
+      const db = {
+        collection: jest.fn((name) => Object.assign(emptyCollection(),
+          name === 'sale_edit_adjustments'
+            ? { find: jest.fn(() => ({ toArray: async () => editRows, project() { return this; } })) }
+            : {}
+        )),
+      };
+      const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
+      salesService.getDailySalesReportAggregates.mockResolvedValue({
+        productAgg: [], paymentAgg: [],
+        salesPayments: [
+          {
+            sales_total: 4500, total: 4500, date: '2025-01-10T10:00:00.000Z',
+            sale_original_snapshot: { sales_total: 4500, total: 4500, payment_mode: 'Cash', payment_status: 'Paid', payment_pending: 0 },
+            payment_mode: 'Cash', payment_status: 'Paid', multi_payment: { Cash: 4500 }, items: [],
+          },
+          {
+            sales_total: 9000, total: 9000, sale_original_total: 4500,
+            date: '2025-01-15T09:00:00.000Z',
+            last_edit_adjustment: { date: '2025-01-15T12:00:00.000Z' },
+            sale_original_snapshot: { sales_total: 4500, total: 4500, payment_mode: 'Cash', payment_status: 'Paid', payment_pending: 0 },
+            payment_mode: 'Cash', payment_status: 'Paid', multi_payment: { Cash: 9000 }, items: [],
+          },
+        ],
+        taxAgg: [], cancellationAgg: [],
+      });
+      try {
+        const res = mockRes();
+        await ctrl.dailySalesReports(mockReq({ query: q }), res);
+        const response = res.json.mock.calls[0][0];
+        if (response.type !== 'success') {
+          throw new Error(`dailySalesReports failed in combined edit fixture: ${JSON.stringify(response)}`);
+        }
+        const data = response.data;
+        expect(data.sales_total).toBe(13500);
+        expect(data.sales_cash_total).toBe(13500);
+        expect(data.sale_edit_adjustment_total).toBe(2500);
+        expect(data.sale_edit_cash_difference_total).toBe(2500);
+        const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
+        expect(cashCloseCall.cash.cashSales).toBe(16000);
+      } finally {
+        closeSpy.mockRestore();
+        dbSpy.mockRestore();
+      }
+    });
+
     test('recognizes a settled F6 sale as revenue but never double-counts it as a normal tender', async () => {
       salesService.getDailySalesReportAggregates.mockResolvedValue({
         productAgg: [{ subtotal: 200, totalAmount: 200, totalQty: 2, totalCompanyPrice: 80 }],
