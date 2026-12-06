@@ -1958,7 +1958,7 @@ class SalesController extends BaseController {
       // Same-day edits replace the original contribution. Only edits made to
       // tickets from a strictly earlier calendar day affect the adjustment.
       const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
-        if (!isEarlierSaleEditRow(row)) return sum;
+        if (row.is_same_day_edit === true || !isEarlierSaleEditRow(row)) return sum;
         const amount = editPriceDelta(row);
         return sum + (Number.isFinite(amount) ? amount : 0);
       }, 0));
@@ -2013,18 +2013,19 @@ class SalesController extends BaseController {
         const metadata = saleEditMetadata.get(String(saleDoc._id || ''));
         if (!metadata) return [saleDoc];
         const originalTime = adjustmentEventTime(metadata.sale_date);
-        const lastEditTime = adjustmentEventTime(metadata.last_edit_date);
-        if (!Number.isFinite(originalTime) || !Number.isFinite(lastEditTime)) return [saleDoc];
-        const originalDay = calendarDayKey(metadata.sale_date);
-        const lastEditDay = calendarDayKey(metadata.last_edit_date);
-        // A same-day edit replaces the sale's payment split in normal totals.
-        if (!originalDay || !lastEditDay || lastEditDay <= originalDay) return [saleDoc];
-        // For an earlier-day ticket, include its immutable original payment
-        // only when this report window contains the original sale date.
-        // Never replay its original cash on the later edit date.
         const reportStart = new Date(filteredDateRange.start_date).getTime();
         const reportEnd = new Date(filteredDateRange.end_date).getTime();
-        if (originalTime < reportStart || originalTime >= reportEnd) return [];
+        // The original payment belongs only to its original date. Do this
+        // exclusion before relying on last_edit_adjustment metadata: a missing
+        // or stale edit timestamp must never replay an old full tender today.
+        if (Number.isFinite(originalTime) && originalTime < reportStart) return [];
+        if (Number.isFinite(originalTime) && originalTime >= reportEnd) return [];
+        const originalDay = calendarDayKey(metadata.sale_date);
+        const lastEditDay = calendarDayKey(metadata.last_edit_date);
+        // On the original sale day, use the immutable baseline only when the
+        // edit was made on a strictly later calendar day. Same-day edits use
+        // the current replacement sale exactly once.
+        if (!originalDay || !lastEditDay || lastEditDay <= originalDay) return [saleDoc];
         const snapshot = metadata.original_snapshot || {};
         return [{
           ...saleDoc,
@@ -2825,7 +2826,7 @@ class SalesController extends BaseController {
             signedAmount = Number.isFinite(rawDelta) ? rawDelta : 0;
           }
         }
-        const earlierSale = isEarlierSaleEditRow(row);
+        const earlierSale = row.is_same_day_edit === true ? false : isEarlierSaleEditRow(row);
         const sameDay = sameCalendarDate(
           row.sale_date ?? row.original_sale_date ?? row.original_date ?? row.date_of_sale,
           row.created_at ?? row.date ?? row.updated_at
