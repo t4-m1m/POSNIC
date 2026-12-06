@@ -1948,8 +1948,39 @@ class SalesController extends BaseController {
         salesPayments.filter(saleDoc => !saleDoc.versement_checkout),
         filteredDateRange.start_date, filteredDateRange.end_date
       );
-      const paymentDetails = paymentEventSummary.details;
+      const editAdjustmentTenderRows = editAdjustmentRows.flatMap(row => {
+        const source = row.payment_breakdown || row.payments;
+        const entries = source && typeof source === 'object' && !Array.isArray(source)
+          ? Object.entries(source)
+          : (Math.abs(Number(row.payment_amount) || 0) >= 0.01
+            ? [[row.payment_mode || row.original_payment_mode || 'Cash', Math.abs(Number(row.payment_amount) || 0)]]
+            : []);
+        const priceDelta = editPriceDelta(row);
+        const sign = Number.isFinite(priceDelta) && priceDelta < -0.009 ? -1 : 1;
+        return entries.flatMap(([method, rawAmount]) => {
+          const tender = accountingEngine.normalizeTenderName(method);
+          const amount = Math.max(0, auditNumber(rawAmount));
+          if (amount <= 0.009 || tender === 'Crédit' || tender === 'Credit') return [];
+          return [{
+            payment_mode: tender,
+            sale_payment: roundToTwo(sign * amount),
+            date: row.created_at ?? row.date ?? row.updated_at,
+            is_edit_adjustment: true,
+            sale_id: row.sale_id,
+            sales_id: row.sales_id || '',
+          }];
+        });
+      });
+      const paymentDetails = [...paymentEventSummary.details, ...editAdjustmentTenderRows];
       const editAdjustmentTenderComplete = editAdjustmentRows.every(row => {
+        const source = row.payment_breakdown || row.payments;
+        if (source && typeof source === 'object' && !Array.isArray(source)) {
+          return Object.keys(source).every(method =>
+            ['CASH', 'TPE', 'BARIDIMOB', 'CREDIT', 'CRÉDIT'].includes(
+              accountingEngine.normalizeTenderName(method).toUpperCase()
+            )
+          );
+        }
         const mode = accountingEngine.normalizeTenderName(
           Math.abs(Number(row.payment_amount) || 0) >= 0.01
             ? row.payment_mode
@@ -2644,12 +2675,26 @@ class SalesController extends BaseController {
       }, 0));
       const editCashMovements = editAdjustmentRows.map(row => {
         const storedPayment = Number(row.payment_amount);
+        const breakdown = row.payment_breakdown || row.payments;
+        const hasBreakdown = breakdown && typeof breakdown === 'object' && !Array.isArray(breakdown);
+        const cashAmount = hasBreakdown
+          ? Object.entries(breakdown).reduce((sum, [method, amount]) =>
+              sum + (accountingEngine.isCashTender(method) ? Math.max(0, auditNumber(amount)) : 0), 0)
+          : 0;
         const hasExplicitPayment = Number.isFinite(storedPayment) && Math.abs(storedPayment) >= 0.01;
-        const tender = accountingEngine.normalizeTenderName(
-          hasExplicitPayment ? row.payment_mode : (row.original_payment_mode || row.payment_mode)
-        );
+        const tender = hasBreakdown
+          ? (cashAmount > 0.009 ? 'CASH' : accountingEngine.normalizeTenderName(row.payment_mode || row.original_payment_mode))
+          : accountingEngine.normalizeTenderName(
+              hasExplicitPayment ? row.payment_mode : (row.original_payment_mode || row.payment_mode)
+            );
         let signedAmount = 0;
-        if (hasExplicitPayment) {
+        if (hasBreakdown) {
+          const priceDelta = editPriceDelta(row);
+          const directionSign = Number.isFinite(priceDelta) && Math.abs(priceDelta) >= 0.01
+            ? Math.sign(priceDelta)
+            : (row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund' ? -1 : 1);
+          signedAmount = directionSign * cashAmount;
+        } else if (hasExplicitPayment) {
           const priceDelta = editPriceDelta(row);
           const directionSign = Number.isFinite(priceDelta) && Math.abs(priceDelta) >= 0.01
             ? Math.sign(priceDelta)
@@ -2662,8 +2707,6 @@ class SalesController extends BaseController {
           const originalWasPaid = String(row.original_payment_status || '').toLowerCase() === 'paid' ||
             (Number.isFinite(originalPaidAmount) && originalPaidAmount > 0 &&
               Number.isFinite(originalPending) && originalPending <= 0.01);
-          // With no separate settlement amount, only mirror a ticket delta to
-          // physical cash when the original ticket was already fully paid in cash.
           if (tender === 'CASH' && originalWasPaid) {
             const rawDelta = editPriceDelta(row);
             signedAmount = Number.isFinite(rawDelta) ? rawDelta : 0;
