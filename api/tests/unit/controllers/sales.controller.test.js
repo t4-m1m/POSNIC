@@ -1161,6 +1161,71 @@ describe('SalesController', () => {
       }
     });
 
+    test('does not replay an earlier sale cash payment on the later credit-only edit date', async () => {
+      const editRow = {
+        sale_id: 'sale-credit-only', amount: 4000, signed_amount: 4000,
+        old_total: 6600, new_total: 10600, payment_mode: 'Credit',
+        payment_amount: 0, payment_breakdown: { Credit: 4000 },
+        credit_amount: 4000, event_type: 'balance_adjustment',
+        sale_date: '2025-01-10T10:00:00.000Z',
+        created_at: '2025-01-15T12:00:00.000Z',
+      };
+      const editedSale = {
+        _id: 'sale-credit-only',
+        date: new Date('2025-01-15T12:00:00.000Z'),
+        last_edit_adjustment: { date: new Date('2025-01-15T12:00:00.000Z') },
+        sale_original_snapshot: {
+          date: new Date('2025-01-10T10:00:00.000Z'),
+          sales_total: 6600, payment_mode: 'Cash', payment_status: 'Paid',
+          paid_amount: 6600, payment_pending: 0,
+          payments: [{ date: new Date('2025-01-10T10:00:00.000Z'), payment_mode: 'Cash', amount: 6600 }],
+        },
+      };
+      let salesFindCount = 0;
+      const db = {
+        collection: jest.fn((name) => Object.assign(emptyCollection(),
+          name === 'sale_edit_adjustments'
+            ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
+            : name === 'sales'
+              ? { find: jest.fn(() => ({ toArray: async () => (++salesFindCount === 1 ? [editedSale] : []), project() { return this; } })) }
+              : {}
+        )),
+      };
+      const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
+      sessionFilterUtil.applySessionFilter.mockResolvedValue({
+        start_date: new Date('2025-01-15T00:00:00.000Z'),
+        end_date: new Date('2025-01-16T00:00:00.000Z'),
+        session_applied: false,
+      });
+      salesService.getDailySalesReportAggregates.mockResolvedValue({
+        productAgg: [], paymentAgg: [],
+        salesPayments: [{
+          _id: 'sale-credit-only', sales_total: 10600, total: 10600,
+          date: new Date('2025-01-15T12:00:00.000Z'),
+          payment_mode: 'Cash', payment_status: 'Paid', paid_amount: 6600,
+          payment_pending: 4000,
+          payments: [{ date: new Date('2025-01-15T12:00:00.000Z'), payment_mode: 'Cash', amount: 6600 }],
+          items: [],
+        }],
+        taxAgg: [], cancellationAgg: [],
+      });
+      try {
+        const res = mockRes();
+        await ctrl.dailySalesReports(mockReq({ query: q }), res);
+        const response = res.json.mock.calls[0][0];
+        expect(response.type).toBe('success');
+        expect(response.data.sale_edit_adjustment_total).toBe(4000);
+        expect(response.data.sale_edit_cash_difference_total).toBe(0);
+        const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
+        expect(cashCloseCall.cash.cashSales).toBe(0);
+        expect(cashCloseCall.cash.cashSales + cashCloseCall.cashCreditCollections).toBe(0);
+      } finally {
+        closeSpy.mockRestore();
+        dbSpy.mockRestore();
+      }
+    });
+
     test('reads ISO-string negative edit events and applies the signed delta on the modification date', async () => {
       const editRow = {
         sale_id: 'sale-edited-today', amount: -5000, old_total: 15400, new_total: 10400,
