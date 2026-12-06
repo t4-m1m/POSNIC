@@ -919,31 +919,54 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
  }
  const primaryTender=paymentRows.slice().sort((a,b)=>b.amount-a.amount)[0]?.method||String(sale.payment_mode||'Cash').split(',')[0].trim()||'Cash';
  const adjustmentPayments={};
+ const initialSplit={Cash:0,Credit:oldPending,TPE:0,BaridiMob:0};
+ const tenderField=method=>{const key=String(method||'').toLowerCase().replace(/[\\s_-]+/g,'');if(key.includes('cash')||key.includes('esp'))return 'Cash';if(key.includes('credit')||key.includes('crédit'))return 'Credit';if(key.includes('tpe')||key.includes('card'))return 'TPE';if(key.includes('baridi'))return 'BaridiMob';return '';};
+ for(const row of paymentRows){const field=tenderField(row.method);if(field)initialSplit[field]=Math.round((initialSplit[field]+row.amount)*100)/100;}
+ const initialPaid=Object.entries(initialSplit).filter(([method])=>method!=='Credit').reduce((n,[,amount])=>n+amount,0);
+ if(oldPaid-initialPaid>0.02){const fallback=tenderField(primaryTender)||'Cash';initialSplit[fallback]=Math.round((initialSplit[fallback]+oldPaid-initialPaid)*100)/100;}
  if(mode==='F2'&&!selectedPayments){
   const customerId=b.customer?._id||b.customer?.id||'';
   const amount=sum;
-  state.drawer={title:'F2 · Encaisser la différence',html:'<div class="panel"><p>Ancien ticket : <b>'+money(oldTotal)+' DZD</b></p><p>Nouveau ticket : <b>'+money(sum)+' DZD</b></p><h3>Différence à régler : '+money(amount)+' DZD</h3><p class="muted small">Répartissez uniquement la différence entre Espèces, Crédit, TPE et BaridiMob. Le paiement initial du ticket reste conservé.</p><div class="form-field full payment-customer-row"><span class="muted">Client : '+esc(b.customer?.name||'Client de passage')+'</span><button type="button" class="btn" data-action="customer">Choisir / modifier le client</button></div><form id="sale-edit-payment-form" class="form-grid"><div class="payment-method-grid form-field full"><label class="payment-method-field"><b>Espèces</b><input class="field" name="cash" type="number" min="0" step=".01" value="'+amount.toFixed(2)+'"></label><label class="payment-method-field"><b>Crédit</b><input class="field" name="credit" type="number" min="0" step=".01" value="0" '+(customerId?'':'disabled')+'></label><label class="payment-method-field"><b>TPE</b><input class="field" name="tpe" type="number" min="0" step=".01" value="0"></label><label class="payment-method-field"><b>BaridiMob</b><input class="field" name="baridimob" type="number" min="0" step=".01" value="0"></label></div><div class="form-field full"><strong>Reste à répartir : <span id="sale-edit-payment-remainder">'+money(amount)+' DZD</span></strong></div><div class="form-field full"><button type="button" class="btn primary" data-action="apply-sale-edit-payment">Valider le paiement et modifier le ticket</button></div></form></div>'};
+  const initialAllocated=Object.values(initialSplit).reduce((n,value)=>n+value,0);
+  const initialRemainder=Math.round((amount-initialAllocated)*100)/100;
+  state.drawer={title:'F2 · Répartition du paiement',html:'<div class="panel"><p>Ancien ticket : <b>'+money(oldTotal)+' DZD</b></p><p>Nouveau ticket : <b>'+money(sum)+' DZD</b></p><h3>Différence du ticket : '+(difference>=0?'+':'')+money(difference)+' DZD</h3><p class="muted small">Répartissez le total du nouveau ticket. Les règlements déjà encaissés sont préremplis et conservés ; seul le changement de chaque moyen de paiement sera enregistré comme différence.</p><div class="form-field full payment-customer-row"><span class="muted">Client : '+esc(b.customer?.name||'Client de passage')+'</span><button type="button" class="btn" data-action="customer">Choisir / modifier le client</button></div><form id="sale-edit-payment-form" class="form-grid"><div class="payment-method-grid form-field full"><label class="payment-method-field"><b>Espèces</b><input class="field" name="cash" type="number" min="0" step=".01" value="'+initialSplit.Cash.toFixed(2)+'"></label><label class="payment-method-field"><b>Crédit</b><input class="field" name="credit" type="number" min="0" step=".01" value="'+initialSplit.Credit.toFixed(2)+'" '+(customerId?'':'disabled')+'></label><label class="payment-method-field"><b>TPE</b><input class="field" name="tpe" type="number" min="0" step=".01" value="'+initialSplit.TPE.toFixed(2)+'"></label><label class="payment-method-field"><b>BaridiMob</b><input class="field" name="baridimob" type="number" min="0" step=".01" value="'+initialSplit.BaridiMob.toFixed(2)+'"></label></div><div class="form-field full"><strong>Total réparti : <span id="sale-edit-payment-allocated">'+money(initialAllocated)+' DZD</span></strong><span class="muted">Reste à répartir : <b id="sale-edit-payment-remainder">'+money(initialRemainder)+' DZD</b></span></div><div class="form-field full"><button type="button" class="btn primary" data-action="apply-sale-edit-payment">Valider le paiement et modifier le ticket</button></div></form></div>'};
   await render();
   const paymentForm=document.querySelector('#sale-edit-payment-form');
-  const updateRemainder=()=>{if(!paymentForm)return;const paid=['cash','credit','tpe','baridimob'].reduce((n,key)=>n+Math.max(0,Number(paymentForm.elements[key]?.value)||0),0);const node=document.querySelector('#sale-edit-payment-remainder');if(node)node.textContent=money(Math.round((amount-paid)*100)/100)+' DZD';};
-  paymentForm?.addEventListener('input',updateRemainder);
+  const updateRemainder=changedField=>{
+   if(!paymentForm)return;
+   const value=key=>Math.max(0,Number(paymentForm.elements[key]?.value)||0);
+   if(changedField&&changedField!=='cash'&&paymentForm.elements.cash){
+    paymentForm.elements.cash.value=Math.max(0,Math.round((amount-value('credit')-value('tpe')-value('baridimob'))*100)/100).toFixed(2);
+   }
+   const allocated=['cash','credit','tpe','baridimob'].reduce((n,key)=>n+value(key),0);
+   const remainder=Math.round((amount-allocated)*100)/100;
+   const allocatedNode=document.querySelector('#sale-edit-payment-allocated');
+   const remainderNode=document.querySelector('#sale-edit-payment-remainder');
+   if(allocatedNode)allocatedNode.textContent=money(allocated)+' DZD';
+   if(remainderNode)remainderNode.textContent=money(remainder)+' DZD';
+  };
+  paymentForm?.addEventListener('input',event=>updateRemainder(event.target?.name));
   return;
  }
  if(mode==='F2'&&selectedPayments){
+  const newSplit={Cash:0,Credit:0,TPE:0,BaridiMob:0};
   for(const [field,method] of [['cash','Cash'],['credit','Credit'],['tpe','TPE'],['baridimob','BaridiMob']]){
-   const amount=Math.max(0,Number(selectedPayments?.[method]??selectedPayments?.[field])||0);
-   if(amount>0.009)adjustmentPayments[method]=Math.round(amount*100)/100;
+   newSplit[method]=Math.round(Math.max(0,Number(selectedPayments?.[method]??selectedPayments?.[field])||0)*100)/100;
   }
-  const allocated=Object.values(adjustmentPayments).reduce((n,x)=>n+x,0);
-  if(Math.abs(allocated-sum)>0.02)throw new Error('La répartition doit correspondre exactement au total du ticket : '+money(sum)+' DZD.');
-  if((adjustmentPayments.Credit||0)>0.009&&!(b.customer?._id||b.customer?.id))throw new Error('Sélectionnez un client enregistré avant d’attribuer une partie de la différence au crédit.');
+  const allocated=Object.values(newSplit).reduce((n,x)=>n+x,0);
+  if(Math.abs(allocated-sum)>0.02)throw new Error('La répartition doit correspondre exactement au nouveau total : '+money(sum)+' DZD.');
+  if(newSplit.Credit>0.009&&!(b.customer?._id||b.customer?.id))throw new Error('Sélectionnez un client enregistré avant d’attribuer une partie au crédit.');
+  for(const method of ['Cash','Credit','TPE','BaridiMob']){
+   const delta=Math.round((newSplit[method]-initialSplit[method])*100)/100;
+   if(Math.abs(delta)>0.009)adjustmentPayments[method]=delta;
+  }
   paymentRows.length=0;
-  for(const [method,amount] of Object.entries(adjustmentPayments))if(method!=='Credit')addPayment(method,amount);
+  for(const [method,amount] of Object.entries(newSplit))if(method!=='Credit')addPayment(method,amount);
  }else if(settlementAmount>0.009){
   const method=difference<0?primaryTender:primaryTender;
   adjustmentPayments[method]=settlementAmount;
  }
- const creditAmount=Math.max(0,Number(adjustmentPayments.Credit)||0);
+ const creditAmount=mode==='F2'&&selectedPayments?Math.max(0,Number(selectedPayments.Credit??selectedPayments.credit)||0):Math.max(0,Number(adjustmentPayments.Credit)||0);
  const nonCreditAmount=Object.entries(adjustmentPayments).reduce((n,[method,amount])=>n+(method==='Credit'?0:Number(amount)||0),0);
  if(difference< -0.009&&mode!=='F2'){
   let refundLeft=settlementAmount;
@@ -984,9 +1007,9 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
   partial_check:pending>0.01?'true':'false',partial_balance:String(paid),payment_pending:String(pending),unpaid:paid<=0.01?'true':'false',
   multi_payment:paymentsObject,preserve_existing_payment:true,
   edit_adjustment_method:adjustmentMethod,
-  edit_adjustment_payment_amount:difference<0?-nonCreditAmount:nonCreditAmount,
+  edit_adjustment_payment_amount:nonCreditAmount,
   edit_adjustment_payments:adjustmentPayments,
-  edit_adjustment_credit_amount:creditAmount,
+  edit_adjustment_credit_amount:Number(adjustmentPayments.Credit)||0,
   sales_description:b.note||sale.sales_description||'',payment_description:sale.payment_description||'',discount_description:sale.discount_description||'',
   register_id:sale.register_id||sale.register||'',branch_id:sale.branch_id||state.user?.branch_id||''
  };
