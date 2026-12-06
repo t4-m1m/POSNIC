@@ -1140,6 +1140,12 @@ const formatSaleListEntry = (saleDoc) => {
     discount_amount: amount(doc.discount_amount ?? 0),
     extra_discount: amount(doc.extra_discount ?? doc.extraDiscount ?? 0),
     round_off: amount(doc.round_off ?? doc.roundOff ?? 0),
+    // Expose the append-only edit audit trail to Sales History. Fall back to
+    // the latest event for older records created before the history array.
+    edit_adjustment_history: Array.isArray(doc.edit_adjustment_history)
+      ? doc.edit_adjustment_history
+      : (doc.last_edit_adjustment ? [doc.last_edit_adjustment] : []),
+    last_edit_adjustment: doc.last_edit_adjustment || null,
   };
 };
 
