@@ -3199,6 +3199,10 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
     if (!useSnapshot && plain.sale_original_total == null) return plain;
     return {
       ...plain,
+      // The payments[] ledger still contains the original tender events after
+      // a same-day replacement. Tell the payment aggregator to use the newly
+      // saved multi_payment map instead of double-counting/stale events.
+      _replace_payment_events: sameCalendarDayEdit,
       sales_total: useSnapshot ? (snapshot.sales_total ?? plain.sale_original_total ?? plain.sales_total) : plain.sales_total,
       total: useSnapshot ? (snapshot.total ?? plain.sale_original_total ?? plain.total) : plain.total,
       items: useSnapshot && Array.isArray(snapshot.items) && snapshot.items.length ? snapshot.items : plain.items,
