@@ -1802,6 +1802,7 @@ class SalesController extends BaseController {
           sale.date || sale.created_date || null;
         const originalSnapshot = sale.sale_original_snapshot && typeof sale.sale_original_snapshot === 'object'
           ? sale.sale_original_snapshot : {};
+        // Compatibility normalization is read-only: legacy tickets are interpreted with the 2670 rules.
         // Older installations may have the original tender/status only on the
         // legacy last_edit_adjustment mirror. Read it as a compatibility source
         // without rewriting or mutating the historical sale document.
