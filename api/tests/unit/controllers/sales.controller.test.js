@@ -1260,11 +1260,6 @@ describe('SalesController', () => {
         productAgg: [], paymentAgg: [],
         salesPayments: [
           {
-            sales_total: 4500, total: 4500, date: '2025-01-10T10:00:00.000Z',
-            sale_original_snapshot: { sales_total: 4500, total: 4500, payment_mode: 'Cash', payment_status: 'Paid', payment_pending: 0 },
-            payment_mode: 'Cash', payment_status: 'Paid', multi_payment: { Cash: 4500 }, items: [],
-          },
-          {
             sales_total: 9000, total: 9000, sale_original_total: 4500,
             date: '2025-01-15T09:00:00.000Z',
             last_edit_adjustment: { date: '2025-01-15T12:00:00.000Z' },
