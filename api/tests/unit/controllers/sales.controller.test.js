@@ -1088,8 +1088,8 @@ describe('SalesController', () => {
       const editRow = {
         sale_id: 'sale-1', amount: 25, old_total: 100, new_total: 125,
         payment_mode: 'Cash', payment_amount: 25, event_type: 'collection',
-        is_refund: false, created_at: new Date('2025-01-15T12:00:00.000Z'),
-        cost_data_complete: true, cost_adjustment: 0,
+        sale_date: new Date('2025-01-10T10:00:00.000Z'),
+        created_at: new Date('2025-01-15T12:00:00.000Z'),
       };
       const db = {
         collection: jest.fn((name) => Object.assign(emptyCollection(), name === 'sale_edit_adjustments'
@@ -1100,7 +1100,7 @@ describe('SalesController', () => {
       const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
       salesService.getDailySalesReportAggregates.mockResolvedValue({
         productAgg: [], paymentAgg: [],
-        salesPayments: [{ sales_total: 100, total: 100, payment_mode: 'cash', payment_status: 'Paid', multi_payment: {}, items: [] }],
+        salesPayments: [{ sales_total: 100, total: 100, date: new Date('2025-01-10T10:00:00.000Z'), payment_mode: 'cash', payment_status: 'Paid', multi_payment: {}, items: [] }],
         taxAgg: [], cancellationAgg: [],
       });
       try {
@@ -1108,8 +1108,8 @@ describe('SalesController', () => {
         await ctrl.dailySalesReports(mockReq({ query: q }), res);
         const data = res.json.mock.calls[0][0].data;
         expect(data.sales_cash_total).toBe(100);
-        expect(data.sales_total).toBe(100);
-        expect(data.gross_sales_total).toBe(100);
+        expect(data.sales_total).toBe(125);
+        expect(data.gross_sales_total).toBe(125);
         expect(data.sale_edit_cash_difference_total).toBe(25);
         const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
         expect(cashCloseCall.cash.cashSales).toBe(125);
@@ -1123,8 +1123,8 @@ describe('SalesController', () => {
       const editRow = {
         sale_id: 'sale-edited-today', amount: -5000, old_total: 15400, new_total: 10400,
         payment_mode: 'Cash', payment_amount: -5000, event_type: 'refund',
-        is_refund: true, created_at: '2025-01-15T12:00:00.000Z',
-        cost_data_complete: true, cost_adjustment: 0,
+        is_refund: true, sale_date: '2025-01-10T10:00:00.000Z',
+        created_at: '2025-01-15T12:00:00.000Z',
       };
       const db = {
         collection: jest.fn((name) => Object.assign(emptyCollection(), name === 'sale_edit_adjustments'
@@ -1136,7 +1136,9 @@ describe('SalesController', () => {
         productAgg: [{ subtotal: 10400, totalAmount: 10400, totalQty: 2, totalCompanyPrice: 460 }],
         paymentAgg: [],
         salesPayments: [{
-          sales_total: 10400, total: 10400, payment_mode: 'cash', payment_status: 'Paid',
+          sales_total: 15400, total: 15400, date: '2025-01-10T10:00:00.000Z',
+          sale_original_snapshot: { sales_total: 15400, total: 15400, payment_mode: 'cash', payment_status: 'Paid', payment_pending: 0 },
+          payment_mode: 'cash', payment_status: 'Paid',
           multi_payment: {}, items: [{ quantity: 2, company_price_total: 460 }],
         }],
         taxAgg: [], cancellationAgg: [],
@@ -1150,7 +1152,53 @@ describe('SalesController', () => {
         expect(data.cost_of_goods_total).toBe(460);
         expect(data.gross_profit_total).toBe(9940);
         expect(data.sale_edit_adjustment_total).toBe(-5000);
+        expect(data.sale_edit_cash_difference_total).toBe(-5000);
+        expect(data.sales_cash_total).toBe(15400);
+        const cashCloseCall = accountingEngine.calculateDailyClose.mock.calls[accountingEngine.calculateDailyClose.mock.calls.length - 1]?.[0];
+        expect(cashCloseCall?.cash?.cashSales).toBe(10400);
       } finally {
+        dbSpy.mockRestore();
+      }
+    });
+
+    test('absorbs a same-day cash sale edit into sales and cash sales without a modification difference', async () => {
+      const editRow = {
+        sale_id: 'sale-same-day', amount: -5000, old_total: 15400, new_total: 10400,
+        payment_mode: 'Cash', payment_amount: -5000, event_type: 'refund',
+        is_refund: true, sale_date: '2025-01-15T09:00:00.000Z',
+        created_at: '2025-01-15T12:00:00.000Z',
+      };
+      const db = {
+        collection: jest.fn((name) => Object.assign(emptyCollection(), name === 'sale_edit_adjustments'
+          ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
+          : {})),
+      };
+      const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
+      salesService.getDailySalesReportAggregates.mockResolvedValue({
+        productAgg: [{ subtotal: 10400, totalAmount: 10400, totalQty: 2, totalCompanyPrice: 6200 }],
+        paymentAgg: [],
+        salesPayments: [{
+          sales_total: 10400, total: 10400, sale_original_total: 10400,
+          date: '2025-01-15T09:00:00.000Z',
+          sale_original_snapshot: { sales_total: 15400, total: 15400, payment_mode: 'cash', payment_status: 'Paid', payment_pending: 0 },
+          payment_mode: 'cash', payment_status: 'Paid', multi_payment: {},
+          items: [{ quantity: 2 }],
+        }],
+        taxAgg: [], cancellationAgg: [],
+      });
+      try {
+        const res = mockRes();
+        await ctrl.dailySalesReports(mockReq({ query: q }), res);
+        const data = res.json.mock.calls[0][0].data;
+        expect(data.sales_total).toBe(10400);
+        expect(data.gross_sales_total).toBe(10400);
+        expect(data.sales_cash_total).toBe(10400);
+        expect(data.sale_edit_cash_difference_total).toBe(0);
+        const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
+        expect(cashCloseCall.cash.cashSales).toBe(10400);
+      } finally {
+        closeSpy.mockRestore();
         dbSpy.mockRestore();
       }
     });
