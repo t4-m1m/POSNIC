@@ -1797,13 +1797,19 @@ class SalesController extends BaseController {
       const saleEditMetadata = new Map();
       for (const sale of salesWithEditMetadata) {
         const saleId = String(sale._id || '');
-        const originalDate = sale.sale_original_snapshot?.date || sale.sale_original_snapshot?.created_date || sale.date || sale.created_date || null;
+        const originalDate = sale.sale_original_snapshot?.date || sale.sale_original_snapshot?.created_date ||
+          latestHistory?.sale_date || sale.last_edit_adjustment?.sale_date || sale.last_edit_adjustment?.original_sale_date ||
+          sale.date || sale.created_date || null;
         const originalSnapshot = sale.sale_original_snapshot && typeof sale.sale_original_snapshot === 'object'
           ? sale.sale_original_snapshot : {};
-        const originalTender = originalSnapshot.payment_mode || sale.payment_mode || sale.payment_method || '';
-        const originalPaymentStatus = originalSnapshot.payment_status || sale.payment_status || '';
-        const originalPaymentPending = originalSnapshot.payment_pending ?? sale.payment_pending ?? null;
-        const originalPaidAmount = originalSnapshot.paid_amount ?? sale.paid_amount ?? null;
+        // Older installations may have the original tender/status only on the
+        // legacy last_edit_adjustment mirror. Read it as a compatibility source
+        // without rewriting or mutating the historical sale document.
+        const legacyEdit = sale.last_edit_adjustment || {};
+        const originalTender = originalSnapshot.payment_mode || legacyEdit.original_payment_mode || sale.payment_mode || sale.payment_method || '';
+        const originalPaymentStatus = originalSnapshot.payment_status || legacyEdit.original_payment_status || sale.payment_status || '';
+        const originalPaymentPending = originalSnapshot.payment_pending ?? legacyEdit.original_payment_pending ?? sale.payment_pending ?? null;
+        const originalPaidAmount = originalSnapshot.paid_amount ?? legacyEdit.original_paid_amount ?? sale.paid_amount ?? null;
         const latestHistory = Array.isArray(sale.edit_adjustment_history) && sale.edit_adjustment_history.length
           ? sale.edit_adjustment_history[sale.edit_adjustment_history.length - 1] : null;
         const lastEditDate = sale.last_edit_adjustment?.date || latestHistory?.created_at || latestHistory?.date || null;
@@ -2026,13 +2032,20 @@ class SalesController extends BaseController {
         // (for example, a legacy branch/license representation mismatch).
         const metadata = storedMetadata || (saleDoc.last_edit_adjustment || Object.keys(snapshotOnSale).length
           ? {
-              sale_date: snapshotOnSale.date || snapshotOnSale.created_date || saleDoc.date || saleDoc.created_date,
+              sale_date: snapshotOnSale.date || snapshotOnSale.created_date ||
+                saleDoc.last_edit_adjustment?.sale_date || saleDoc.last_edit_adjustment?.original_sale_date ||
+                saleDoc.date || saleDoc.created_date,
               last_edit_date: saleDoc.last_edit_adjustment?.date || null,
-              original_snapshot: snapshotOnSale,
-              original_payment_mode: snapshotOnSale.payment_mode || saleDoc.payment_mode,
-              original_payment_status: snapshotOnSale.payment_status || saleDoc.payment_status,
-              original_payment_pending: snapshotOnSale.payment_pending ?? saleDoc.payment_pending,
-              original_paid_amount: snapshotOnSale.paid_amount ?? saleDoc.paid_amount,
+              original_snapshot: {
+                ...snapshotOnSale,
+                multi_payment: snapshotOnSale.multi_payment ?? snapshotOnSale.payment_details ??
+                  saleDoc.last_edit_adjustment?.old_payment_details ?? saleDoc.last_edit_adjustment?.original_payment_details,
+                items: snapshotOnSale.items ?? saleDoc.last_edit_adjustment?.old_items,
+              },
+              original_payment_mode: snapshotOnSale.payment_mode || saleDoc.last_edit_adjustment?.original_payment_mode || saleDoc.payment_mode,
+              original_payment_status: snapshotOnSale.payment_status || saleDoc.last_edit_adjustment?.original_payment_status || saleDoc.payment_status,
+              original_payment_pending: snapshotOnSale.payment_pending ?? saleDoc.last_edit_adjustment?.original_payment_pending ?? saleDoc.payment_pending,
+              original_paid_amount: snapshotOnSale.paid_amount ?? saleDoc.last_edit_adjustment?.original_paid_amount ?? saleDoc.paid_amount,
             }
           : null);
         if (!metadata) return [saleDoc];
