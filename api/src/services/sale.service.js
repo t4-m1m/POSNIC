@@ -1464,6 +1464,18 @@ const processSale = async (
         // reconstruct every dated difference after sales sync.
         edit_adjustment_history: [
           ...(Array.isArray(existingSale?.edit_adjustment_history) ? existingSale.edit_adjustment_history : []),
+          // Upgrade documents edited before the append-only history field was
+          // introduced: their previous event exists only in last_edit_adjustment.
+          // Carry it forward before replacing last_edit_adjustment below, or a
+          // same-day edit would erase yesterday's signed difference on synced tills.
+          ...((existingSale?.last_edit_adjustment &&
+            !(Array.isArray(existingSale?.edit_adjustment_history) ? existingSale.edit_adjustment_history : []).some(event =>
+              Math.abs(new Date(event.created_at ?? event.date ?? 0).getTime() - new Date(existingSale.last_edit_adjustment.date || 0).getTime()) < 1000
+            )) ? [{
+              ...existingSale.last_edit_adjustment,
+              created_at: existingSale.last_edit_adjustment.date || existingSale.last_edit_adjustment.created_at,
+              sale_date: existingSale.date || existingSale.created_date || existingSale.sale_original_snapshot?.date || null,
+            }] : []),
           ...(Math.abs(editAdjustmentAmount) >= 0.01 ? [{
             amount: Math.abs(editAdjustmentAmount),
             signed_amount: editAdjustmentAmount,
