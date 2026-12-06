@@ -1123,6 +1123,44 @@ describe('SalesController', () => {
       }
     });
 
+    test('does not add an earlier-date credit-only edit to expected cash', async () => {
+      const editRow = {
+        sale_id: 'sale-credit-only', amount: 4000, signed_amount: 4000,
+        old_total: 6600, new_total: 10600, payment_mode: 'Credit',
+        payment_amount: 0, payment_breakdown: { Credit: 4000 },
+        credit_amount: 4000, event_type: 'balance_adjustment',
+        sale_date: '2025-01-10T10:00:00.000Z',
+        created_at: '2025-01-15T12:00:00.000Z',
+      };
+      const db = {
+        collection: jest.fn((name) => Object.assign(emptyCollection(),
+          name === 'sale_edit_adjustments'
+            ? { find: jest.fn(() => ({ toArray: async () => [editRow], project() { return this; } })) }
+            : {}
+        )),
+      };
+      const dbSpy = jest.spyOn(BaseModel, 'getDb').mockResolvedValue(db);
+      const closeSpy = jest.spyOn(accountingEngine, 'calculateDailyClose');
+      salesService.getDailySalesReportAggregates.mockResolvedValue({
+        productAgg: [], paymentAgg: [], salesPayments: [],
+        taxAgg: [], cancellationAgg: [],
+      });
+      try {
+        const res = mockRes();
+        await ctrl.dailySalesReports(mockReq({ query: q }), res);
+        const response = res.json.mock.calls[0][0];
+        expect(response.type).toBe('success');
+        const data = response.data;
+        expect(data.sale_edit_adjustment_total).toBe(4000);
+        expect(data.sale_edit_cash_difference_total).toBe(0);
+        const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
+        expect(cashCloseCall.cash.cashSales).toBe(0);
+      } finally {
+        closeSpy.mockRestore();
+        dbSpy.mockRestore();
+      }
+    });
+
     test('reads ISO-string negative edit events and applies the signed delta on the modification date', async () => {
       const editRow = {
         sale_id: 'sale-edited-today', amount: -5000, old_total: 15400, new_total: 10400,
