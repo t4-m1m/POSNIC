@@ -1412,17 +1412,21 @@ const processSale = async (
     const rawAdjustmentTender = String(data.edit_adjustment_method || '').trim();
     const editAdjustmentMethod = adjustmentTenderMap[rawAdjustmentTender.toLowerCase()] || (rawAdjustmentTender === 'Mixed' ? 'Mixed' : '');
     const requestedPaymentAmount = Number(data.edit_adjustment_payment_amount);
+    // F2 sends signed per-tender deltas (new allocation minus old allocation).
+    // They are independent of the invoice-total delta: a cash-to-TPE reallocation
+    // can have a zero invoice delta while still changing both tender balances.
     const editAdjustmentPaymentAmount = Number.isFinite(requestedPaymentAmount)
-      ? Math.sign(editAdjustmentAmount) * Math.min(Math.abs(editAdjustmentAmount), Math.max(0, requestedPaymentAmount))
+      ? round2(requestedPaymentAmount, 2)
       : 0;
     const editAdjustmentPayments = data.edit_adjustment_payments && typeof data.edit_adjustment_payments === 'object'
-      ? Object.fromEntries(Object.entries(data.edit_adjustment_payments).map(([method, amount]) => [String(method), Math.max(0, Number(amount) || 0)]).filter(([, amount]) => amount > 0.009))
+      ? Object.fromEntries(Object.entries(data.edit_adjustment_payments)
+          .map(([method, amount]) => [String(method), round2(Number(amount) || 0, 2)])
+          .filter(([, amount]) => Math.abs(amount) > 0.009))
       : {};
-    const editAdjustmentCreditAmount = Math.min(
-      Math.max(0, editAdjustmentAmount),
-      Math.max(0, Number(data.edit_adjustment_credit_amount) || Number(editAdjustmentPayments.Credit) || 0)
-    );
-    if (id !== '' && data.preserve_existing_payment === true && (Math.abs(editAdjustmentPaymentAmount) >= 0.01 || editAdjustmentCreditAmount > 0.009)) {
+    const rawCreditDelta = Number(data.edit_adjustment_credit_amount ?? editAdjustmentPayments.Credit ?? editAdjustmentPayments.Crédit ?? 0);
+    const editAdjustmentCreditAmount = Number.isFinite(rawCreditDelta) ? round2(rawCreditDelta, 2) : 0;
+    const hasTenderAdjustment = Object.values(editAdjustmentPayments).some(amount => Math.abs(amount) > 0.009);
+    if (id !== '' && data.preserve_existing_payment === true && (hasTenderAdjustment || Math.abs(editAdjustmentPaymentAmount) >= 0.01 || Math.abs(editAdjustmentCreditAmount) > 0.009)) {
       const oldStatus = String(existingSale?.payment_status || '').trim().toLowerCase();
       const oldPending = Math.max(0, Number(existingSale?.payment_pending ?? existingSale?.balance) || 0);
       const oldPaid = Math.max(0, Number(existingSale?.paid_amount ?? (Number(existingSale?.sales_total || 0) - oldPending)) || 0);
@@ -1476,7 +1480,7 @@ const processSale = async (
               created_at: existingSale.last_edit_adjustment.date || existingSale.last_edit_adjustment.created_at,
               sale_date: existingSale.date || existingSale.created_date || existingSale.sale_original_snapshot?.date || null,
             }] : []),
-          ...(Math.abs(editAdjustmentAmount) >= 0.01 ? [{
+          ...(Math.abs(editAdjustmentAmount) >= 0.01 || hasTenderAdjustment ? [{
             amount: Math.abs(editAdjustmentAmount),
             signed_amount: editAdjustmentAmount,
             old_total: editPreviousTotal,
@@ -1486,7 +1490,8 @@ const processSale = async (
             payment_breakdown: editAdjustmentPayments,
             credit_amount: editAdjustmentCreditAmount,
             event_type: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 || editAdjustmentCreditAmount > 0.009 ? 'collection' : 'balance_adjustment',
-            is_refund: editAdjustmentPaymentAmount < -0.01,
+            is_refund: editAdjustmentPaymentAmount < -0.01 || Object.values(editAdjustmentPayments).some(amount => amount < -0.009),
+            is_same_day_edit: editIsSameCalendarDay === true,
             created_at: editRecordedAt,
             sale_date: existingSale?.date || existingSale?.created_date || existingSale?.sale_original_snapshot?.date || null,
           }] : []),
@@ -2013,7 +2018,7 @@ const processSale = async (
       const previousTotal = Math.max(0, round2(Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2));
       const nextTotal = Number(salesTotalForDoc) || 0;
       const adjustment = round2(nextTotal - previousTotal, 2);
-      if (Math.abs(adjustment) >= 0.01) {
+      if (Math.abs(adjustment) >= 0.01 || hasTenderAdjustment) {
         const adjustmentDb = await BaseModel.getDb();
         await adjustmentDb.collection('sale_edit_adjustments').updateOne(
           { sale_id: saleId, old_total: previousTotal, new_total: nextTotal, created_at: editRecordedAt },
@@ -2031,7 +2036,9 @@ const processSale = async (
             payment_breakdown: editAdjustmentPayments,
             credit_amount: editAdjustmentCreditAmount,
             event_type: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 || editAdjustmentCreditAmount > 0.009 ? 'collection' : 'balance_adjustment',
-            is_refund: editAdjustmentPaymentAmount < -0.01,
+            is_refund: editAdjustmentPaymentAmount < -0.01 || Object.values(editAdjustmentPayments).some(amount => amount < -0.009),
+            is_same_day_edit: editIsSameCalendarDay === true,
+            sale_date: originalSaleDateForEdit,
             created_at: editRecordedAt,
             created_by: userId,
             created_by_name: userName,
