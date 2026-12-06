@@ -216,12 +216,13 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
   return { details: Array.from(map.values()).filter(row => row.sale_payment > 0), complete };
 }
 
-function summarizeSaleReturns(sales = [], start, end, { catalogueCosts = new Map() } = {}) {
+function summarizeSaleReturns(sales = [], start, end) {
   const startTime = new Date(start).getTime();
   const endTime = new Date(end).getTime();
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime)
     throw new Error('Valid return-report date boundaries are required.');
-  let amount = 0, cost = 0, complete = true, costComplete = true, count = 0, itemsCount = 0;
+
+  let amount = 0, complete = true, count = 0, itemsCount = 0;
   const events = [];
   for (const sale of sales) {
     const saleId = sale.sales_id || sale.sale_id || sale._id;
@@ -230,10 +231,10 @@ function summarizeSaleReturns(sales = [], start, end, { catalogueCosts = new Map
       const rawDate = record.returnDate || record.return_date || block.return_date;
       const time = rawDate ? new Date(rawDate).getTime() : NaN;
       const rawAmount = record.itemsTotalAmount ?? record.amount ?? block.amount;
-      const value = rawAmount === null || rawAmount === undefined || rawAmount === '' ? NaN : parseAmount(rawAmount);
+      const value = rawAmount === null || rawAmount === undefined || rawAmount === ''
+        ? NaN : parseAmount(rawAmount);
       if (!Number.isFinite(time) || !Number.isFinite(value) || value < 0) {
         complete = false;
-        if (time >= startTime && time < endTime) costComplete = false;
         continue;
       }
       events.push({ sale_id: saleId, date: new Date(time), amount: round2(value) });
@@ -241,27 +242,26 @@ function summarizeSaleReturns(sales = [], start, end, { catalogueCosts = new Map
       amount += value;
       count += 1;
       const lines = Array.isArray(record.returnValue) ? record.returnValue : [];
-      if (!lines.length && value > 0) costComplete = false;
+      if (!lines.length && value > 0) complete = false;
       for (const line of lines) {
         const qty = parseAmount(line.item_quantity ?? line.quantity ?? line.qty);
         if (Number.isFinite(qty) && qty >= 0) itemsCount += qty;
-        else { complete = false; costComplete = false; }
-        const rawItemId = line?.item_id || line?.item || line?.itemId || line?.id || '';
-        const itemId = String(rawItemId && typeof rawItemId === 'object'
-          ? (rawItemId._id || rawItemId.id || rawItemId) : rawItemId);
-        const catalogueUnitCost = catalogueCosts instanceof Map ? catalogueCosts.get(itemId) : undefined;
-        const unitCost = Number(catalogueUnitCost);
-        if (!itemId || !Number.isFinite(unitCost) || unitCost < 0 || !Number.isFinite(qty) || qty < 0) {
-          // Never substitute sale/return snapshots for the current Catalogue DA
-          // buying price. An unresolved current item stays explicitly incomplete.
-          costComplete = false;
-        } else {
-          cost += unitCost * qty;
-        }
+        else complete = false;
       }
     }
   }
-  return { amount: round2(amount), cost: round2(cost), complete, costComplete, count, itemsCount: round2(itemsCount), events };
+
+  // Kept for backwards-compatible response shape only. Merchandise cost is
+  // recognized when the items are sold and is never reversed by a return.
+  return {
+    amount: round2(amount),
+    cost: 0,
+    complete,
+    costComplete: true,
+    count,
+    itemsCount: round2(itemsCount),
+    events,
+  };
 }
 
 function calculateDailyClose(input = {}) {
