@@ -1806,6 +1806,7 @@ class SalesController extends BaseController {
         const originalPaidAmount = originalSnapshot.paid_amount ?? sale.paid_amount ?? null;
         saleEditMetadata.set(saleId, {
           sale_date: originalDate,
+          original_snapshot: originalSnapshot,
           original_payment_mode: originalTender,
           original_payment_status: originalPaymentStatus,
           original_payment_pending: originalPaymentPending,
@@ -1999,9 +2000,39 @@ class SalesController extends BaseController {
         productDetails.reduce((sum, item) => sum + Number(item.product_profit || 0), 0)
       );
 
+      // An edit to an older ticket must never replay its original payment
+      // events on the edit date. Reconstruct its original payment record only
+      // on the original sale day; on later days the signed tender deltas below
+      // are the sole cash/electronic movements for that ticket.
+      const paymentSummarySales = salesPayments.flatMap(saleDoc => {
+        if (saleDoc.versement_checkout) return [];
+        const metadata = saleEditMetadata.get(String(saleDoc._id || ''));
+        if (!metadata) return [saleDoc];
+        const originalDay = calendarDayKey(metadata.sale_date);
+        const reportStartDay = calendarDayKey(filteredDateRange.start_date);
+        if (!originalDay || !reportStartDay) return [saleDoc];
+        if (originalDay < reportStartDay) return [];
+        if (originalDay > reportStartDay) return [saleDoc];
+        const snapshot = metadata.original_snapshot || {};
+        return [{
+          ...saleDoc,
+          ...snapshot,
+          _id: saleDoc._id,
+          date: metadata.sale_date,
+          created_date: snapshot.created_date || metadata.sale_date,
+          // Preserve the initial tender split, not the current edited split.
+          payments: Array.isArray(snapshot.payments) ? snapshot.payments : [],
+          multi_payment: snapshot.multi_payment ?? snapshot.payment_details ?? snapshot.payment_breakdown,
+          payment_details: snapshot.payment_details ?? snapshot.multi_payment ?? snapshot.payment_breakdown,
+          payment_mode: snapshot.payment_mode || metadata.original_payment_mode,
+          payment_status: snapshot.payment_status || metadata.original_payment_status,
+          payment_pending: snapshot.payment_pending ?? metadata.original_payment_pending,
+          paid_amount: snapshot.paid_amount ?? metadata.original_paid_amount,
+        }];
+      });
       const paymentEventSummary = accountingEngine.aggregateSalePaymentEvents(
         // F6 deposits and final settlements are classified from sale_versements only.
-        salesPayments.filter(saleDoc => !saleDoc.versement_checkout),
+        paymentSummarySales,
         filteredDateRange.start_date, filteredDateRange.end_date
       );
       const editAdjustmentTenderRows = editAdjustmentRows.filter(row => isEarlierSaleEditRow(row)).flatMap(row => {
