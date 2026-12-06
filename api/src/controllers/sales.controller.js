@@ -2151,31 +2151,13 @@ class SalesController extends BaseController {
         branch_id: branchObjectId, license: { $in: licenseValues },
         items_return: { $exists: true, $ne: [] },
       }).project({ _id: 1, sales_id: 1, sale_id: 1, items: 1, sale_original_snapshot: 1, items_return: 1 }).toArray();
-      const returnItemIds = new Set();
-      for (const saleRow of returnSalesRows) {
-        for (const block of Array.isArray(saleRow.items_return) ? saleRow.items_return : []) {
-          const record = block && block.returnArray ? block.returnArray : block || {};
-          for (const line of Array.isArray(record.returnValue) ? record.returnValue : []) {
-            const raw = line?.item_id || line?.item || line?.itemId || line?.id;
-            const id = raw && typeof raw === 'object' ? String(raw._id || raw.id || raw) : String(raw || '');
-            if (/^[a-f\d]{24}$/i.test(id)) returnItemIds.add(id);
-          }
-        }
-      }
-      const returnCatalogueCosts = new Map();
-      if (returnItemIds.size) {
-        const returnCatalogueItems = await db.collection('items').find({
-          _id: { $in: Array.from(returnItemIds, id => new mongoose.Types.ObjectId(id)) },
-        }).project({ company_price: 1 }).toArray();
-        for (const item of returnCatalogueItems) {
-          returnCatalogueCosts.set(String(item._id), Number(item.company_price ?? 0));
-        }
-      }
+      // Returns change sales/refund totals only. They never reduce or
+      // recalculate merchandise cost: COGS remains the amount counted from
+      // the sold quantities at the Catalogue Buying Price.
       const returnSummary = accountingEngine.summarizeSaleReturns(
-        returnSalesRows, reportStart, reportEnd, { catalogueCosts: returnCatalogueCosts }
+        returnSalesRows, reportStart, reportEnd
       );
       const returnAdjustmentTotal = returnSummary.amount;
-      const returnCostAdjustmentTotal = returnSummary.cost;
       let salesDataComplete = salesPayments.every(sale => {
         const total = sale.sales_total ?? sale.total;
         const original = sale.sale_original_total;
@@ -2187,12 +2169,8 @@ class SalesController extends BaseController {
       // Sales-price edit events do not modify merchandise cost. COGS is
       // calculated independently from current Catalogue company_price × qty.
       if (returnAdjustmentTotal > 0) {
+        // A return affects the sale/refund value, never merchandise cost.
         salesNetTotal = roundToTwo(salesNetTotal - returnAdjustmentTotal);
-        if (returnSummary.costComplete && costDataComplete && costOfGoodsTotal !== null) {
-          costOfGoodsTotal = roundToTwo(costOfGoodsTotal - returnCostAdjustmentTotal);
-        } else {
-          costDataComplete = false;
-        }
       }
       // Attribute the signed price difference to the date of the edit. This
       // applies to increases and decreases, and works for same-day edits too:
@@ -2794,7 +2772,7 @@ class SalesController extends BaseController {
         discount_total: discountTotal,
         cost_of_goods_total: costOfGoodsTotal,
         cost_data_complete: costDataComplete,
-        cost_data_estimated: unresolvedCostLines > 0 || salesWithoutItemLines > 0 || (returnAdjustmentTotal > 0 && !returnSummary.costComplete),
+        cost_data_estimated: unresolvedCostLines > 0 || salesWithoutItemLines > 0,
         estimated_cost_lines: estimatedCostLines,
         unresolved_cost_lines: unresolvedCostLines,
         sales_without_item_lines: salesWithoutItemLines,
@@ -2803,7 +2781,6 @@ class SalesController extends BaseController {
           ...(unresolvedCostLines ? [`No usable cost was found for ${unresolvedCostLines} sale line(s), even in the current catalogue.`] : []),
           ...(salesWithoutItemLines ? [`${salesWithoutItemLines} sale(s) have no persisted item lines, so the current Catalogue buying price cannot be multiplied by sold quantity.`] : []),
           
-          ...(returnAdjustmentTotal > 0 && !returnSummary.costComplete ? ['One or more returned items could not be resolved to a current Catalogue company_price; returned merchandise cost is partial.'] : []),
         ],
         profit_data_complete: dailyAccounting.profitDataComplete,
         gross_profit_total: grossProfitTotal,
@@ -2851,8 +2828,8 @@ class SalesController extends BaseController {
           { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
           { key: 'salary_advances_total', label: 'Acomptes employés', formula: 'Somme des transactions RH de type advance sur la période.', result: salaryAdvancesTotal, components: salaryAdvanceDetails, sources: ['hr_transactions[type=advance]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des acomptes RH ne sont pas rattachés à cette agence ou un montant RH est invalide.'] },
           { key: 'salary_primes_total', label: 'Primes employés', formula: 'Somme des transactions RH prime_weekly et prime_monthly sur la période.', result: salaryPrimesTotal, components: salaryPrimeDetails, sources: ['hr_transactions[type=prime_weekly|prime_monthly]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des primes RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
-          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des quantités vendues × company_price (Buying Price DA) actuel du Catalogue − quantités retournées × company_price actuel du Catalogue.', result: costOfGoodsTotal, components: { catalogue_sold_items_cost: costOfGoodsBase, current_catalogue_return_cost: returnCostAdjustmentTotal, unresolved_lines: unresolvedCostLines, sales_without_item_lines: salesWithoutItemLines }, sources: ['items.company_price', 'sales.items.item_quantity', 'sales.items_return'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
-          { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['items.company_price (current Catalogue Buying Price DA)', 'sales.items.item_quantity', 'current Catalogue prices for returned quantities'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
+          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Coût compté sur les quantités vendues × company_price (Buying Price DA) du Catalogue. Un retour ne réduit et ne recalcule jamais ce coût.', result: costOfGoodsTotal, components: { catalogue_sold_items_cost: costOfGoodsBase, unresolved_lines: unresolvedCostLines, sales_without_item_lines: salesWithoutItemLines }, sources: ['items.company_price', 'sales.items.item_quantity'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
+          { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['items.company_price (Catalogue Buying Price DA)', 'sales.items.item_quantity'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'net_profit_total', label: 'Bénéfice net', formula: 'Bénéfice brut − dépenses − salaires − acomptes − primes.', result: netProfitTotal, components: { gross_profit: grossProfitTotal, expenses: expensesTotal, salaries: salaryPaymentsTotal, advances: salaryAdvancesTotal, bonuses: salaryPrimesTotal }, sources: ['expenses', 'hr_transactions'], complete: dailyAccounting.profitDataComplete, warnings: [...(!expenseDataComplete ? ['Montant d’une dépense invalide.'] : []), ...(!payrollComplete ? ['Certaines opérations RH ne sont pas rattachées à cette agence.'] : [])] },
           { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesTotal, components: { sale_payments: paymentDetails.filter(row => accountingEngine.isCashTender(row.payment_mode)), same_day_sale_modifications: knownEditCashMovements.filter(event => event.sameDay) }, sources: ['sales.payments', 'sales.multi_payment', 'sale_edit_adjustments.amount'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
           { key: 'sale_edit_cash_difference_total', label: 'Différences de modification', formula: 'Somme signée des modifications CASH de tickets vendus avant cette journée. Les modifications des tickets vendus le même jour sont déjà intégrées aux ventes CASH.', result: editCashDifferenceTotal, components: knownEditCashMovements.filter(event => !event.sameDay), sources: ['sale_edit_adjustments.amount', 'sale_edit_adjustments.payment_amount', 'sale_edit_adjustments.created_at'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['Une modification possède un mode ou montant de règlement non fiable.'] },
@@ -2873,7 +2850,7 @@ class SalesController extends BaseController {
         consistency_checks: [
           { label: 'Bénéfice brut = ventes − coût', expected: salesNetTotal !== null && costOfGoodsTotal !== null ? roundToTwo(salesNetTotal - costOfGoodsTotal) : null, actual: grossProfitTotal, passed: salesNetTotal !== null && costOfGoodsTotal !== null && grossProfitTotal !== null ? Math.abs(roundToTwo(salesNetTotal - costOfGoodsTotal) - grossProfitTotal) <= 0.01 : null },
           { label: 'Bénéfice net = bénéfice brut − charges', expected: grossProfitTotal !== null ? roundToTwo(grossProfitTotal - expensesTotal - salaryPaymentsTotal - salaryAdvancesTotal - salaryPrimesTotal) : null, actual: netProfitTotal, passed: grossProfitTotal !== null && netProfitTotal !== null ? Math.abs(roundToTwo(grossProfitTotal - expensesTotal - salaryPaymentsTotal - salaryAdvancesTotal - salaryPrimesTotal) - netProfitTotal) <= 0.01 : null },
-          { label: 'Coût marchandises = prix catalogue DA × quantités vendues − quantités retournées', expected: costDataComplete ? roundToTwo(costOfGoodsBase - returnCostAdjustmentTotal) : null, actual: costOfGoodsTotal, passed: costDataComplete && costOfGoodsTotal !== null ? Math.abs(roundToTwo(costOfGoodsBase - returnCostAdjustmentTotal) - costOfGoodsTotal) <= 0.01 : null },
+          { label: 'Coût marchandises = Buying Price DA × quantités vendues, sans déduction des retours', expected: costDataComplete ? costOfGoodsBase : null, actual: costOfGoodsTotal, passed: costDataComplete && costOfGoodsTotal !== null ? Math.abs(costOfGoodsBase - costOfGoodsTotal) <= 0.01 : null },
           { label: 'Paiements de versement = détail des règlements', expected: roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: versementPaymentTotal, passed: Math.abs(roundToTwo(versementPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - versementPaymentTotal) <= 0.01 },
           { label: 'Encaissements crédits = détail des règlements', expected: roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)), actual: debtPaymentTotal, passed: Math.abs(roundToTwo(debtPaymentDetails.reduce((sum, row) => sum + auditNumber(row.amount), 0)) - debtPaymentTotal) <= 0.01 },
           { label: 'Solde de caisse = fond initial + entrées − sorties', expected: roundToTwo(registerCash.openingBalance + cashSalesGross + allEditCashTotal + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows), actual: cashAccounting.cashExpected, passed: cashAccounting.cashExpected !== null ? Math.abs(roundToTwo(registerCash.openingBalance + cashSalesGross + allEditCashTotal + versementCashTotal + debtCashCollections - cashRefunds - cashExpenses - salaryCash - advanceCash - primeCash - registerCash.otherCashOutflows) - cashAccounting.cashExpected) <= 0.01 : null },
