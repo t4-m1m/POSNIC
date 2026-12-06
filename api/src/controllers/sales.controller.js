@@ -1860,6 +1860,7 @@ class SalesController extends BaseController {
             event_type: history.event_type || history.direction || 'balance_adjustment',
             is_refund: history.is_refund === true,
             is_same_day_edit: history.is_same_day_edit === true,
+            tender_deltas_signed: history.tender_deltas_signed === true,
             created_at: historyDate,
             sale_date: history.sale_date || originalDate,
             original_payment_mode: originalTender,
@@ -1892,6 +1893,7 @@ class SalesController extends BaseController {
           existingLedgerRow.payment_mode = method;
           existingLedgerRow.payment_amount = signedPayment;
           existingLedgerRow.payment_breakdown = existingLedgerRow.payment_breakdown || edit.payments || {};
+          existingLedgerRow.tender_deltas_signed = existingLedgerRow.tender_deltas_signed === true || edit.tender_deltas_signed === true;
           existingLedgerRow.credit_amount = existingLedgerRow.credit_amount ?? edit.credit_amount ?? 0;
           existingLedgerRow.is_refund = direction === 'refund' || signedPayment < -0.01;
           if (!existingLedgerRow.created_at) existingLedgerRow.created_at = edit.date;
@@ -1905,6 +1907,7 @@ class SalesController extends BaseController {
             payment_mode: method,
             payment_amount: signedPayment,
             payment_breakdown: edit.payments || {},
+            tender_deltas_signed: edit.tender_deltas_signed === true,
             credit_amount: Number(edit.credit_amount) || 0,
             is_refund: direction === 'refund' || signedPayment < -0.01,
             event_type: direction || 'balance_adjustment',
@@ -2077,7 +2080,7 @@ class SalesController extends BaseController {
             : []);
         const priceDelta = editPriceDelta(row);
         const sign = Number.isFinite(priceDelta) && priceDelta < -0.009 ? -1 : 1;
-        const hasSignedTenderDeltas = Boolean(source && typeof source === 'object' &&
+        const hasSignedTenderDeltas = row.tender_deltas_signed === true || Boolean(source && typeof source === 'object' &&
           !Array.isArray(source) && Object.values(source).some(value => auditNumber(value) < -0.009));
         return entries.flatMap(([method, rawAmount]) => {
           const tender = accountingEngine.normalizeTenderName(method);
@@ -2826,7 +2829,7 @@ class SalesController extends BaseController {
           const directionSign = Number.isFinite(priceDelta) && Math.abs(priceDelta) >= 0.01
             ? Math.sign(priceDelta)
             : (row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund' ? -1 : 1);
-          signedAmount = hasSignedCashDelta ? cashAmount : directionSign * cashAmount;
+          signedAmount = row.tender_deltas_signed === true || hasSignedCashDelta ? cashAmount : directionSign * cashAmount;
         } else if (isExplicitCreditOnly) {
           signedAmount = 0;
         } else if (hasExplicitPayment) {
