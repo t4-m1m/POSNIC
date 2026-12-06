@@ -1112,8 +1112,8 @@ describe('SalesController', () => {
         }
         const data = response.data;
         expect(data.sales_cash_total).toBe(100);
-        expect(data.sales_total).toBe(125);
-        expect(data.gross_sales_total).toBe(125);
+        expect(data.sales_total).toBe(100);
+        expect(data.gross_sales_total).toBe(100);
         expect(data.sale_edit_cash_difference_total).toBe(25);
         const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
         expect(cashCloseCall.cash.cashSales).toBe(125);
@@ -1178,7 +1178,7 @@ describe('SalesController', () => {
         expect(data.sale_edit_adjustment_total).toBe(-5000);
         expect(data.sale_edit_cash_difference_total).toBe(-5000);
         const salesFormula = data.calculation_audit.calculations.find(row => row.key === 'sales_total');
-        expect(salesFormula.formula).toBe('Ventes brutes − remises. Les retours et baisses de modification sont affichés séparément et ne réduisent pas ce total.');
+        expect(salesFormula.formula).toBe('Ventes brutes − remises. Les modifications d’une vente antérieure ne changent jamais ce total.');
         expect(data.sales_total).toBe(data.gross_sales_total - data.discount_total);
         expect(data.sales_cash_total).toBe(15400);
         const cashCloseCall = accountingEngine.calculateDailyClose.mock.calls[accountingEngine.calculateDailyClose.mock.calls.length - 1]?.[0];
@@ -1189,7 +1189,7 @@ describe('SalesController', () => {
       }
     });
 
-    test('keeps a same-day negative edit out of net sales while reconciling cash sales', async () => {
+    test('replaces a same-day sale with the modified amount and cash without a difference', async () => {
       const editRow = {
         sale_id: 'sale-same-day', amount: -5000, old_total: 15400, new_total: 10400,
         payment_mode: 'Cash', payment_amount: -5000, event_type: 'refund',
@@ -1207,7 +1207,7 @@ describe('SalesController', () => {
         productAgg: [{ subtotal: 10400, totalAmount: 10400, totalQty: 2, totalCompanyPrice: 6200 }],
         paymentAgg: [],
         salesPayments: [{
-          sales_total: 15400, total: 15400, sale_original_total: 10400,
+          sales_total: 10400, total: 10400, sale_original_total: 15400,
           date: '2025-01-15T09:00:00.000Z',
           sale_original_snapshot: { sales_total: 15400, total: 15400, payment_mode: 'cash', payment_status: 'Paid', payment_pending: 0 },
           payment_mode: 'cash', payment_status: 'Paid', multi_payment: {},
@@ -1219,9 +1219,10 @@ describe('SalesController', () => {
         const res = mockRes();
         await ctrl.dailySalesReports(mockReq({ query: q }), res);
         const data = res.json.mock.calls[0][0].data;
-        expect(data.sales_total).toBe(15400);
-        expect(data.gross_sales_total).toBe(15400);
+        expect(data.sales_total).toBe(10400);
+        expect(data.gross_sales_total).toBe(10400);
         expect(data.sales_cash_total).toBe(10400);
+        expect(data.sale_edit_adjustment_total).toBe(0);
         expect(data.sale_edit_cash_difference_total).toBe(0);
         const cashCloseCall = closeSpy.mock.calls[closeSpy.mock.calls.length - 1][0];
         expect(cashCloseCall.cash.cashSales).toBe(10400);

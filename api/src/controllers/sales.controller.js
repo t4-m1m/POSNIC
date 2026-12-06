@@ -1882,7 +1882,22 @@ class SalesController extends BaseController {
         else if (direction === 'collection') amount = Math.abs(amount);
         return roundToTwo(amount);
       };
+      const adjustmentTimeZone = branchDoc.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC';
+      const sameCalendarDate = (left, right) => {
+        const leftTime = adjustmentEventTime(left);
+        const rightTime = adjustmentEventTime(right);
+        return Number.isFinite(leftTime) && Number.isFinite(rightTime) &&
+          formatDateForTimezone(new Date(leftTime), adjustmentTimeZone) ===
+            formatDateForTimezone(new Date(rightTime), adjustmentTimeZone);
+      };
+      const isSameDayEditRow = row => sameCalendarDate(
+        row.sale_date,
+        row.created_at ?? row.date ?? row.updated_at
+      );
+      // Same-day edits are replacements, not adjustments. Only older-sale
+      // edits belong in the signed modification ledger for this report day.
       const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
+        if (isSameDayEditRow(row)) return sum;
         const amount = editPriceDelta(row);
         return sum + (Number.isFinite(amount) ? amount : 0);
       }, 0));
@@ -2654,13 +2669,7 @@ class SalesController extends BaseController {
             signedAmount = Number.isFinite(rawDelta) ? rawDelta : 0;
           }
         }
-        const saleDateTime = adjustmentEventTime(row.sale_date);
-        const editDateTime = adjustmentEventTime(row.created_at ?? row.date ?? row.updated_at);
-        const saleCalendarDate = Number.isFinite(saleDateTime)
-          ? formatDateForTimezone(new Date(saleDateTime), timeZone) : '';
-        const editCalendarDate = Number.isFinite(editDateTime)
-          ? formatDateForTimezone(new Date(editDateTime), timeZone) : '';
-        const sameDay = Boolean(saleCalendarDate && editCalendarDate && saleCalendarDate === editCalendarDate);
+        const sameDay = sameCalendarDate(row.sale_date, row.created_at ?? row.date ?? row.updated_at);
         return { row, tender, amount: roundToTwo(signedAmount), sameDay };
       });
       const knownEditCashMovements = editCashMovements.filter(event => event.tender === 'CASH');
