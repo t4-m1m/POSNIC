@@ -1185,7 +1185,7 @@ describe('SalesController', () => {
       }
     });
 
-    test('absorbs a same-day cash sale edit into sales and cash sales without a modification difference', async () => {
+    test('keeps a same-day negative edit out of net sales while reconciling cash sales', async () => {
       const editRow = {
         sale_id: 'sale-same-day', amount: -5000, old_total: 15400, new_total: 10400,
         payment_mode: 'Cash', payment_amount: -5000, event_type: 'refund',
