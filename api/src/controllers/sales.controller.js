@@ -1770,21 +1770,50 @@ class SalesController extends BaseController {
       // an older/partially migrated edit did not create its companion ledger row.
       // Prefer the ledger when present, but reconcile it with last_edit_adjustment
       // so a cash refund printed on the receipt cannot disappear from the close.
-      const editedSalesWithReceiptAdjustment = await (await BaseModel.getDb()).collection('sales').find({
+      // Resolve each edited ticket's original sale date and original tender.
+      // This lets same-day edits be absorbed into the normal sales/cash totals,
+      // while edits to older tickets appear as a signed modification difference.
+      const ledgerSaleObjectIds = Array.from(new Set(editAdjustmentLedgerRows
+        .map(row => String(row.sale_id || ''))
+        .filter(id => mongoose.Types.ObjectId.isValid(id))))
+        .map(id => new mongoose.Types.ObjectId(id));
+      const salesWithEditMetadata = await (await BaseModel.getDb()).collection('sales').find({
         branch_id: { $in: adjustmentBranchValues },
         ...(adjustmentLicenseValues.length ? { license: { $in: adjustmentLicenseValues } } : {}),
-        last_edit_adjustment: { $exists: true, $ne: null },
-      }).project({ _id: 1, sales_id: 1, last_edit_adjustment: 1 }).toArray();
+        $or: [
+          { last_edit_adjustment: { $exists: true, $ne: null } },
+          ...(ledgerSaleObjectIds.length ? [{ _id: { $in: ledgerSaleObjectIds } }] : []),
+        ],
+      }).project({
+        _id: 1, sales_id: 1, date: 1, created_date: 1, payment_mode: 1, payment_method: 1,
+        sale_original_snapshot: 1, last_edit_adjustment: 1,
+      }).toArray();
       const adjustmentEventTime = value => {
         if (!value) return NaN;
         const time = value instanceof Date ? value.getTime() : new Date(value).getTime();
         return Number.isFinite(time) ? time : NaN;
       };
-      for (const sale of editedSalesWithReceiptAdjustment) {
-        const edit = sale.last_edit_adjustment || {};
+      const saleEditMetadata = new Map();
+      for (const sale of salesWithEditMetadata) {
+        const saleId = String(sale._id || '');
+        const originalDate = sale.date || sale.created_date || sale.sale_original_snapshot?.date || null;
+        const originalTender = sale.sale_original_snapshot?.payment_mode ||
+          sale.payment_mode || sale.payment_method || '';
+        saleEditMetadata.set(saleId, { sale_date: originalDate, original_payment_mode: originalTender });
+
+        // Enrich every edit-ledger event for this ticket, not just the latest
+        // receipt snapshot. Older edits on the same ticket need the same-day
+        // classification too.
+        for (const row of editAdjustmentRows) {
+          if (String(row.sale_id || '') !== saleId) continue;
+          row.sale_date = row.sale_date || originalDate;
+          row.original_payment_mode = row.original_payment_mode || originalTender;
+        }
+
+        const edit = sale.last_edit_adjustment;
+        if (!edit) continue;
         const eventTime = adjustmentEventTime(edit.date);
         if (!Number.isFinite(eventTime) || eventTime < adjustmentPeriodStart || eventTime >= adjustmentPeriodEnd) continue;
-        const saleId = String(sale._id || '');
         const existingLedgerRow = editAdjustmentLedgerRows.find(row =>
           String(row.sale_id || '') === saleId &&
           Math.abs(adjustmentEventTime(row.created_at ?? row.date ?? row.updated_at) - eventTime) < 1000
@@ -1800,11 +1829,12 @@ class SalesController extends BaseController {
           : direction === 'collection' ? paymentMagnitude
             : Number.isFinite(storedPayment) ? storedPayment : 0;
         if (existingLedgerRow) {
-          // Receipt snapshot is the canonical source for the latest edit event.
           existingLedgerRow.payment_mode = method;
           existingLedgerRow.payment_amount = signedPayment;
           existingLedgerRow.is_refund = direction === 'refund' || signedPayment < -0.01;
           if (!existingLedgerRow.created_at) existingLedgerRow.created_at = edit.date;
+          existingLedgerRow.sale_date = existingLedgerRow.sale_date || originalDate;
+          existingLedgerRow.original_payment_mode = existingLedgerRow.original_payment_mode || originalTender;
         } else {
           editAdjustmentRows.push({
             sale_id: saleId,
@@ -1815,6 +1845,8 @@ class SalesController extends BaseController {
             is_refund: direction === 'refund' || signedPayment < -0.01,
             event_type: direction || 'balance_adjustment',
             created_at: edit.date,
+            sale_date: originalDate,
+            original_payment_mode: originalTender,
             _receipt_adjustment_fallback: true,
           });
         }
@@ -1825,19 +1857,6 @@ class SalesController extends BaseController {
           : parseAuditNumber(row.new_total) - parseAuditNumber(row.old_total);
         return sum + (Number.isFinite(amount) ? amount : 0);
       }, 0));
-      const editCostDataComplete = editAdjustmentRows.every(row => {
-        const adjustment = row.cost_adjustment !== null && row.cost_adjustment !== undefined && row.cost_adjustment !== ''
-          ? parseAuditNumber(row.cost_adjustment)
-          : parseAuditNumber(row.new_cost_total) - parseAuditNumber(row.old_cost_total);
-        return row.cost_data_complete === true && Number.isFinite(adjustment);
-      });
-      const editCostAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
-        const adjustment = row.cost_adjustment !== null && row.cost_adjustment !== undefined && row.cost_adjustment !== ''
-          ? parseAuditNumber(row.cost_adjustment)
-          : parseAuditNumber(row.new_cost_total) - parseAuditNumber(row.old_cost_total);
-        return sum + (Number.isFinite(adjustment) ? adjustment : 0);
-      }, 0));
-
       const productDetails = productAgg.map((item) => {
         const subtotal = item.subtotal ?? 0;
         const totalAmount = item.totalAmount ?? 0;
@@ -1865,7 +1884,7 @@ class SalesController extends BaseController {
       const unresolvedCostLines = productDetails.reduce((sum, item) => sum + Number(item.unresolved_cost_lines || 0), 0);
       const estimatedCostLines = productDetails.reduce((sum, item) => sum + Number(item.estimated_cost_lines || 0), 0);
       const salesWithoutItemLines = salesPayments.filter(sale => !Array.isArray(sale.items) || sale.items.length === 0).length;
-      let costDataComplete = unresolvedCostLines === 0 && estimatedCostLines === 0 && salesWithoutItemLines === 0 && editCostDataComplete;
+      let costDataComplete = unresolvedCostLines === 0 && estimatedCostLines === 0 && salesWithoutItemLines === 0;
       const costOfGoodsBase = roundToTwo(
         productDetails.reduce((sum, item) => sum + Number(item.product_cost || 0), 0)
       );
@@ -1875,7 +1894,7 @@ class SalesController extends BaseController {
       // Always expose the sum of known line costs. Unknown lines are
       // counted separately and keep cost_data_complete=false; this is a
       // partial estimate, never silently presented as a verified total.
-      let costOfGoodsTotal = roundToTwo(costOfGoodsBase + editCostAdjustmentTotal);
+      let costOfGoodsTotal = roundToTwo(costOfGoodsBase);
       let grossProfitTotal = roundToTwo(
         productDetails.reduce((sum, item) => sum + Number(item.product_profit || 0), 0)
       );
@@ -2141,11 +2160,8 @@ class SalesController extends BaseController {
       }) && editAdjustmentRows.every(row =>
         row.amount !== null && row.amount !== undefined && row.amount !== '' && Number.isFinite(parseAuditNumber(row.amount))
       );
-      if (!salesDataComplete) {
-        // Keep the known cost subtotal visible; completeness remains false and
-        // the audit explains which source rows are missing.
-        costDataComplete = false;
-      }
+      // Sales-price edit events do not modify merchandise cost. COGS is
+      // calculated independently from current Catalogue company_price × qty.
       if (returnAdjustmentTotal > 0) {
         salesNetTotal = roundToTwo(salesNetTotal - returnAdjustmentTotal);
         if (returnSummary.costComplete && costDataComplete && costOfGoodsTotal !== null) {
@@ -2154,6 +2170,10 @@ class SalesController extends BaseController {
           costDataComplete = false;
         }
       }
+      // Attribute the signed price difference to the date of the edit. This
+      // applies to increases and decreases, and works for same-day edits too:
+      // salesPayments carries the first-edit snapshot as its baseline.
+      salesNetTotal = roundToTwo(salesNetTotal + editAdjustmentTotal);
       // Do not publish catalogue-cost estimates or incomplete return/edit
       // adjustments as the official historical COGS total.
       if (!costDataComplete) costOfGoodsTotal = null;
@@ -2709,15 +2729,15 @@ class SalesController extends BaseController {
         discount_total: discountTotal,
         cost_of_goods_total: costOfGoodsTotal,
         cost_data_complete: costDataComplete,
-        cost_data_estimated: estimatedCostLines > 0 || unresolvedCostLines > 0 || salesWithoutItemLines > 0 || !editCostDataComplete || (returnAdjustmentTotal > 0 && !returnSummary.costComplete),
+        cost_data_estimated: unresolvedCostLines > 0 || salesWithoutItemLines > 0 || (returnAdjustmentTotal > 0 && !returnSummary.costComplete),
         estimated_cost_lines: estimatedCostLines,
         unresolved_cost_lines: unresolvedCostLines,
         sales_without_item_lines: salesWithoutItemLines,
         cost_data_warnings: [
-          ...(estimatedCostLines ? [`${estimatedCostLines} sale line(s) use the current catalogue cost because no historical cost snapshot exists; COGS and profit are estimates.`] : []),
+          ...(estimatedCostLines ? [`${estimatedCostLines} sale line(s) could not be priced from the current Catalogue.`] : []),
           ...(unresolvedCostLines ? [`No usable cost was found for ${unresolvedCostLines} sale line(s), even in the current catalogue.`] : []),
           ...(salesWithoutItemLines ? [`${salesWithoutItemLines} sale(s) have no persisted item lines; historical COGS cannot be verified.`] : []),
-          ...(!editCostDataComplete ? ['One or more sale modifications have no historical cost adjustment; the known base cost is shown without the missing adjustment.'] : []),
+          
           ...(returnAdjustmentTotal > 0 && !returnSummary.costComplete ? ['One or more return lines have no persisted historical cost snapshot; returned COGS is partial.'] : []),
         ],
         profit_data_complete: dailyAccounting.profitDataComplete,
