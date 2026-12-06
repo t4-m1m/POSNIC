@@ -185,7 +185,25 @@ jobs:
             throw "Expected exactly one Windows installer, found $($installers.Count)."
           }
           $version = (node -p "require('./package.json').version").Trim()
-          if ($version -notmatch '^\d+\.\d+\.\d+
+          if ($version -notmatch '^[0-9.]+$' -or $version.Split('.').Count -ne 3) { throw "Invalid numeric app version: $version" }
+          $installerName = "SamarinaPOS-v$version-$env:GITHUB_RUN_NUMBER-Windows-Installer.exe"
+          "INSTALLER_NAME=$installerName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Move-Item -LiteralPath $installers[0].FullName -Destination (Join-Path 'dist' $installerName) -Force
+
+      - name: Generate installer SHA-256 checksum
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-Item (Join-Path 'dist' $env:INSTALLER_NAME)
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Out-File -FilePath 'dist/SHA256SUMS.txt' -Encoding ascii
+
+      - name: File.Kiwi mirror instructions for Windows executable
+        shell: pwsh
+        run: |
+          '### File.Kiwi mirror' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          'The installer is ready with its SHA-256 checksum. File.Kiwi requires executable installers to be uploaded through its signed-in web uploader; its public API rejects EXE uploads. Upload the generated installer from the workflow artifact or release asset at https://file.kiwi/.' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v7
         with:
@@ -214,95 +232,6 @@ jobs:
           }
           $api = "https://api.github.com/repos/$owner/$repo"
           $notes = "Automatically published SamarinaPOS V4.0.3 Windows installer from commit $env:GITHUB_SHA.`n`nFile.Kiwi mirror: upload the attached EXE through the signed-in web uploader at https://file.kiwi/ (the public API rejects executable installers).`n`nDownload **$($installer.Name)** and verify it with **SHA256SUMS.txt**."
-          $payload = @{
-            tag_name = $tag
-            name = "SamarinaPOS $tag"
-            body = $notes
-            draft = $false
-            prerelease = $true
-            make_latest = 'false'
-          } | ConvertTo-Json -Depth 4
-          try {
-            $release = Invoke-RestMethod -Method Get -Uri "$api/releases/tags/$tag" -Headers $headers
-            $release = Invoke-RestMethod -Method Patch -Uri "$api/releases/$($release.id)" -Headers $headers -ContentType 'application/json' -Body $payload
-          } catch {
-            $status = $_.Exception.Response.StatusCode.value__
-            if ($status -ne 404) { throw }
-            $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers -ContentType 'application/json' -Body $payload
-          }
-          foreach ($asset in @($release.assets | Where-Object { $_.name -eq $installer.Name })) {
-            Invoke-RestMethod -Method Delete -Uri "$api/releases/assets/$($asset.id)" -Headers $headers | Out-Null
-          }
-          $uploadUrl = "https://uploads.github.com/repos/$owner/$repo/releases/$($release.id)/assets?name=$([uri]::EscapeDataString($installer.Name))"
-          & curl.exe --fail --silent --show-error --location --request POST --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/vnd.github+json' --header 'Content-Type: application/octet-stream' --data-binary "@$($installer.FullName)" $uploadUrl
-          if ($LASTEXITCODE -ne 0) { throw "GitHub release asset upload failed with exit code $LASTEXITCODE." }
-          $assets = Invoke-RestMethod -Method Get -Uri "$api/releases/$($release.id)/assets" -Headers $headers
-          if (-not (@($assets | Where-Object { $_.name -eq $installer.Name }).Count)) { throw 'Installer asset was not present after upload.' }
-          Write-Host "Published prerelease $tag with $($installer.Name)."
-          & gh release upload $tag 'dist/SHA256SUMS.txt' --repo "$owner/$repo" --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub release checksum upload failed.' }
-
-# Rebuild current cashier workflow snapshot (installer only, no tests).
-
-# Rebuild Windows installer for cashier action, return-cancel and fixed F-key toolbar updates.
-
-# Rebuild installer with the visible return-cancel action placement.
-
-# Installer rebuild after preserving active basket snapshot before return.
-
-# Trigger installer rebuild with accounting tests disabled.
-
-# 2026-11-26: explicitly retrigger SamarinaPOS V4.0 Windows installer build.
-
-# 2026-12-04: user-requested immediate Windows installer rebuild of the current V2 branch snapshot.
-) { throw "Invalid numeric app version: $version" }
-          $installerName = "SamarinaPOS-v$version-$env:GITHUB_RUN_NUMBER-Windows-Installer.exe"
-          "INSTALLER_NAME=$installerName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Move-Item -LiteralPath $installers[0].FullName -Destination (Join-Path 'dist' $installerName) -Force
-
-      - name: Generate installer SHA-256 checksum
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = Get-Item (Join-Path 'dist' $env:INSTALLER_NAME)
-          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($installer.Name)" | Out-File -FilePath 'dist/SHA256SUMS.txt' -Encoding ascii
-
-      - name: File.Kiwi mirror instructions for Windows executable
-        shell: pwsh
-        run: |
-          '### File.Kiwi mirror' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          'The installer is ready with its SHA-256 checksum. File.Kiwi requires executable installers to be uploaded through its signed-in web uploader; its public API rejects EXE uploads. Upload the generated installer from the workflow artifact or release asset at https://file.kiwi/.' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-      - name: Upload Windows installer artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: SamarinaPOS-Windows-Installer
-          path: |
-            dist/SamarinaPOS-Windows-Installer.exe
-            dist/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Publish SamarinaPOS V4.0 installer release
-        if: github.ref == 'refs/heads/feat/posnic-v2-rebrand'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUZZHEAVIER_URL: ${{ steps.buzzheavier.outputs.download_url }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $owner = 't4-m1m'
-          $repo = 'POSNIC'
-          $tag = "samarinapos-v4.0.3-build-$env:GITHUB_RUN_NUMBER"
-          $installer = Get-Item 'dist/SamarinaPOS-Windows-Installer.exe'
-          $headers = @{
-            Authorization = "Bearer $env:GH_TOKEN"
-            Accept = 'application/vnd.github+json'
-            'X-GitHub-Api-Version' = '2022-11-28'
-          }
-          $api = "https://api.github.com/repos/$owner/$repo"
-          $mirrorNote = if ([string]::IsNullOrWhiteSpace($env:BUZZHEAVIER_URL)) { 'BuzzHeavier upload was unavailable for this run; use the GitHub installer asset.' } else { "**Alternative download (BuzzHeavier):** $env:BUZZHEAVIER_URL" }
-          $notes = "Automatically published SamarinaPOS V4.0.3 Windows installer from commit $env:GITHUB_SHA.`n`n$mirrorNote`n`nDownload **SamarinaPOS-Windows-Installer.exe** and verify it with **SHA256SUMS.txt**."
           $payload = @{
             tag_name = $tag
             name = "SamarinaPOS $tag"
