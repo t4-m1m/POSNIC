@@ -1868,10 +1868,22 @@ class SalesController extends BaseController {
           });
         }
       }
+      const editPriceDelta = row => {
+        const oldTotal = parseAuditNumber(row.old_total);
+        const newTotal = parseAuditNumber(row.new_total);
+        if (Number.isFinite(oldTotal) && Number.isFinite(newTotal)) {
+          return roundToTwo(newTotal - oldTotal);
+        }
+        const rawAmount = row.signed_amount ?? row.amount;
+        let amount = parseAuditNumber(rawAmount);
+        if (!Number.isFinite(amount)) return NaN;
+        const direction = String(row.direction || row.event_type || '').toLowerCase();
+        if (direction === 'refund') amount = -Math.abs(amount);
+        else if (direction === 'collection') amount = Math.abs(amount);
+        return roundToTwo(amount);
+      };
       const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
-        const amount = row.amount !== null && row.amount !== undefined && row.amount !== ''
-          ? parseAuditNumber(row.amount)
-          : parseAuditNumber(row.new_total) - parseAuditNumber(row.old_total);
+        const amount = editPriceDelta(row);
         return sum + (Number.isFinite(amount) ? amount : 0);
       }, 0));
       const productDetails = productAgg.map((item) => {
@@ -2171,9 +2183,7 @@ class SalesController extends BaseController {
         return total !== null && total !== undefined && total !== '' && Number.isFinite(parseAuditNumber(total)) && parseAuditNumber(total) >= 0 &&
           (original === null || original === undefined || original === '' || (Number.isFinite(parseAuditNumber(original)) && parseAuditNumber(original) >= 0)) &&
           (returned === null || returned === undefined || returned === '' || (Number.isFinite(parseAuditNumber(returned)) && parseAuditNumber(returned) >= 0));
-      }) && editAdjustmentRows.every(row =>
-        row.amount !== null && row.amount !== undefined && row.amount !== '' && Number.isFinite(parseAuditNumber(row.amount))
-      );
+      }) && editAdjustmentRows.every(row => Number.isFinite(editPriceDelta(row)));
       // Sales-price edit events do not modify merchandise cost. COGS is
       // calculated independently from current Catalogue company_price × qty.
       if (returnAdjustmentTotal > 0) {
@@ -2661,11 +2671,12 @@ class SalesController extends BaseController {
         );
         let signedAmount = 0;
         if (hasExplicitPayment) {
-          signedAmount = row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund'
-            ? -Math.abs(storedPayment)
-            : String(row.event_type || '').toLowerCase() === 'collection'
-              ? Math.abs(storedPayment)
-              : storedPayment;
+          const priceDelta = editPriceDelta(row);
+          const directionSign = Number.isFinite(priceDelta) && Math.abs(priceDelta) >= 0.01
+            ? Math.sign(priceDelta)
+            : (row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund'
+              ? -1 : String(row.event_type || '').toLowerCase() === 'collection' ? 1 : Math.sign(storedPayment));
+          signedAmount = directionSign * Math.abs(storedPayment);
         } else {
           const originalPaidAmount = Number(row.original_paid_amount);
           const originalPending = Number(row.original_payment_pending);
@@ -2675,9 +2686,7 @@ class SalesController extends BaseController {
           // With no separate settlement amount, only mirror a ticket delta to
           // physical cash when the original ticket was already fully paid in cash.
           if (tender === 'CASH' && originalWasPaid) {
-            const rawDelta = row.amount !== null && row.amount !== undefined && row.amount !== ''
-              ? parseAuditNumber(row.amount)
-              : parseAuditNumber(row.new_total) - parseAuditNumber(row.old_total);
+            const rawDelta = editPriceDelta(row);
             signedAmount = Number.isFinite(rawDelta) ? rawDelta : 0;
           }
         }
