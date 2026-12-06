@@ -929,7 +929,7 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
   paymentForm?.addEventListener('input',updateRemainder);
   return;
  }
- if(mode==='F2'&&difference>0.009){
+ if(mode==='F2'&&selectedPayments){
   for(const [field,method] of [['cash','Cash'],['credit','Credit'],['tpe','TPE'],['baridimob','BaridiMob']]){
    const amount=Math.max(0,Number(selectedPayments?.[method]??selectedPayments?.[field])||0);
    if(amount>0.009)adjustmentPayments[method]=Math.round(amount*100)/100;
