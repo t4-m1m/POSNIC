@@ -1167,8 +1167,13 @@ const processSale = async (
         data.partial_check = partialCheck ? 'true' : 'false';
         data.partial_balance = partialBalance;
       }
-      data.multi_payment = existingSale.multi_payment || {};
-      data.payment_mode = existingSale.payment_mode || data.payment_mode;
+      // The editor sends the complete revised paid-tender breakdown
+      // (old paid tenders plus the newly collected/refunded amount). Keep it
+      // instead of silently restoring the stale pre-edit split.
+      if (!data.multi_payment || typeof data.multi_payment !== 'object') {
+        data.multi_payment = existingSale.multi_payment || {};
+      }
+      data.payment_mode = String(data.payment_mode || '').trim() || existingSale.payment_mode || '';
       data.wallet_amount = Number(existingSale.wallet_amount) || 0;
       data.wallet_check = data.wallet_amount > 0 ? 'true' : 'false';
     }
@@ -1394,6 +1399,12 @@ const processSale = async (
     )) : 0;
     const editAdjustmentAmount = id !== '' ? round2(Number(salesTotalForDoc || 0) - editPreviousTotal, 2) : 0;
     const editRecordedAt = id !== '' ? new Date() : mongo_date;
+    const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || process.env.DEFAULT_TIMEZONE || 'UTC';
+    const originalSaleDateForEdit = existingSale?.date || existingSale?.created_date || existingSale?.sale_original_snapshot?.date || null;
+    const editIsSameCalendarDay = id !== '' && originalSaleDateForEdit &&
+      Number.isFinite(new Date(originalSaleDateForEdit).getTime()) &&
+      new Intl.DateTimeFormat('en-CA', { timeZone: editTimeZone }).format(new Date(originalSaleDateForEdit)) ===
+      new Intl.DateTimeFormat('en-CA', { timeZone: editTimeZone }).format(editRecordedAt);
     const oldReceivableBeforeEdit = id !== '' ? Math.max(0, Number(existingSale?.payment_pending ?? existingSale?.balance) || 0) : 0;
     const newReceivableAfterEdit = id !== '' ? Math.max(0, Number(paymentPending) || 0) : 0;
     const editReceivableAdjustment = id !== '' ? round2(newReceivableAfterEdit - oldReceivableBeforeEdit, 2) : 0;
@@ -1469,8 +1480,29 @@ const processSale = async (
           }] : []),
         ],
       } : {}),
-      ...(id !== '' ? { sale_original_snapshot: existingSale?.sale_original_snapshot || {
-        date: existingSale?.date || existingSale?.created_date || mongo_date,
+      ...(id !== '' ? { sale_original_snapshot: editIsSameCalendarDay ? {
+        // A same-calendar-day edit replaces the day's sale. Refresh the
+        // baseline so a later edit on another day preserves this final
+        // same-day version as the original day's revenue, items and tenders.
+        date: originalSaleDateForEdit || mongo_date,
+        sales_total: Number(salesTotalForDoc) || 0,
+        total: Number(salesTotalForDoc) || 0,
+        sales_sub_total: Number(sale_subtotal_amount) || 0,
+        items: itemsale,
+        multi_payment: data.multi_payment || existingSale?.multi_payment || {},
+        payment_mode: String(data.payment_mode || '').trim() || existingSale?.payment_mode || 'Cash',
+        payment_status: paymentStatus,
+        payment_pending: Number(paymentPending) || 0,
+        partial_check: partialCheck,
+        partial_balance: Number(partialBalance) || 0,
+        paid_amount: Number(paidAmount) || 0,
+        items_total: Number(itemsTotalForDoc) || 0,
+        extra_discount: Number(extraDiscount) || 0,
+        sale_extra_discount: Number(salesExtraDiscount) || 0,
+        discount: Number(sale_discount_amount) || 0,
+        tax: Number(sale_tax_amount) || 0,
+      } : (existingSale?.sale_original_snapshot || {
+        date: originalSaleDateForEdit || mongo_date,
         sales_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0) + (Number(existingSale?.items_return_total) || 0))),
         total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.total ?? existingSale?.sales_total ?? 0) || 0) + (Number(existingSale?.items_return_total) || 0))),
         sales_sub_total: Number(existingSale?.sales_sub_total ?? existingSale?.subtotal ?? 0),
@@ -1486,12 +1518,13 @@ const processSale = async (
         payment_pending: Number(existingSale?.payment_pending || 0),
         partial_check: existingSale?.partial_check,
         partial_balance: existingSale?.partial_balance,
+        paid_amount: Number(existingSale?.paid_amount || 0),
         items_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.items_total) || 0) + (Number(existingSale?.items_return_total) || 0))),
         extra_discount: Number(existingSale?.extra_discount || 0),
         sale_extra_discount: Number(existingSale?.sale_extra_discount || 0),
         discount: Number(existingSale?.discount || 0),
         tax: Number(existingSale?.tax || 0),
-      } } : {}),
+      }) } : {}),
       sale_process: saleProcess,
       ...restaurantTime,
       // Only the server's KOT path enrolls kitchen work; caller flags are ignored.
