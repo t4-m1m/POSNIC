@@ -415,6 +415,18 @@ const processSale = async (
     if (id !== '') {
       existingSale = await salesRepository.getById(id);
       if (existingSale) {
+        // A same-calendar-day edit replaces today's sale and its tender
+        // breakdown. Preserve the original payment snapshot only for edits
+        // made on a later day, where the difference is a separate event.
+        if (data.preserve_existing_payment === true) {
+          const zone = context.branchSettings?.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC';
+          const originalDate = existingSale.date || existingSale.created_date;
+          const validDate = value => value && Number.isFinite(new Date(value).getTime());
+          const sameDay = validDate(originalDate) &&
+            new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(originalDate)) ===
+            new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
+          if (sameDay) data.preserve_existing_payment = false;
+        }
         if (existingSale.payment_correction_pending)
           return { status: false, message: 'Finish the pending payment correction first.' };
         if (existingSale.extension_stock_operation)
@@ -1143,7 +1155,10 @@ const processSale = async (
       } else {
         // Existing unpaid balance is not changed by the immediate difference
         // collection/refund. Never synthesize a Credit tender on an edit.
-        const due = Math.min(finalSaleTotAmount, oldPending);
+        const oldTotalForEdit = Math.max(0, Number(existingSale.sales_total ?? existingSale.total ?? 0) || 0);
+        const editPriceIncrease = Math.max(0, round2(finalSaleTotAmount - oldTotalForEdit, 2));
+        const creditAdjustment = Math.min(editPriceIncrease, Math.max(0, Number(data.edit_adjustment_credit_amount) || 0));
+        const due = Math.min(finalSaleTotAmount, oldPending + creditAdjustment);
         partialCheck = due > 0.01;
         partialBalance = Math.max(0, round2(finalSaleTotAmount - due, 2));
         paymentStatus = due <= 0.01 ? 'Paid' : partialBalance > 0.01 ? 'Partialy Paid' : 'Unpaid';
@@ -1384,18 +1399,30 @@ const processSale = async (
     const editReceivableAdjustment = id !== '' ? round2(newReceivableAfterEdit - oldReceivableBeforeEdit, 2) : 0;
     const adjustmentTenderMap = { cash: 'Cash', tpe: 'TPE', baridimob: 'BaridiMob', credit: 'Credit' };
     const rawAdjustmentTender = String(data.edit_adjustment_method || '').trim();
-    const editAdjustmentMethod = adjustmentTenderMap[rawAdjustmentTender.toLowerCase()] || '';
+    const editAdjustmentMethod = adjustmentTenderMap[rawAdjustmentTender.toLowerCase()] || (rawAdjustmentTender === 'Mixed' ? 'Mixed' : '');
     const requestedPaymentAmount = Number(data.edit_adjustment_payment_amount);
     const editAdjustmentPaymentAmount = Number.isFinite(requestedPaymentAmount)
       ? Math.sign(editAdjustmentAmount) * Math.min(Math.abs(editAdjustmentAmount), Math.max(0, requestedPaymentAmount))
       : 0;
-    if (id !== '' && data.preserve_existing_payment === true && Math.abs(editAdjustmentPaymentAmount) >= 0.01) {
+    const editAdjustmentPayments = data.edit_adjustment_payments && typeof data.edit_adjustment_payments === 'object'
+      ? Object.fromEntries(Object.entries(data.edit_adjustment_payments).map(([method, amount]) => [String(method), Math.max(0, Number(amount) || 0)]).filter(([, amount]) => amount > 0.009))
+      : {};
+    const editAdjustmentCreditAmount = Math.min(
+      Math.max(0, editAdjustmentAmount),
+      Math.max(0, Number(data.edit_adjustment_credit_amount) || Number(editAdjustmentPayments.Credit) || 0)
+    );
+    if (id !== '' && data.preserve_existing_payment === true && (Math.abs(editAdjustmentPaymentAmount) >= 0.01 || editAdjustmentCreditAmount > 0.009)) {
       const oldStatus = String(existingSale?.payment_status || '').trim().toLowerCase();
       const oldPending = Math.max(0, Number(existingSale?.payment_pending ?? existingSale?.balance) || 0);
       const oldPaid = Math.max(0, Number(existingSale?.paid_amount ?? (Number(existingSale?.sales_total || 0) - oldPending)) || 0);
       const unpaidExisting = oldStatus === 'unpaid' || (oldPaid <= 0 && oldPending > 0);
-      if (!unpaidExisting && !['Cash', 'TPE', 'BaridiMob'].includes(editAdjustmentMethod)) {
-        return { status: false, message: 'Choisissez un mode de paiement ou de remboursement valide pour régler la différence.' };
+      const methods = Object.keys(editAdjustmentPayments);
+      const invalidMethod = methods.some(method => !['Cash', 'TPE', 'BaridiMob', 'Credit'].includes(method));
+      if (invalidMethod || (!unpaidExisting && !editAdjustmentPayments.Credit && !editAdjustmentPayments.Cash && !editAdjustmentPayments.TPE && !editAdjustmentPayments.BaridiMob && !['Cash', 'TPE', 'BaridiMob', 'Credit', 'Mixed'].includes(editAdjustmentMethod))) {
+        return { status: false, message: 'Choisissez un mode de paiement valide pour régler la différence.' };
+      }
+      if (editAdjustmentCreditAmount > 0.009 && !data.customer_id) {
+        return { status: false, message: 'Sélectionnez un client enregistré pour attribuer la différence au crédit.' };
       }
     }
 
@@ -1413,7 +1440,9 @@ const processSale = async (
           signed_amount: editAdjustmentAmount,
           method: editAdjustmentPaymentAmount === 0 ? 'Credit' : editAdjustmentMethod,
           payment_amount: editAdjustmentPaymentAmount,
-          direction: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 ? 'collection' : 'balance_adjustment',
+          payments: editAdjustmentPayments,
+          credit_amount: editAdjustmentCreditAmount,
+          direction: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 || editAdjustmentCreditAmount > 0.009 ? 'collection' : 'balance_adjustment',
           date: editRecordedAt,
         },
       } : {}),
@@ -1931,7 +1960,9 @@ const processSale = async (
             receivable_adjustment: editReceivableAdjustment,
             payment_mode: editAdjustmentPaymentAmount === 0 ? 'Credit' : editAdjustmentMethod,
             payment_amount: editAdjustmentPaymentAmount,
-            event_type: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 ? 'collection' : 'balance_adjustment',
+            payment_breakdown: editAdjustmentPayments,
+            credit_amount: editAdjustmentCreditAmount,
+            event_type: editAdjustmentPaymentAmount < -0.01 ? 'refund' : editAdjustmentPaymentAmount > 0.01 || editAdjustmentCreditAmount > 0.009 ? 'collection' : 'balance_adjustment',
             is_refund: editAdjustmentPaymentAmount < -0.01,
             created_at: editRecordedAt,
             created_by: userId,
