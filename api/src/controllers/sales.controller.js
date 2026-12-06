@@ -2160,6 +2160,7 @@ class SalesController extends BaseController {
       );
       const returnAdjustmentTotal = returnSummary.amount;
       let salesDataComplete = salesPayments.every(sale => {
+        const total = sale.sales_total ?? sale.total;
         const snapshot = sale.sale_original_snapshot && typeof sale.sale_original_snapshot === 'object'
           ? sale.sale_original_snapshot : {};
         const original = snapshot.sales_total ?? snapshot.total ?? sale.sale_original_total;
