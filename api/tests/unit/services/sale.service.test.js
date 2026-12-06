@@ -2109,7 +2109,7 @@ describe('SalesService', () => {
   });
 
   describe('getDailySalesReportAggregates catalogue buying-price authority', () => {
-    test('uses current Catalogue company_price in DA multiplied by each sold quantity, never sale-line cost snapshots', async () => {
+    test('exact Catalogue Buying Price uses current company_price in DA multiplied by each sold quantity, never sale-line cost snapshots', async () => {
       salesRepository.aggregate.mockResolvedValue([]);
       salesRepository.find.mockResolvedValue([]);
       await salesService.getDailySalesReportAggregates({
