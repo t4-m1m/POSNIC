@@ -1122,7 +1122,7 @@ describe('SalesController', () => {
     test('reads ISO-string negative edit events and applies the signed delta on the modification date', async () => {
       const editRow = {
         sale_id: 'sale-edited-today', amount: -5000, old_total: 15400, new_total: 10400,
-        payment_mode: 'Cash', payment_amount: -5000, event_type: 'refund',
+        payment_mode: 'Cash', payment_amount: 5000, event_type: 'refund', // legacy ledger sign is wrong; ticket delta must win
         is_refund: true, sale_date: '2025-01-10T10:00:00.000Z',
         created_at: '2025-01-15T12:00:00.000Z',
       };
