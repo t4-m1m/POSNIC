@@ -1934,14 +1934,26 @@ class SalesController extends BaseController {
           formatDateForTimezone(new Date(leftTime), adjustmentTimeZone) ===
             formatDateForTimezone(new Date(rightTime), adjustmentTimeZone);
       };
-      const isSameDayEditRow = row => sameCalendarDate(
-        row.sale_date,
-        row.created_at ?? row.date ?? row.updated_at
-      );
-      // Same-day edits are replacements, not adjustments. Only older-sale
-      // edits belong in the signed modification ledger for this report day.
+      // Only a sale with a known calendar date strictly earlier than the
+      // edit event can contribute to "Différences de modifications".
+      // Missing/invalid sale dates must never be misclassified as old tickets.
+      const calendarDayKey = value => {
+        const timestamp = adjustmentEventTime(value);
+        return Number.isFinite(timestamp)
+          ? formatDateForTimezone(new Date(timestamp), adjustmentTimeZone)
+          : '';
+      };
+      const isEarlierSaleEditRow = row => {
+        const saleDay = calendarDayKey(
+          row.sale_date ?? row.original_sale_date ?? row.original_date ?? row.date_of_sale
+        );
+        const editDay = calendarDayKey(row.created_at ?? row.date ?? row.updated_at);
+        return Boolean(saleDay && editDay && saleDay < editDay);
+      };
+      // Same-day edits replace the original contribution. Only edits made to
+      // tickets from a strictly earlier calendar day affect the adjustment.
       const editAdjustmentTotal = roundToTwo(editAdjustmentRows.reduce((sum, row) => {
-        if (isSameDayEditRow(row)) return sum;
+        if (!isEarlierSaleEditRow(row)) return sum;
         const amount = editPriceDelta(row);
         return sum + (Number.isFinite(amount) ? amount : 0);
       }, 0));
@@ -2756,12 +2768,16 @@ class SalesController extends BaseController {
             signedAmount = Number.isFinite(rawDelta) ? rawDelta : 0;
           }
         }
-        const sameDay = sameCalendarDate(row.sale_date, row.created_at ?? row.date ?? row.updated_at);
-        return { row, tender, amount: roundToTwo(signedAmount), sameDay };
+        const earlierSale = isEarlierSaleEditRow(row);
+        const sameDay = sameCalendarDate(
+          row.sale_date ?? row.original_sale_date ?? row.original_date ?? row.date_of_sale,
+          row.created_at ?? row.date ?? row.updated_at
+        );
+        return { row, tender, amount: roundToTwo(signedAmount), sameDay, earlierSale };
       });
       const knownEditCashMovements = editCashMovements.filter(event => event.tender === 'CASH');
       const editCashDifferenceTotal = roundToTwo(
-        knownEditCashMovements.filter(event => !event.sameDay).reduce((sum, event) => sum + event.amount, 0)
+        knownEditCashMovements.filter(event => event.earlierSale).reduce((sum, event) => sum + event.amount, 0)
       );
       const sameDayEditCashTotal = roundToTwo(
         knownEditCashMovements.filter(event => event.sameDay).reduce((sum, event) => sum + event.amount, 0)
@@ -2916,7 +2932,7 @@ class SalesController extends BaseController {
           { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['items.company_price (Catalogue Buying Price DA)', 'sales.items.item_quantity'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'net_profit_total', label: 'Bénéfice net', formula: 'Bénéfice brut − dépenses − salaires − acomptes − primes.', result: netProfitTotal, components: { gross_profit: grossProfitTotal, expenses: expensesTotal, salaries: salaryPaymentsTotal, advances: salaryAdvancesTotal, bonuses: salaryPrimesTotal }, sources: ['expenses', 'hr_transactions'], complete: dailyAccounting.profitDataComplete, warnings: [...(!expenseDataComplete ? ['Montant d’une dépense invalide.'] : []), ...(!payrollComplete ? ['Certaines opérations RH ne sont pas rattachées à cette agence.'] : [])] },
           { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesTotal, components: { sale_payments: paymentDetails.filter(row => accountingEngine.isCashTender(row.payment_mode)), same_day_sale_modifications: knownEditCashMovements.filter(event => event.sameDay) }, sources: ['sales.payments', 'sales.multi_payment', 'sale_edit_adjustments.amount'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
-          { key: 'sale_edit_cash_difference_total', label: 'Différences de modification', formula: 'Somme signée des modifications CASH de tickets vendus avant cette journée. Les modifications des tickets vendus le même jour sont déjà intégrées aux ventes CASH.', result: editCashDifferenceTotal, components: knownEditCashMovements.filter(event => !event.sameDay), sources: ['sale_edit_adjustments.amount', 'sale_edit_adjustments.payment_amount', 'sale_edit_adjustments.created_at'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['Une modification possède un mode ou montant de règlement non fiable.'] },
+          { key: 'sale_edit_cash_difference_total', label: 'Différences de modification', formula: 'Somme signée des modifications CASH de tickets dont la date de vente est strictement antérieure à la date de modification. Les modifications du même jour ne créent aucun ajustement.', result: editCashDifferenceTotal, components: knownEditCashMovements.filter(event => event.earlierSale), sources: ['sale_edit_adjustments.amount', 'sale_edit_adjustments.payment_amount', 'sale_edit_adjustments.created_at'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['Une modification possède un mode ou montant de règlement non fiable.'] },
           { key: 'cash_refunds_total', label: 'Remboursements espèces', formula: 'Remboursements de retours réglés en espèces, déduits une seule fois du tiroir.', result: refundDataComplete ? cashRefunds : null, sources: ['sales.return_refund_transactions'], complete: refundDataComplete && !refundCashUnknown, warnings: refundDataComplete && !refundCashUnknown ? [] : ['Un remboursement possède un montant ou un mode de paiement non fiable.'] },
           { key: 'electronic_refunds_total', label: 'Remboursements TPE / BaridiMob', formula: 'Remboursements de retours versés par les moyens électroniques.', result: refundDataComplete ? electronicRefunds : null, sources: ['sales.return_refund_transactions'], complete: refundDataComplete && !refundCashUnknown, warnings: refundDataComplete && !refundCashUnknown ? [] : ['Un remboursement possède un montant ou un mode de paiement non fiable.'] },
           { key: 'delivery_cod_sales_total', label: 'Livraison / COD (hors caisse)', formula: 'Paiements de vente Livraison / COD ; exclus des espèces attendues.', result: deliveryCodSalesTotal, sources: ['sales.payments', 'sales.multi_payment', 'sales.payment_mode'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['La répartition COD peut être partielle.'] },
