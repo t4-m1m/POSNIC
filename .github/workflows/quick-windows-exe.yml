@@ -198,11 +198,39 @@ jobs:
           $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($installer.Name)" | Out-File -FilePath 'dist/SHA256SUMS.txt' -Encoding ascii
 
-      - name: File.Kiwi mirror instructions for Windows executable
+      - name: Upload Windows installer to GoFile mirror
+        id: gofile_mirror
+        continue-on-error: true
         shell: pwsh
         run: |
-          '### File.Kiwi mirror' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          'The installer is ready with its SHA-256 checksum. File.Kiwi requires executable installers to be uploaded through its signed-in web uploader; its public API rejects EXE uploads. Upload the generated installer from the workflow artifact or release asset at https://file.kiwi/.' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-Item (Join-Path 'dist' $env:INSTALLER_NAME)
+          $summary = $env:GITHUB_STEP_SUMMARY
+          try {
+            $responseText = & curl.exe --fail --silent --show-error --location --request POST 'https://upload.gofile.io/uploadfile' --form "file=@$($installer.FullName)"
+            if ($LASTEXITCODE -ne 0) { throw "GoFile upload request failed with curl exit code $LASTEXITCODE." }
+            $response = $responseText | ConvertFrom-Json
+            if ($response.status -ne 'ok' -or -not $response.data.downloadPage) {
+              throw "GoFile did not confirm the upload: $($responseText | ConvertTo-Json -Compress -Depth 5)"
+            }
+            if ($response.data.name -ne $installer.Name -or [int64]$response.data.size -ne [int64]$installer.Length) {
+              throw 'GoFile upload metadata does not match the installer (name/size mismatch).'
+            }
+            $downloadUrl = [string]$response.data.downloadPage
+            "download_url=$downloadUrl" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            'status=success' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            '### GoFile mirror' | Out-File -FilePath $summary -Append -Encoding utf8
+            "Upload confirmed by GoFile: [$($installer.Name)]($downloadUrl)" | Out-File -FilePath $summary -Append -Encoding utf8
+            "Uploaded size: $($installer.Length) bytes. SHA-256 is recorded in SHA256SUMS.txt." | Out-File -FilePath $summary -Append -Encoding utf8
+            Write-Host "GoFile confirmed upload: $downloadUrl"
+          } catch {
+            'download_url=' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            'status=failed' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            '### GoFile mirror' | Out-File -FilePath $summary -Append -Encoding utf8
+            "Upload failed: $($_.Exception.Message)" | Out-File -FilePath $summary -Append -Encoding utf8
+            'The GitHub artifact and release remain available as fallback downloads.' | Out-File -FilePath $summary -Append -Encoding utf8
+            throw
+          }
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v7
@@ -231,7 +259,9 @@ jobs:
             'X-GitHub-Api-Version' = '2022-11-28'
           }
           $api = "https://api.github.com/repos/$owner/$repo"
-          $notes = "Automatically published SamarinaPOS V4.0.3 Windows installer from commit $env:GITHUB_SHA.`n`nFile.Kiwi mirror: upload the attached EXE through the signed-in web uploader at https://file.kiwi/ (the public API rejects executable installers).`n`nDownload **$($installer.Name)** and verify it with **SHA256SUMS.txt**."
+          $mirrorUrl = '${{ steps.gofile_mirror.outputs.download_url }}'
+          $mirrorNote = if ($mirrorUrl) { "GoFile mirror: $mirrorUrl" } else { 'GoFile mirror upload was unavailable for this run; use the GitHub release asset.' }
+          $notes = "Automatically published SamarinaPOS V4.0.3 Windows installer from commit $env:GITHUB_SHA.`n`n$mirrorNote`n`nDownload **$($installer.Name)** and verify it with **SHA256SUMS.txt**."
           $payload = @{
             tag_name = $tag
             name = "SamarinaPOS $tag"
