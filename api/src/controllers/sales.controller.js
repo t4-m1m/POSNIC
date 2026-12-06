@@ -2154,9 +2154,9 @@ class SalesController extends BaseController {
       if (returnItemIds.size) {
         const returnCatalogueItems = await db.collection('items').find({
           _id: { $in: Array.from(returnItemIds, id => new mongoose.Types.ObjectId(id)) },
-        }).project({ company_price: 1, purchase_cost_dzd: 1 }).toArray();
+        }).project({ company_price: 1 }).toArray();
         for (const item of returnCatalogueItems) {
-          returnCatalogueCosts.set(String(item._id), Number(item.company_price || item.purchase_cost_dzd || 0));
+          returnCatalogueCosts.set(String(item._id), Number(item.company_price ?? 0));
         }
       }
       const returnSummary = accountingEngine.summarizeSaleReturns(
