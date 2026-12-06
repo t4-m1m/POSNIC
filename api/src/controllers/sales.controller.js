@@ -1859,6 +1859,7 @@ class SalesController extends BaseController {
             credit_amount: Number(history.credit_amount) || 0,
             event_type: history.event_type || history.direction || 'balance_adjustment',
             is_refund: history.is_refund === true,
+            is_same_day_edit: history.is_same_day_edit === true,
             created_at: historyDate,
             sale_date: history.sale_date || originalDate,
             original_payment_mode: originalTender,
@@ -1949,6 +1950,10 @@ class SalesController extends BaseController {
           : '';
       };
       const isEarlierSaleEditRow = row => {
+        // The service persists this classification using the branch timezone.
+        // Honor it so a later timezone/date fallback cannot turn a same-day
+        // replacement into a modification-day adjustment.
+        if (row.is_same_day_edit === true) return false;
         const saleDay = calendarDayKey(
           row.sale_date ?? row.original_sale_date ?? row.original_date ?? row.date_of_sale
         );
@@ -2010,7 +2015,23 @@ class SalesController extends BaseController {
       // are the sole cash/electronic movements for that ticket.
       const paymentSummarySales = salesPayments.flatMap(saleDoc => {
         if (saleDoc.versement_checkout) return [];
-        const metadata = saleEditMetadata.get(String(saleDoc._id || ''));
+        const storedMetadata = saleEditMetadata.get(String(saleDoc._id || ''));
+        const snapshotOnSale = saleDoc.sale_original_snapshot && typeof saleDoc.sale_original_snapshot === 'object'
+          ? saleDoc.sale_original_snapshot : {};
+        // salesPayments already carries the immutable snapshot and edit marker.
+        // Use them as a fallback if the side lookup did not return this sale
+        // (for example, a legacy branch/license representation mismatch).
+        const metadata = storedMetadata || (saleDoc.last_edit_adjustment || Object.keys(snapshotOnSale).length
+          ? {
+              sale_date: snapshotOnSale.date || snapshotOnSale.created_date || saleDoc.date || saleDoc.created_date,
+              last_edit_date: saleDoc.last_edit_adjustment?.date || null,
+              original_snapshot: snapshotOnSale,
+              original_payment_mode: snapshotOnSale.payment_mode || saleDoc.payment_mode,
+              original_payment_status: snapshotOnSale.payment_status || saleDoc.payment_status,
+              original_payment_pending: snapshotOnSale.payment_pending ?? saleDoc.payment_pending,
+              original_paid_amount: snapshotOnSale.paid_amount ?? saleDoc.paid_amount,
+            }
+          : null);
         if (!metadata) return [saleDoc];
         const originalTime = adjustmentEventTime(metadata.sale_date);
         const reportStart = new Date(filteredDateRange.start_date).getTime();
