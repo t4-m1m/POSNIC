@@ -1123,7 +1123,7 @@ describe('SalesController', () => {
       }
     });
 
-    test('does not add an earlier-date credit-only edit to expected cash', async () => {
+    test('counts a cash sale modification once for an earlier-date credit-only edit without changing expected cash', async () => {
       const editRow = {
         sale_id: 'sale-credit-only', amount: 4000, signed_amount: 4000,
         old_total: 6600, new_total: 10600, payment_mode: 'Credit',
