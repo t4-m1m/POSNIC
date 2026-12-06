@@ -1797,7 +1797,7 @@ class SalesController extends BaseController {
       const saleEditMetadata = new Map();
       for (const sale of salesWithEditMetadata) {
         const saleId = String(sale._id || '');
-        const originalDate = sale.date || sale.created_date || sale.sale_original_snapshot?.date || null;
+        const originalDate = sale.sale_original_snapshot?.date || sale.sale_original_snapshot?.created_date || sale.date || sale.created_date || null;
         const originalSnapshot = sale.sale_original_snapshot && typeof sale.sale_original_snapshot === 'object'
           ? sale.sale_original_snapshot : {};
         const originalTender = originalSnapshot.payment_mode || sale.payment_mode || sale.payment_method || '';
