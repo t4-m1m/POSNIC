@@ -1416,7 +1416,7 @@ const processSale = async (
     )) : 0;
     const editAdjustmentAmount = id !== '' ? round2(Number(salesTotalForDoc || 0) - editPreviousTotal, 2) : 0;
     const editRecordedAt = id !== '' ? new Date() : mongo_date;
-    const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || process.env.DEFAULT_TIMEZONE || 'UTC';
+    const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || process.env.DEFAULT_TIMEZONE || 'Africa/Algiers';
     const originalSaleDateForEdit = existingSale?.sale_original_snapshot?.date || existingSale?.sale_original_snapshot?.created_date || existingSale?.date || existingSale?.created_date || null;
     const editIsSameCalendarDay = id !== '' && originalSaleDateForEdit &&
       Number.isFinite(new Date(originalSaleDateForEdit).getTime()) &&
