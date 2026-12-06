@@ -202,8 +202,8 @@ describe('accounting engine daily close', () => {
   });
 });
 
-describe('catalogue-authoritative return costs', () => {
-  test('deducts returned quantities using the current Catalogue Buying Price, not stale ticket cost', () => {
+describe('returns never reverse merchandise cost', () => {
+  test('records the returned sale amount but leaves merchandise cost untouched', () => {
     const result = summarizeSaleReturns([
       {
         sales_id: 'SALE-1',
@@ -217,32 +217,31 @@ describe('catalogue-authoritative return costs', () => {
         }],
       },
     ], '2026-11-23T00:00:00.000Z', '2026-11-24T00:00:00.000Z', {
+      // Even a current Catalogue cost is deliberately irrelevant to a return.
       catalogueCosts: new Map([['item-1', 3100]]),
     });
-    expect(result.cost).toBe(6200);
+    expect(result.amount).toBe(5000);
+    expect(result.itemsCount).toBe(2);
+    expect(result.cost).toBe(0);
     expect(result.costComplete).toBe(true);
   });
 
-  test('marks a returned line incomplete when its catalogue item cannot be resolved', () => {
+  test('an unresolved returned item does not make merchandise cost incomplete or reverse it', () => {
     const result = summarizeSaleReturns([
       {
         sales_id: 'SALE-2',
-        items: [{ item_id: 'missing-item', item_quantity: 1, company_price: 230 }],
         items_return: [{
           returnArray: {
             returnDate: '2026-11-23T10:00:00.000Z',
             itemsTotalAmount: 100,
-            returnValue: [{ item_id: 'missing-item', item_quantity: 1, company_price: 230 }],
+            returnValue: [{ item_id: 'missing-item', item_quantity: 1, company_price_total: 230 }],
           },
         }],
       },
-    ], '2026-11-23T00:00:00.000Z', '2026-11-24T00:00:00.000Z', {
-      catalogueCosts: new Map(),
-    });
-    expect(result.costComplete).toBe(false);
-    // A stale return-ticket cost must never replace the missing current
-    // Catalogue company_price.
+    ], '2026-11-23T00:00:00.000Z', '2026-11-24T00:00:00.000Z');
+    expect(result.amount).toBe(100);
     expect(result.cost).toBe(0);
+    expect(result.costComplete).toBe(true);
   });
 });
 
