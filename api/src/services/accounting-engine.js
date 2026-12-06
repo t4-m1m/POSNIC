@@ -242,43 +242,19 @@ function summarizeSaleReturns(sales = [], start, end, { catalogueCosts = new Map
       count += 1;
       const lines = Array.isArray(record.returnValue) ? record.returnValue : [];
       if (!lines.length && value > 0) costComplete = false;
-      const originalItems = Array.isArray(sale.sale_original_snapshot?.items) && sale.sale_original_snapshot.items.length
-        ? sale.sale_original_snapshot.items
-        : (Array.isArray(sale.items) ? sale.items : []);
-      const itemKey = (line) => {
-        const raw = line?.item_id || line?.item || line?.itemId || line?.id || '';
-        return String(raw && typeof raw === 'object' ? (raw._id || raw.id || raw) : raw);
-      };
-      const originalById = new Map(originalItems.map(line => [itemKey(line), line]).filter(([key]) => key));
       for (const line of lines) {
         const qty = parseAmount(line.item_quantity ?? line.quantity ?? line.qty);
         if (Number.isFinite(qty) && qty >= 0) itemsCount += qty;
         else { complete = false; costComplete = false; }
-        const original = originalById.get(itemKey(line));
-        const catalogueUnitCost = catalogueCosts instanceof Map ? catalogueCosts.get(itemKey(line)) : undefined;
-        const soldQty = parseAmount(original?.item_quantity ?? original?.quantity);
-        const hasCatalogueCostMap = catalogueCosts instanceof Map;
-        let unitCost = hasCatalogueCostMap
-          ? (catalogueCosts.has(itemKey(line)) && finite(catalogueUnitCost) ? parseAmount(catalogueUnitCost) : null)
-          : null;
-        if (!hasCatalogueCostMap && unitCost === null && original && Number.isFinite(soldQty) && soldQty > 0) {
-          const originalTotalCost = parseAmount(original.company_price_total);
-          const originalUnitCost = parseAmount(original.company_price ?? original.item_company_price);
-          if (Number.isFinite(originalTotalCost)) unitCost = originalTotalCost / soldQty;
-          else if (Number.isFinite(originalUnitCost)) unitCost = originalUnitCost;
-        }
-        if (unitCost === null || !Number.isFinite(unitCost) || !Number.isFinite(qty) || qty < 0) {
-          // The return transaction stores the cost used at return time. Keep it as
-          // an estimate only when the immutable invoice snapshot is unavailable.
-          const returnedTotalCost = parseAmount(line.company_price_total);
-          const returnedUnitCost = parseAmount(line.company_price ?? line.item_company_price);
-          if (Number.isFinite(returnedTotalCost)) {
-            cost += returnedTotalCost;
-            costComplete = false;
-          } else if (Number.isFinite(returnedUnitCost) && Number.isFinite(qty)) {
-            cost += returnedUnitCost * qty;
-            costComplete = false;
-          } else costComplete = false;
+        const rawItemId = line?.item_id || line?.item || line?.itemId || line?.id || '';
+        const itemId = String(rawItemId && typeof rawItemId === 'object'
+          ? (rawItemId._id || rawItemId.id || rawItemId) : rawItemId);
+        const catalogueUnitCost = catalogueCosts instanceof Map ? catalogueCosts.get(itemId) : undefined;
+        const unitCost = Number(catalogueUnitCost);
+        if (!itemId || !Number.isFinite(unitCost) || unitCost < 0 || !Number.isFinite(qty) || qty < 0) {
+          // Never substitute sale/return snapshots for the current Catalogue DA
+          // buying price. An unresolved current item stays explicitly incomplete.
+          costComplete = false;
         } else {
           cost += unitCost * qty;
         }
