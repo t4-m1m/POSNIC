@@ -920,7 +920,7 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
  const primaryTender=paymentRows.slice().sort((a,b)=>b.amount-a.amount)[0]?.method||String(sale.payment_mode||'Cash').split(',')[0].trim()||'Cash';
  const adjustmentPayments={};
  const initialSplit={Cash:0,Credit:oldPending,TPE:0,BaridiMob:0};
- const tenderField=method=>{const key=String(method||'').toLowerCase().replace(/[\\s_-]+/g,'');if(key.includes('cash')||key.includes('esp'))return 'Cash';if(key.includes('credit')||key.includes('crédit'))return 'Credit';if(key.includes('tpe')||key.includes('card'))return 'TPE';if(key.includes('baridi'))return 'BaridiMob';return '';};
+ const tenderField=method=>{const key=String(method||'').toLowerCase().replace(/[\s_-]+/g,'');if(key.includes('cash')||key.includes('esp'))return 'Cash';if(key.includes('credit')||key.includes('crédit'))return 'Credit';if(key.includes('tpe')||key.includes('card'))return 'TPE';if(key.includes('baridi'))return 'BaridiMob';return '';};
  for(const row of paymentRows){const field=tenderField(row.method);if(field)initialSplit[field]=Math.round((initialSplit[field]+row.amount)*100)/100;}
  const initialPaid=Object.entries(initialSplit).filter(([method])=>method!=='Credit').reduce((n,[,amount])=>n+amount,0);
  if(oldPaid-initialPaid>0.02){const fallback=tenderField(primaryTender)||'Cash';initialSplit[fallback]=Math.round((initialSplit[fallback]+oldPaid-initialPaid)*100)/100;}
