@@ -2898,8 +2898,11 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
   const saleDateForEdit = { $convert: { input: '$date', to: 'date', onError: null, onNull: null } };
   const editDateForSale = { $convert: { input: '$last_edit_adjustment.date', to: 'date', onError: null, onNull: null } };
   const useOriginalSaleSnapshot = { $and: [
-    { $isArray: '$sale_original_snapshot.items' },
-    { $gt: [{ $size: '$sale_original_snapshot.items' }, 0] },
+    { $cond: [
+      { $isArray: '$sale_original_snapshot.items' },
+      { $gt: [{ $size: '$sale_original_snapshot.items' }, 0] },
+      false,
+    ] },
     { $ne: [
       { $dateToString: { date: saleDateForEdit, format: '%Y-%m-%d', timezone: timeZone, onNull: null } },
       { $dateToString: { date: editDateForSale, format: '%Y-%m-%d', timezone: timeZone, onNull: null } },
