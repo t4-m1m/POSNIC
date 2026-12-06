@@ -936,18 +936,20 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
   const allocated=Object.values(adjustmentPayments).reduce((n,x)=>n+x,0);
   if(Math.abs(allocated-difference)>0.02)throw new Error('La répartition doit correspondre exactement à la différence de '+money(difference)+' DZD.');
   if((adjustmentPayments.Credit||0)>0.009&&!(b.customer?._id||b.customer?.id))throw new Error('Sélectionnez un client enregistré avant d’attribuer une partie de la différence au crédit.');
+  paymentRows.length=0;
+  for(const [method,amount] of Object.entries(adjustmentPayments))if(method!=='Credit')addPayment(method,amount);
  }else if(settlementAmount>0.009){
   const method=difference<0?primaryTender:primaryTender;
   adjustmentPayments[method]=settlementAmount;
  }
  const creditAmount=Math.max(0,Number(adjustmentPayments.Credit)||0);
  const nonCreditAmount=Object.entries(adjustmentPayments).reduce((n,[method,amount])=>n+(method==='Credit'?0:Number(amount)||0),0);
- if(difference< -0.009){
+ if(difference< -0.009&&mode!=='F2'){
   let refundLeft=settlementAmount;
   const preferred=paymentRows.find(row=>String(row.method).toLowerCase()===String(primaryTender).toLowerCase());
   const ordered=preferred?[preferred,...paymentRows.filter(row=>row!==preferred)]:paymentRows.slice().sort((a,b)=>b.amount-a.amount);
   for(const row of ordered){const take=Math.min(row.amount,refundLeft);row.amount=Math.round((row.amount-take)*100)/100;refundLeft=Math.round((refundLeft-take)*100)/100;if(refundLeft<=0.009)break;}
- }else if(difference>0.009){
+ }else if(difference>0.009&&mode!=='F2'){
   for(const [method,amount] of Object.entries(adjustmentPayments)){
    if(method==='Credit')continue;
    const existing=paymentRows.find(row=>String(row.method).toLowerCase()===method.toLowerCase());
@@ -957,7 +959,7 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
  }
  const paymentsObject={};
  for(const row of paymentRows.filter(row=>row.amount>0.009))paymentsObject[row.method]=Math.round(row.amount*100)/100;
- const pending=Math.min(sum,Math.max(0,Math.round((difference<0?oldPending:oldPending+creditAmount)*100)/100));
+ const pending=Math.min(sum,Math.max(0,Math.round((mode==='F2'?creditAmount:(difference<0?oldPending:oldPending+creditAmount))*100)/100));
  const paid=Math.max(0,Math.round((sum-pending)*100)/100);
  const items=b.items.map(x=>({item_id:x._id,item_name:x.name,item_quantity:x.quantity,item_unit:'qty',sale_inline_item_price:Number(x.selling_price)||0,item_price_total:Number(x.selling_price)||0,price_tier:Number(x.price_tier)||1,discount_amount:Number(x.discount_amount)||0,total_amount:Math.max(0,Math.round(((Number(x.selling_price)||0)*x.quantity-(Number(x.discount_amount)||0))*100)/100),item_available_quantity:Number(x.available_quantity)||0,barcode_id:x.barcode_id,item_sku:x.itemid,category_id:x.category_id,category_name:x.category_name,company_price_total:(Number(x.company_price)||0)*x.quantity,track_inventory:x.track_inventory}));
  const selectedCustomer=b.customer||null;
