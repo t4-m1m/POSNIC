@@ -1804,8 +1804,12 @@ class SalesController extends BaseController {
         const originalPaymentStatus = originalSnapshot.payment_status || sale.payment_status || '';
         const originalPaymentPending = originalSnapshot.payment_pending ?? sale.payment_pending ?? null;
         const originalPaidAmount = originalSnapshot.paid_amount ?? sale.paid_amount ?? null;
+        const latestHistory = Array.isArray(sale.edit_adjustment_history) && sale.edit_adjustment_history.length
+          ? sale.edit_adjustment_history[sale.edit_adjustment_history.length - 1] : null;
+        const lastEditDate = sale.last_edit_adjustment?.date || latestHistory?.created_at || latestHistory?.date || null;
         saleEditMetadata.set(saleId, {
           sale_date: originalDate,
+          last_edit_date: lastEditDate,
           original_snapshot: originalSnapshot,
           original_payment_mode: originalTender,
           original_payment_status: originalPaymentStatus,
@@ -2008,11 +2012,19 @@ class SalesController extends BaseController {
         if (saleDoc.versement_checkout) return [];
         const metadata = saleEditMetadata.get(String(saleDoc._id || ''));
         if (!metadata) return [saleDoc];
+        const originalTime = adjustmentEventTime(metadata.sale_date);
+        const lastEditTime = adjustmentEventTime(metadata.last_edit_date);
+        if (!Number.isFinite(originalTime) || !Number.isFinite(lastEditTime)) return [saleDoc];
         const originalDay = calendarDayKey(metadata.sale_date);
-        const reportStartDay = calendarDayKey(filteredDateRange.start_date);
-        if (!originalDay || !reportStartDay) return [saleDoc];
-        if (originalDay < reportStartDay) return [];
-        if (originalDay > reportStartDay) return [saleDoc];
+        const lastEditDay = calendarDayKey(metadata.last_edit_date);
+        // A same-day edit replaces the sale's payment split in normal totals.
+        if (!originalDay || !lastEditDay || lastEditDay <= originalDay) return [saleDoc];
+        // For an earlier-day ticket, include its immutable original payment
+        // only when this report window contains the original sale date.
+        // Never replay its original cash on the later edit date.
+        const reportStart = new Date(filteredDateRange.start_date).getTime();
+        const reportEnd = new Date(filteredDateRange.end_date).getTime();
+        if (originalTime < reportStart || originalTime >= reportEnd) return [];
         const snapshot = metadata.original_snapshot || {};
         return [{
           ...saleDoc,
@@ -2020,7 +2032,6 @@ class SalesController extends BaseController {
           _id: saleDoc._id,
           date: metadata.sale_date,
           created_date: snapshot.created_date || metadata.sale_date,
-          // Preserve the initial tender split, not the current edited split.
           payments: Array.isArray(snapshot.payments) ? snapshot.payments : [],
           multi_payment: snapshot.multi_payment ?? snapshot.payment_details ?? snapshot.payment_breakdown,
           payment_details: snapshot.payment_details ?? snapshot.multi_payment ?? snapshot.payment_breakdown,
