@@ -59,6 +59,9 @@ router.post('/quick', async (req, res) => {
     const result = await expensesController.service.createExpense({
       amount: Math.round((value + Number.EPSILON) * 100) / 100,
       type: 'Dépense rapide', category: 'Dépense rapide', description: reason, date: expenseDate,
+      // This quick-entry surface is explicitly "Dépense · Caisse": persist its
+      // physical-cash tender so daily closing is identical on every synced till.
+      payment_mode: 'Cash', payment_source: 'cash',
       branch_id: branch && ObjectId.isValid(String(branch)) ? new ObjectId(String(branch)) : branch,
       branch_name: expensesController.branchName || '',
       created_by: user.username || user.name || user.email || 'system',

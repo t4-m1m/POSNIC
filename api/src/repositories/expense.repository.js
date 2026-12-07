@@ -101,6 +101,8 @@ class ExpenseRepository extends BaseModel {
       recipientname: expenseData.recipientname || '',
       approvedby: expenseData.approvedby || '',
       description: expenseData.description || '',
+      ...(expenseData.payment_mode ? { payment_mode: String(expenseData.payment_mode) } : {}),
+      ...(expenseData.payment_source ? { payment_source: String(expenseData.payment_source) } : {}),
       branch_id: expenseData.branch_id,
       branch_name: expenseData.branch_name || '',
       license: BaseModel.license,
@@ -147,6 +149,8 @@ class ExpenseRepository extends BaseModel {
       updateFields.recipientname = updateData.recipientname;
     if (updateData.approvedby !== undefined) updateFields.approvedby = updateData.approvedby;
     if (updateData.description !== undefined) updateFields.description = updateData.description;
+    if (updateData.payment_mode !== undefined) updateFields.payment_mode = String(updateData.payment_mode || '');
+    if (updateData.payment_source !== undefined) updateFields.payment_source = String(updateData.payment_source || '');
 
     // Safeguard: ensure created_date is never overwritten during updates
     delete updateFields.created_date;

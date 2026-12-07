@@ -2616,13 +2616,14 @@ class SalesController extends BaseController {
         return Number.isFinite(date.getTime()) && date >= reportStart && date < reportEnd &&
           !['credit','income','money in'].includes(type);
       });
+      const cashTenderDefaults = require('../helpers/daily-cash-tender');
       const expenseTenderUnknown = expenseDocsInDay.some(row =>
         row.payment_source !== 'personal' &&
         auditNumber(row.amount) > 0 &&
-        !knownCashBookTenders.includes(accountingEngine.normalizeTenderName(row.payment_mode || row.payment_method || row.method || ''))
+        !knownCashBookTenders.includes(accountingEngine.normalizeTenderName(cashTenderDefaults.expenseTender(row)))
       );
       const cashExpenses = roundToTwo(expenseDocsInDay.reduce((sum, row) => {
-        const method = row.payment_mode || row.payment_method || row.method || '';
+        const method = cashTenderDefaults.expenseTender(row);
         return sum + (row.payment_source !== 'personal' && accountingEngine.isCashTender(method) ? auditNumber(row.amount) : 0);
       }, 0));
       // Completeness is a property of records that belong to this report day.
@@ -2689,7 +2690,7 @@ class SalesController extends BaseController {
       ]).toArray();
       const salaryPaymentDetails = salaryPaymentRows.map((row) => ({
         worker_name: String(row._id?.worker_name || 'Employé'),
-        method: String(row._id?.method || ''),
+        method: cashTenderDefaults.payrollTender(row._id?.method),
         notes: String(row._id?.notes || ''),
         amount: roundToTwo(row.amount || 0),
         count: Number(row.count) || 0,
@@ -2717,7 +2718,7 @@ class SalesController extends BaseController {
       ]).toArray();
       const salaryAdvanceDetails = salaryAdvanceRows.map((row) => ({
         worker_name: String(row._id?.worker_name || 'Employé'),
-        method: String(row._id?.method || ''),
+        method: cashTenderDefaults.payrollTender(row._id?.method),
         notes: String(row._id?.notes || ''),
         amount: roundToTwo(row.amount || 0),
         count: Number(row.count) || 0,
@@ -2750,7 +2751,7 @@ class SalesController extends BaseController {
       const salaryPrimeDetails = salaryPrimeRows.map((row) => ({
         worker_name: String(row._id?.worker_name || 'Employé'),
         type: String(row._id?.type || 'prime_weekly'),
-        method: String(row._id?.method || ''),
+        method: cashTenderDefaults.payrollTender(row._id?.method),
         notes: String(row._id?.notes || ''),
         amount: roundToTwo(row.amount || 0),
         count: Number(row.count) || 0,
