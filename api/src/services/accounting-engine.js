@@ -495,9 +495,9 @@ function reconstructOutstandingAsOf({
 
   for (const sale of orphanVersements) {
     const saleKey = String(sale.sales_id || sale.sale_id || sale._id || '');
-    complete = false; unresolved += 1;
     const saleDate = sale.date || sale.created_date;
     if (hasSaleDateScope && saleDate && !saleDateInScope(saleDate)) continue;
+    complete = false; unresolved += 1;
     if (!saleDate || !Number.isFinite(new Date(saleDate).getTime())) {
       complete = false; unresolved += 1; continue;
     }
