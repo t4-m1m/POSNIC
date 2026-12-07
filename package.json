@@ -1,6 +1,6 @@
 {
   "name": "posnic",
-  "version": "4.0.3",
+  "version": "4.0.5",
   "description": "SamarinaPOS point-of-sale software for retail, with offline-first billing and inventory workflows.",
   "main": "src/main.js",
   "desktopName": "com.posnic.app.desktop",
