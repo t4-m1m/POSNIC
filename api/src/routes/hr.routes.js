@@ -6,7 +6,7 @@ const BaseModel = require('../models/base.model');
 const router = express.Router();
 router.use(protect);
 
-function context(req) {
+async function context(req) {
   const user = req.user || {};
   // Legacy POSNIC accounts can have usertype="staff" as a default while
   // the actual authorization role is stored in role="admin". Evaluate every
@@ -42,16 +42,24 @@ function context(req) {
     error.status = 400;
     throw error;
   }
-  const branchRaw = req.session?.selectedBranchId || req.session?.branch_id || req.tenantContext?.branchId || user.branch_id || user.default_branch_id || user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch;
+  let branchRaw = req.session?.selectedBranchId || req.session?.branch_id || req.tenantContext?.branchId || user.branch_id || user.default_branch_id || user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch;
   if (!branchRaw || !ObjectId.isValid(String(branchRaw))) {
-    if (!/^\/vendors(?:\/|$)/.test(req.path)) {
-      const error = new Error('An active branch is required for employee accounting.');
+    // Some legacy desktop sessions omit selectedBranchId despite having one
+    // unambiguous shop branch. Resolve it so HR create/list work consistently.
+    const availableBranches = await (await collection('branches'))
+      .find({ license }).project({ _id: 1 }).limit(2).toArray();
+    if (availableBranches.length === 1) branchRaw = availableBranches[0]._id;
+    else if (availableBranches.length > 1 && !/^\/vendors(?:\/|$)/.test(req.path)) {
+      const error = new Error('Plusieurs agences existent. Sélectionnez une agence active avant d’enregistrer l’employé.');
       error.status = 400;
       throw error;
+    } else {
+      // Local single-store installs without a branch collection retain a
+      // consistent unscoped HR namespace rather than blocking employee setup.
+      branchRaw = null;
     }
-    return { license, branchId: null, userId: user._id || null, username: user.username || user.name || user.email || 'system' };
   }
-  return { license, branchId: new ObjectId(String(branchRaw)), userId: user._id || null, username: user.username || user.name || user.email || 'system' };
+  return { license, branchId: branchRaw ? new ObjectId(String(branchRaw)) : null, userId: user._id || null, username: user.username || user.name || user.email || 'system' };
 }
 async function branchScope(req) {
   if (!req.hrContext.branchId) return { branch_id: { $exists: false } };
@@ -95,7 +103,7 @@ function payrollPeriod(value, fallbackDate) {
 function sendError(res, error) {
   return res.status(error.status || 500).json({ status: false, message: error.message || 'HR operation failed.' });
 }
-router.use((req, res, next) => { try { req.hrContext = context(req); next(); } catch (e) { sendError(res, e); } });
+router.use(async (req, res, next) => { try { req.hrContext = await context(req); next(); } catch (e) { sendError(res, e); } });
 
 // Cashier-safe quick advance: employee names only; payroll data remains admin-only.
 router.get('/quick-advance/workers', async (req, res) => {

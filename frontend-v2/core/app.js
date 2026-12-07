@@ -956,8 +956,11 @@ async function confirmSaleEdit(mode='F1', selectedPayments=null){
    for(const method of ['Cash','TPE','BaridiMob']){const delta=Number(adjustmentPayments[method]||0);if(delta< -0.009){const existing=paymentRows.find(row=>tenderField(row.method)===method);if(!existing||existing.amount+delta< -0.009)throw new Error('La diminution '+method+' dépasse le montant initialement encaissé par ce moyen.');}}
   }else{
    for(const method of ['Cash','Credit','TPE','BaridiMob']){const delta=Math.round((newSplit[method]-initialSplit[method])*100)/100;if(Math.abs(delta)>0.009)adjustmentPayments[method]=delta;}
-   paymentRows.length=0;for(const [method,amount] of Object.entries(newSplit))if(method!=='Credit')addPayment(method,amount);
   }
+  // Always persist the complete NEW split on the sale/receipt. The edit ledger
+  // separately stores signed tender deltas for historical accounting.
+  paymentRows.length=0;
+  for(const [method,amount] of Object.entries(newSplit))if(method!=='Credit')addPayment(method,amount);
  }
 else if(settlementAmount>0.009){
   const method=difference<0?primaryTender:primaryTender;
