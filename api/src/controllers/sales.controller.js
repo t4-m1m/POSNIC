@@ -2525,7 +2525,12 @@ class SalesController extends BaseController {
       const orphanVersements = f6AndReturnSales.filter(sale =>
         sale.versement_checkout && !versementKeys.has(String(sale.sales_id || sale.sale_id || sale._id || ''))
       );
-      const futureReturnEvents = f6AndReturnSales.flatMap(sale =>
+      const selectedF6AndReturnSales = f6AndReturnSales.filter(sale => {
+        const date = sale.date || sale.created_date;
+        const time = date ? new Date(date).getTime() : NaN;
+        return Number.isFinite(time) && time >= reportStart.getTime() && time < reportEnd.getTime();
+      });
+      const futureReturnEvents = selectedF6AndReturnSales.flatMap(sale =>
         (Array.isArray(sale.items_return) ? sale.items_return : [])
           .filter(block => {
             const date = block?.returnArray?.returnDate || block?.return_date;
@@ -2552,9 +2557,11 @@ class SalesController extends BaseController {
         orphanVersements,
         saleDates: linkedSaleDates,
         end: reportEnd,
+        saleDateStart: reportStart,
+        saleDateEnd: reportEnd,
       });
       const outstandingAmount = outstandingResult.amount;
-      const returnHistoryComplete = f6AndReturnSales.every(sale =>
+      const returnHistoryComplete = selectedF6AndReturnSales.every(sale =>
         (Array.isArray(sale.items_return) ? sale.items_return : []).every(block => {
           const date = block?.returnArray?.returnDate || block?.return_date;
           const amount = block?.returnArray?.itemsTotalAmount ?? block?.amount;
@@ -2758,9 +2765,6 @@ class SalesController extends BaseController {
         invalid_amount_count: Number(row.invalidAmountCount) || 0,
       }));
       const salaryPrimesTotal = roundToTwo(salaryPrimeDetails.reduce((sum, row) => sum + row.amount, 0));
-      const payrollCashClassificationComplete = [
-        ...salaryPaymentDetails, ...salaryAdvanceDetails, ...salaryPrimeDetails,
-      ].every(row => knownCashBookTenders.includes(accountingEngine.normalizeTenderName(row.method || '')));
       const payrollAmountDataComplete = [...salaryPaymentRows, ...salaryAdvanceRows, ...salaryPrimeRows].every(row => Number(row.invalidAmountCount || 0) === 0);
       const payrollComplete = payrollBranchComplete && payrollAmountDataComplete;
       const dailyAccounting = accountingEngine.calculateDailyClose({
@@ -2892,24 +2896,20 @@ class SalesController extends BaseController {
       // Returns are reported separately through cash_returns_total. Do not
       // inject them into debt_payment_details, which is reserved for actual
       // customer credit collections.
-      const salaryCash = roundToTwo(salaryPaymentDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.method) ? auditNumber(row.amount) : 0), 0));
       const advanceCash = roundToTwo(salaryAdvanceDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.method) ? auditNumber(row.amount) : 0), 0));
       const primeCash = roundToTwo(salaryPrimeDetails.reduce((sum, row) => sum + (accountingEngine.isCashTender(row.method) ? auditNumber(row.amount) : 0), 0));
       const cashRegisterSessions = await db.collection('cashregister').find({
         license: { $in: licenseValues }, branch_id: { $in: branchValues },
       }).project({ _id: 1, register_id: 1, register_opendate: 1, register_closedate: 1, opening_float: 1, cashInOutDetail: 1 }).toArray();
       const registerCash = accountingEngine.summarizeCashRegisterSessions(cashRegisterSessions, reportStart, reportEnd);
-      const cashDataComplete = salesDataComplete && paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && refundDataComplete && !expenseTenderUnknown && !refundCashUnknown &&
-        payrollComplete && payrollCashClassificationComplete && registerCash.complete;
+      const cashDataComplete = salesDataComplete && paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && refundDataComplete && !expenseTenderUnknown && !refundCashUnknown;
       const cashAccounting = accountingEngine.calculateDailyClose({
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
         cash: {
-          openingBalance: registerCash.openingBalance, cashSales: roundToTwo(cashSalesGross + editCashDifferenceTotal),
+          cashSales: cashSalesGross, cashSaleModifications: editCashDifferenceTotal,
           cashVersements: versementCashTotal, cashCreditCollections: debtCashCollections,
-          cashExpenses, cashSalaries: salaryCash,
-          cashAdvances: advanceCash, cashBonuses: primeCash, cashRefunds,
-          otherCashOutflows: registerCash.otherCashOutflows,
+          cashExpenses, cashAdvances: advanceCash, cashBonuses: primeCash, cashRefunds,
         },
       });
 
@@ -2952,10 +2952,6 @@ class SalesController extends BaseController {
           ...(!paymentDataComplete ? ['One or more sale payment events have no reliable date, method or amount.'] : []),
           ...(!debtPaymentDataComplete ? ['One or more debt collections have no reliable payment method.'] : []),
           ...(!versementDataComplete ? ['One or more Versement payments have no reliable payment method.'] : []),
-          ...(!registerCash.complete ? ['No reliable cash-register session or opening/movement history is available for this period.'] : []),
-          ...(!payrollBranchComplete ? ['Legacy employee payments are not assigned to a branch.'] : []),
-          ...(!payrollAmountDataComplete ? ['One or more employee payment amounts are missing, invalid or negative.'] : []),
-          ...(!payrollCashClassificationComplete ? ['One or more employee payments have no reliable tender method.'] : []),
         ],
         sales_count: salesCount,
         gross_sales_total: salesDataComplete ? grossSalesTotal : null,
@@ -3041,8 +3037,8 @@ class SalesController extends BaseController {
           { key: 'cash_returns_total', label: 'Retours', formula: 'Somme des remboursements de la période, affichée en négatif. Un retour sur une vente du même jour est déjà intégré au net de cette vente et ne doit pas être déduit une seconde fois du tiroir.', result: totalRefundsSigned, sources: ['sales.return_refund_transactions'], complete: !refundCashUnknown, warnings: refundCashUnknown ? ['Un remboursement ne possède pas de mode de paiement fiable.'] : [] },
           { key: 'credit_return_adjustment_total', label: 'Réduction crédit / avoir', formula: 'Somme des retours imputés au compte client sous forme d’avoir ; aucun mouvement physique de caisse.', result: refundDataComplete ? creditReturnAdjustmentTotal : null, sources: ['sales.return_refund_transactions[refund_method=credit|avoir]'], complete: refundDataComplete, warnings: refundDataComplete ? [] : ['Un retour possède un montant ou un mode de règlement non fiable.'] },
           { key: 'debt_payment_total', label: 'Encaissements de crédits', formula: 'Somme des règlements de dettes clients reçus pendant la période.', result: debtPaymentTotal, components: debtPaymentDetails, sources: ['credit_payments', 'customer debt ledger'], complete: debtPaymentDataComplete, warnings: debtPaymentDataComplete ? [] : ['Un encaissement de crédit ne possède pas de mode de paiement fiable.'] },
-          { key: 'outstanding_amount', label: 'Crédit restant à encaisser', formula: 'Solde des dettes antérieures à la clôture + règlements postérieurs réintégrés − modifications et retours postérieurs.', result: outstandingDataComplete ? roundToTwo(outstandingAmount) : null, components: { unresolved_records: outstandingResult.unresolved + futureReturnEvents.length, versements: linkedVersements.length, orphan_versements: orphanVersements.length }, sources: ['customer debt ledger', 'credit_payments', 'sale_edit_adjustments', 'sales.items_return', 'versements', 'sales'], complete: outstandingDataComplete, warnings: responseData.outstanding_data_warnings },
-          { key: 'cash_expected', label: 'Espèces nettes attendues en caisse', formula: 'Fond de caisse initial + mouvements antérieurs + ventes CASH (modifications des ventes du même jour incluses) + différences signées des modifications de ventes antérieures + versements CASH reçus ce jour + encaissements de dettes CASH − remboursements CASH − dépenses CASH − salaires CASH − acomptes CASH − primes CASH − sorties manuelles nettes. TPE, BaridiMob et Livraison / COD sont exclus.', result: cashAccounting.cashExpected, components: { cash_sales: cashSalesTotal, cash_sale_modifications: editCashDifferenceTotal, cash_versements: versementCashTotal, cash_credit_collections: debtCashCollections, cash_expenses: cashExpenses, cash_salaries: salaryCash, cash_advances: advanceCash, cash_bonuses: primeCash, cash_refunds: cashRefunds, excluded_delivery_cod_sales: deliveryCodSalesTotal, excluded_zr_delivery_payouts: deliveryPayoutCash, opening_balance_reported_separately: registerCash.openingBalance, other_cash_movements_reported_separately: registerCash.otherCashOutflows }, sources: ['sales.payments', 'versements', 'credit_payments', 'expenses', 'hr_transactions'], complete: cashAccounting.cashDataComplete, warnings: responseData.cash_data_warnings },
+          { key: 'outstanding_amount', label: 'Crédit restant à encaisser', formula: 'Solde restant des ventes et versements créés à la date sélectionnée, à la clôture de cette date ; les encaissements, modifications et retours postérieurs sont réintégrés.', result: outstandingDataComplete ? roundToTwo(outstandingAmount) : null, components: { unresolved_records: outstandingResult.unresolved + futureReturnEvents.length, versements: linkedVersements.length, orphan_versements: orphanVersements.length, selected_sale_date_only: true }, sources: ['customer debt ledger', 'credit_payments', 'sale_edit_adjustments', 'sales.items_return', 'versements', 'sales'], complete: outstandingDataComplete, warnings: responseData.outstanding_data_warnings },
+          { key: 'cash_expected', label: 'Espèces nettes attendues en caisse', formula: 'Ventes CASH + différences signées des modifications F2 en espèces + encaissements des dettes CASH + versements CASH encaissés le jour de leur règlement − dépenses CASH − primes CASH − acomptes CASH − retours remboursés en espèces. Le fond de caisse, les salaires, les mouvements manuels, le TPE, BaridiMob et Livraison / COD sont exclus.', result: cashAccounting.cashExpected, components: { cash_sales: cashSalesTotal, cash_sale_modifications: editCashDifferenceTotal, cash_versements: versementCashTotal, cash_credit_collections: debtCashCollections, cash_expenses: cashExpenses, cash_advances: advanceCash, cash_bonuses: primeCash, cash_refunds: cashRefunds, excluded_delivery_cod_sales: deliveryCodSalesTotal, excluded_zr_delivery_payouts: deliveryPayoutCash, opening_balance_reported_separately: registerCash.openingBalance, other_cash_movements_reported_separately: registerCash.otherCashOutflows }, sources: ['sales.payments', 'sale_edit_adjustments', 'versements', 'credit_payments', 'expenses', 'hr_transactions'], complete: cashAccounting.cashDataComplete, warnings: responseData.cash_data_warnings },
         ],
         consistency_checks: [
           { label: 'Ventes nettes = ventes brutes − remises', expected: roundToTwo(grossSalesTotal - discountTotal), actual: salesNetTotal, passed: Math.abs(roundToTwo(grossSalesTotal - discountTotal) - salesNetTotal) <= 0.01 },
