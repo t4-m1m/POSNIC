@@ -14,6 +14,8 @@ class ExpenseModel extends BaseModel {
       recipientname: { type: 'String', select: true },
       approvedby: { type: 'String', select: true },
       description: { type: 'String', select: true },
+      payment_mode: { type: 'String', select: true },
+      payment_source: { type: 'String', select: true },
       date: { type: 'Date', select: true },
       created_date: { type: 'Date', select: true },
       updated_date: { type: 'Date', select: true },
