@@ -773,6 +773,9 @@ describe('selected-day drawer cash and receivable totals', () => {
         { sale_key: 'old-f6', sale_date: '2026-11-09T10:00:00Z', sale_total: 300, initial_amount: 100, initial_recorded_amount: 100, initial_collected_at: '2026-11-09T10:00:00Z', remaining: 200 },
         { sale_key: 'today-f6', sale_date: '2026-11-10T10:00:00Z', sale_total: 150, initial_amount: 50, initial_recorded_amount: 50, initial_collected_at: '2026-11-10T10:00:00Z', remaining: 100 },
       ],
+      orphanVersements: [
+        { sales_id: 'old-orphan-f6', date: '2026-11-09T10:00:00Z', payment_pending: 400 },
+      ],
     });
     expect(result).toMatchObject({ amount: 220, complete: true, unresolved: 0 });
   });
