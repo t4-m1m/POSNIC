@@ -1148,38 +1148,52 @@ const processSale = async (
       if ((!Number.isFinite(oldPaid) || oldPaid <= 0) && oldStatus !== 'unpaid') oldPaid = Math.max(0, oldTotal - oldPending);
       oldPaid = Math.max(0, Number(oldPaid) || 0);
       const wasUnpaid = oldStatus === 'unpaid' || (oldPaid <= 0 && oldPending > 0);
-      if (wasUnpaid) {
-        const hasDatedEditTenderPlan = data.edit_adjustment_payments && typeof data.edit_adjustment_payments === 'object';
-        if (hasDatedEditTenderPlan) {
-          // The original unpaid receivable stays outstanding. Only the Credit
-          // portion of a later-date difference increases that receivable;
-          // Cash/TPE/BaridiMob paid against the difference must not replay the
-          // original ticket's amount or be discarded as a fresh unpaid sale.
-          const editCreditDelta = Math.max(0, Number(data.edit_adjustment_credit_amount ?? data.edit_adjustment_payments.Credit ?? 0) || 0);
-          const due = Math.min(finalSaleTotAmount, round2(oldPending + editCreditDelta, 2));
-          partialCheck = due > 0.01;
-          partialBalance = Math.max(0, round2(finalSaleTotAmount - due, 2));
-          paymentStatus = due <= 0.01 ? 'Paid' : partialBalance > 0.01 ? 'Partialy Paid' : 'Unpaid';
-          paymentPending = due; paidAmount = partialBalance; balance = due;
-          data.unpaid = paymentStatus === 'Unpaid' ? 'true' : 'false';
-          data.partial_check = partialCheck ? 'true' : 'false';
-          data.partial_balance = partialBalance;
-        } else {
-          partialCheck = false; partialBalance = 0; paymentStatus = 'Unpaid';
-          paymentPending = finalSaleTotAmount; paidAmount = 0; balance = finalSaleTotAmount;
-          data.unpaid = 'true'; data.partial_check = 'false'; data.partial_balance = 0;
-        }
-      } else {
-        // Existing unpaid balance is not changed by the immediate difference
-        // collection/refund. Never synthesize a Credit tender on an edit.
-        const oldTotalForEdit = Math.max(0, Number(existingSale.sales_total ?? existingSale.total ?? 0) || 0);
-        const editPriceIncrease = Math.max(0, round2(finalSaleTotAmount - oldTotalForEdit, 2));
-        const creditAdjustment = Math.min(editPriceIncrease, Math.max(0, Number(data.edit_adjustment_credit_amount) || 0));
-        const due = Math.min(finalSaleTotAmount, oldPending + creditAdjustment);
+      const hasDatedEditTenderPlan =
+        data.edit_adjustment_payments && typeof data.edit_adjustment_payments === 'object';
+
+      if (hasDatedEditTenderPlan) {
+        // F2 is a full reallocation, not an invoice-difference payment.
+        // Apply the signed Credit delta to the old receivable even when the
+        // invoice total is unchanged: e.g. 32,000 cash -> 22,000 cash +
+        // 10,000 credit must reduce dated cash by 10,000 and add 10,000 debt.
+        // The same signed rule also lets a previously unpaid/partial ticket
+        // move credit back into Cash/TPE/BaridiMob without retaining stale debt.
+        const signedCreditDelta = Number(
+          data.edit_adjustment_credit_amount ?? data.edit_adjustment_payments.Credit ?? 0
+        ) || 0;
+        const due = require('../helpers/sale-edit-receivable')(
+          oldPending,
+          signedCreditDelta,
+          finalSaleTotAmount
+        );
         partialCheck = due > 0.01;
         partialBalance = Math.max(0, round2(finalSaleTotAmount - due, 2));
         paymentStatus = due <= 0.01 ? 'Paid' : partialBalance > 0.01 ? 'Partialy Paid' : 'Unpaid';
-        paymentPending = due; paidAmount = partialBalance; balance = due;
+        paymentPending = due;
+        paidAmount = partialBalance;
+        balance = due;
+        data.unpaid = paymentStatus === 'Unpaid' ? 'true' : 'false';
+        data.partial_check = partialCheck ? 'true' : 'false';
+        data.partial_balance = partialBalance;
+      } else if (wasUnpaid) {
+        partialCheck = false;
+        partialBalance = 0;
+        paymentStatus = 'Unpaid';
+        paymentPending = finalSaleTotAmount;
+        paidAmount = 0;
+        balance = finalSaleTotAmount;
+        data.unpaid = 'true';
+        data.partial_check = 'false';
+        data.partial_balance = 0;
+      } else {
+        // Non-F2 legacy edits keep their existing receivable unchanged.
+        const due = Math.min(finalSaleTotAmount, oldPending);
+        partialCheck = due > 0.01;
+        partialBalance = Math.max(0, round2(finalSaleTotAmount - due, 2));
+        paymentStatus = due <= 0.01 ? 'Paid' : partialBalance > 0.01 ? 'Partialy Paid' : 'Unpaid';
+        paymentPending = due;
+        paidAmount = partialBalance;
+        balance = due;
         data.unpaid = paymentStatus === 'Unpaid' ? 'true' : 'false';
         data.partial_check = partialCheck ? 'true' : 'false';
         data.partial_balance = partialBalance;
