@@ -290,33 +290,30 @@ function calculateDailyClose(input = {}) {
 
   const cash = input.cash || {};
   const cashKeys = [
-    'openingBalance',
-    'otherCashOutflows',
     'cashSales',
     'cashVersements',
     'cashCreditCollections',
     'cashExpenses',
-    'cashSalaries',
     'cashAdvances',
     'cashBonuses',
     'cashRefunds',
   ];
-  const cashInputsAvailable = cashKeys.every((key) => finite(cash[key]));
+  const cashInputsAvailable = cashKeys.every((key) => finite(cash[key])) &&
+    (cash.cashSaleModifications === undefined || finite(cash.cashSaleModifications));
   const cashComplete = input.cashDataComplete === true && cashInputsAvailable;
-  // Expected drawer cash includes the opening float and all classified
-  // non-ledger cash movements. Never show a provisional number as verified.
+  // The drawer total is built only from real cash receipts and cash outflows.
+  // Opening float, salaries and manual register adjustments are reported
+  // separately; they are not part of the requested sales/collections formula.
   const expectedCash = cashComplete
     ? round2(
-        parseAmount(cash.openingBalance) +
         parseAmount(cash.cashSales) +
+        parseAmount(cash.cashSaleModifications || 0) +
         parseAmount(cash.cashVersements) +
         parseAmount(cash.cashCreditCollections) -
-        parseAmount(cash.cashRefunds) -
         parseAmount(cash.cashExpenses) -
-        parseAmount(cash.cashSalaries) -
         parseAmount(cash.cashAdvances) -
         parseAmount(cash.cashBonuses) -
-        parseAmount(cash.otherCashOutflows)
+        parseAmount(cash.cashRefunds)
       )
     : null;
 
@@ -351,9 +348,21 @@ function reconstructOutstandingAsOf({
   orphanVersements = [],
   saleDates = {},
   end,
+  saleDateStart,
+  saleDateEnd,
 } = {}) {
   const endTime = new Date(end).getTime();
   if (!Number.isFinite(endTime)) throw new Error('A valid exclusive closing boundary is required.');
+  const hasSaleDateScope = saleDateStart !== undefined || saleDateEnd !== undefined;
+  const saleStartTime = saleDateStart === undefined ? -Infinity : new Date(saleDateStart).getTime();
+  const saleEndTime = saleDateEnd === undefined ? Infinity : new Date(saleDateEnd).getTime();
+  if (hasSaleDateScope && (!Number.isFinite(saleStartTime) && saleStartTime !== -Infinity ||
+      !Number.isFinite(saleEndTime) && saleEndTime !== Infinity || saleEndTime <= saleStartTime))
+    throw new Error('A valid sale-date range is required for selected-day receivables.');
+  const saleDateInScope = (value) => {
+    const time = value ? new Date(value).getTime() : NaN;
+    return Number.isFinite(time) && time >= saleStartTime && time < saleEndTime;
+  };
   const after = (value) => {
     const time = value ? new Date(value).getTime() : NaN;
     return Number.isFinite(time) && time >= endTime;
@@ -420,6 +429,9 @@ function reconstructOutstandingAsOf({
   for (const group of transactionGroups.values()) {
     const saleKey = group.saleKey;
     if (saleKey && versementKeys.has(saleKey)) continue;
+    const groupSaleDate = group.rows.map(row => row.created_date || saleDates[saleKey]).find(Boolean);
+    if (hasSaleDateScope && groupSaleDate && !saleDateInScope(groupSaleDate)) continue;
+    if (hasSaleDateScope && !groupSaleDate) { complete = false; unresolved += 1; continue; }
     let current = 0;
     let rowCollections = 0;
     let hasHistoricalRows = false;
@@ -445,6 +457,7 @@ function reconstructOutstandingAsOf({
     if (['cancelled', 'cancelling'].includes(String(row.status || '').toLowerCase())) continue;
     const saleKey = String(row.sale_key || row.sale_id || '');
     const saleDate = row.sale_date || saleDates[saleKey];
+    if (hasSaleDateScope && saleDate && !saleDateInScope(saleDate)) continue;
     if (!saleDate || !Number.isFinite(new Date(saleDate).getTime())) {
       complete = false; unresolved += 1; continue;
     }
@@ -484,6 +497,7 @@ function reconstructOutstandingAsOf({
     const saleKey = String(sale.sales_id || sale.sale_id || sale._id || '');
     complete = false; unresolved += 1;
     const saleDate = sale.date || sale.created_date;
+    if (hasSaleDateScope && saleDate && !saleDateInScope(saleDate)) continue;
     if (!saleDate || !Number.isFinite(new Date(saleDate).getTime())) {
       complete = false; unresolved += 1; continue;
     }
