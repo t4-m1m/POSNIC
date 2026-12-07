@@ -638,13 +638,13 @@ describe('fourteen-day business accounting regression fixture', () => {
       expect(payments.details.reduce((sum, row) => sum + row.sale_payment, 0)).toBe(100);
       expect(result.grossProfitTotal).toBe(400);
       expect(result.netProfitTotal).toBe(200);
-      expect(result.cashExpected).toBe(805);
+      expect(result.cashExpected).toBe(305);
       return result;
     });
     expect(daily).toHaveLength(14);
     expect(daily.reduce((sum, row) => sum + row.grossProfitTotal, 0)).toBe(5600);
     expect(daily.reduce((sum, row) => sum + row.netProfitTotal, 0)).toBe(2800);
-    expect(daily.reduce((sum, row) => sum + row.cashExpected, 0)).toBe(11270);
+    expect(daily.reduce((sum, row) => sum + row.cashExpected, 0)).toBe(4270);
     const returned = summarizeSaleReturns([{
       sales_id: 'LEGACY-RETURN-14D',
       sale_original_snapshot: { items: [{ item_id: 'legacy-item', item_quantity: 2, company_price_total: 40 }] },
@@ -729,5 +729,51 @@ describe('sale edit receivable reconciliation', () => {
       }],
     });
     expect(result).toMatchObject({ amount: 300, complete: true, unresolved: 0 });
+  });
+});
+
+
+describe('selected-day drawer cash and receivable totals', () => {
+  const { calculateDailyClose, reconstructOutstandingAsOf } = require('../../../src/services/accounting-engine');
+
+  test('expected cash uses only cash sales, signed F2 changes, collections and specified cash outflows', () => {
+    const result = calculateDailyClose({
+      salesTotal: 1000,
+      costOfGoodsTotal: 500,
+      costDataComplete: true,
+      expensesTotal: 50,
+      cashDataComplete: true,
+      cash: {
+        cashSales: 200,
+        cashSaleModifications: -50,
+        cashVersements: 100,
+        cashCreditCollections: 75,
+        cashExpenses: 50,
+        cashAdvances: 20,
+        cashBonuses: 30,
+        cashRefunds: 10,
+        openingBalance: 500,
+        cashSalaries: 900,
+        otherCashOutflows: 700,
+      },
+    });
+    expect(result.cashExpected).toBe(215);
+  });
+
+  test('credit remaining includes only sales and versements created on the selected date', () => {
+    const result = reconstructOutstandingAsOf({
+      end: '2026-11-11T00:00:00Z',
+      saleDateStart: '2026-11-10T00:00:00Z',
+      saleDateEnd: '2026-11-11T00:00:00Z',
+      transactions: [
+        { _id: 'old-debt', sale_id: 'old-sale', pending: 900, created_date: '2026-11-09T10:00:00Z' },
+        { _id: 'today-debt', sale_id: 'today-sale', pending: 120, created_date: '2026-11-10T10:00:00Z' },
+      ],
+      versements: [
+        { sale_key: 'old-f6', sale_date: '2026-11-09T10:00:00Z', sale_total: 300, initial_amount: 100, initial_recorded_amount: 100, initial_collected_at: '2026-11-09T10:00:00Z', remaining: 200 },
+        { sale_key: 'today-f6', sale_date: '2026-11-10T10:00:00Z', sale_total: 150, initial_amount: 50, initial_recorded_amount: 50, initial_collected_at: '2026-11-10T10:00:00Z', remaining: 100 },
+      ],
+    });
+    expect(result).toMatchObject({ amount: 220, complete: true, unresolved: 0 });
   });
 });
