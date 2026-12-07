@@ -1797,6 +1797,8 @@ class SalesController extends BaseController {
       const saleEditMetadata = new Map();
       for (const sale of salesWithEditMetadata) {
         const saleId = String(sale._id || '');
+        const latestHistory = Array.isArray(sale.edit_adjustment_history) && sale.edit_adjustment_history.length
+          ? sale.edit_adjustment_history[sale.edit_adjustment_history.length - 1] : null;
         const originalDate = sale.sale_original_snapshot?.date || sale.sale_original_snapshot?.created_date ||
           latestHistory?.sale_date || sale.last_edit_adjustment?.sale_date || sale.last_edit_adjustment?.original_sale_date ||
           sale.date || sale.created_date || null;
@@ -1811,8 +1813,6 @@ class SalesController extends BaseController {
         const originalPaymentStatus = originalSnapshot.payment_status || legacyEdit.original_payment_status || sale.payment_status || '';
         const originalPaymentPending = originalSnapshot.payment_pending ?? legacyEdit.original_payment_pending ?? sale.payment_pending ?? null;
         const originalPaidAmount = originalSnapshot.paid_amount ?? legacyEdit.original_paid_amount ?? sale.paid_amount ?? null;
-        const latestHistory = Array.isArray(sale.edit_adjustment_history) && sale.edit_adjustment_history.length
-          ? sale.edit_adjustment_history[sale.edit_adjustment_history.length - 1] : null;
         const lastEditDate = sale.last_edit_adjustment?.date || latestHistory?.created_at || latestHistory?.date || null;
         saleEditMetadata.set(saleId, {
           sale_date: originalDate,
@@ -1942,7 +1942,7 @@ class SalesController extends BaseController {
         else if (direction === 'collection') amount = Math.abs(amount);
         return roundToTwo(amount);
       };
-      const adjustmentTimeZone = branchDoc.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC';
+      const adjustmentTimeZone = branchDoc.time_zone || branchDoc.timezone || process.env.DEFAULT_TIMEZONE || 'Africa/Algiers';
       const sameCalendarDate = (left, right) => {
         const leftTime = adjustmentEventTime(left);
         const rightTime = adjustmentEventTime(right);
