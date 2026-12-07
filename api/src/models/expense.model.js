@@ -74,6 +74,8 @@ class ExpenseModel extends BaseModel {
           ...expenseData,
           branch_id: branchIdToSave,
           branch_name: this.branchName,
+          payment_mode: String(data.payment_mode || 'Cash'),
+          payment_source: String(data.payment_source || 'cash'),
           created_date: now,
           created_by: this.user?.username || 'system',
           created_by_id: this.user?._id || null,
@@ -325,6 +327,8 @@ class ExpenseModel extends BaseModel {
         updated_by: userName,
         updated_by_id: userId,
         license: licenseId,
+        payment_mode: 'Cash',
+        payment_source: 'cash',
       };
 
       const documents = newData.map((item) => ({

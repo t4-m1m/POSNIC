@@ -1,12 +1,13 @@
 'use strict';
 
-// Legacy HR rows and the quick-expense drawer form both have an established
-// Cash default in their UI. Preserve that meaning when older MongoDB documents
-// predate the explicit tender fields, without guessing for ordinary expenses.
+// The POS expense entry screens do not expose a tender selector: expenses
+// are paid from the drawer by default. Honor explicit legacy tenders and the
+// personal-source exception, and resolve older records with no tender as Cash.
 function expenseTender(row = {}) {
   const explicit = row.payment_mode || row.payment_method || row.method;
   if (String(explicit || '').trim()) return String(explicit).trim();
-  return /^d[eé]pense rapide$/i.test(String(row.type || '').trim()) ? 'Cash' : '';
+  if (String(row.payment_source || '').trim().toLowerCase() === 'personal') return '';
+  return 'Cash';
 }
 
 function payrollTender(method) {
