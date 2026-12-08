@@ -17,9 +17,9 @@ const asAmount = (value) => (finite(value) ? parseAmount(value) : null);
 const normalizeTenderName = (method) => {
   const raw = String(method || '').trim();
   const key = raw.toLowerCase().replaceAll(' ', '').replaceAll('_', '').replaceAll('-', '');
-  if (['cash','especes','espèce','espèces'].includes(key)) return 'CASH';
-  if (['card','creditcard','tpe','carte'].includes(key)) return 'TPE';
-  if (['banktransfer','baridimob','baridi','transfer','virement','virementbancaire'].includes(key)) return 'BaridiMob';
+  if (['cash','especes','espèce','espèces','comptant','cashpayment','cashsale','espececomptant','paiementcash','paiementespeces'].includes(key)) return 'CASH';
+  if (['card','creditcard','tpe','carte','cartebancaire','bankcard','cardpayment','paiementcarte'].includes(key)) return 'TPE';
+  if (['banktransfer','baridimob','baridi','transfer','virement','virementbancaire','baridimobwallet','paiementbaridimob'].includes(key)) return 'BaridiMob';
   if (['credit','crédit'].includes(key)) return 'Crédit';
   if (['other','autre','cheque','check'].includes(key)) return 'Autre';
   if (/^livraison[_ -]?zr$/i.test(raw)) return 'LIVRAISON_ZR';

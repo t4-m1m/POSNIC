@@ -1,10 +1,10 @@
-const state={tab:'workers',workers:[],transactions:[],payroll:[],summary:{},period:new Date().toISOString().slice(0,7),workerId:'',edit:null,workerEditorOpen:false,txWorker:'',txType:'advance',txAmount:''};
+const state={tab:'workers',workers:[],transactions:[],payroll:[],summary:{},period:new Date().toISOString().slice(0,7),workerId:'',edit:null,workerEditorOpen:false,txWorker:'',txType:'advance',txAmount:'',skipNextLoad:false};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('fr-DZ',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0);
 const rows=d=>Array.isArray(d)?d:Array.isArray(d?.data)?d.data:Array.isArray(d?.data?.rows)?d.data.rows:[];
 async function load(api){const [w,t,s,p]=await Promise.all([api.get('hr/workers'),api.get('hr/transactions',{...(state.workerId?{worker_id:state.workerId}:{}),period:state.period}),api.get('hr/summary'),api.get('hr/payroll/'+encodeURIComponent(state.period))]);state.workers=rows(w);state.transactions=rows(t);state.summary=s?.data||s||{};state.payroll=rows(p);}
 export async function renderHR(api){
- await load(api);
+ if(state.skipNextLoad)state.skipNextLoad=false;else await load(api);
  const w=state.workers,active=w.filter(x=>x.active!==false),tx=state.transactions;
  const fmtDate=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('fr-FR');};
  const payrollById=new Map(state.payroll.map(x=>[String(x._id),x]));
@@ -24,8 +24,8 @@ export async function handleHRAction(el,api){
  const action=el?.dataset?.hrAction;
  if(!action)return false;
  if(action==='tab'){state.tab=el.dataset.tab;state.edit=null;state.workerEditorOpen=false;window.dispatchEvent(new Event('posnic:refresh'));return true;}
- if(action==='new'){state.edit={};state.workerEditorOpen=true;window.dispatchEvent(new Event('posnic:refresh'));return true;}
- if(action==='edit'){state.edit=state.workers.find(x=>String(x._id)===String(el.dataset.id))||{};state.workerEditorOpen=true;window.dispatchEvent(new Event('posnic:refresh'));return true;}
+ if(action==='new'){state.edit={};state.workerEditorOpen=true;state.skipNextLoad=true;window.dispatchEvent(new Event('posnic:refresh'));return true;}
+ if(action==='edit'){state.edit=state.workers.find(x=>String(x._id)===String(el.dataset.id))||{};state.workerEditorOpen=true;state.skipNextLoad=true;window.dispatchEvent(new Event('posnic:refresh'));return true;}
  if(action==='save-worker'){
   const form=document.querySelector('#hr-worker-form');
   if(!form)throw new Error('Le formulaire de création employé est introuvable. Rouvrez « Ajouter un employé ».');
@@ -45,7 +45,7 @@ export async function handleHRAction(el,api){
   }catch(error){el.disabled=false;el.textContent=idle;throw error;}
   return true;
  }
- if(action==='cancel-worker'){state.edit=null;state.workerEditorOpen=false;window.dispatchEvent(new Event('posnic:refresh'));return true;}
+ if(action==='cancel-worker'){state.edit=null;state.workerEditorOpen=false;state.skipNextLoad=true;window.dispatchEvent(new Event('posnic:refresh'));return true;}
  if(action==='delete-transaction'){if(!confirm('Supprimer ce mouvement ? Les totaux seront recalculés.'))return true;await api.post('hr/transactions/'+encodeURIComponent(el.dataset.id)+'/delete',{});window.dispatchEvent(new Event('posnic:refresh'));return true;}
  if(action==='delete'){if(!confirm('Désactiver cet employé ? Son historique sera conservé.'))return true;await api.post('hr/workers/'+encodeURIComponent(el.dataset.id)+'/delete',{});window.dispatchEvent(new Event('posnic:refresh'));return true;}
  if(action==='pay'){state.txWorker=String(el.dataset.id);state.txType=el.dataset.type||'advance';state.txAmount=state.txType==='salary_payment'?String(Math.max(0,Number(state.payroll.find(x=>String(x._id)===state.txWorker)?.remaining||0)).toFixed(2)):'';window.dispatchEvent(new Event('posnic:refresh'));return true;}

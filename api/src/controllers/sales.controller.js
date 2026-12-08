@@ -2919,7 +2919,7 @@ class SalesController extends BaseController {
         license: { $in: licenseValues }, branch_id: { $in: branchValues },
       }).project({ _id: 1, register_id: 1, register_opendate: 1, register_closedate: 1, opening_float: 1, cashInOutDetail: 1 }).toArray();
       const registerCash = accountingEngine.summarizeCashRegisterSessions(cashRegisterSessions, reportStart, reportEnd);
-      const cashDataComplete = salesDataComplete && paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && refundDataComplete && !expenseTenderUnknown && !refundCashUnknown;
+      const cashDataComplete = paymentDataComplete && debtPaymentDataComplete && versementDataComplete && expenseDataComplete && refundDataComplete && !expenseTenderUnknown && !refundCashUnknown;
       const cashAccounting = accountingEngine.calculateDailyClose({
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
@@ -9779,7 +9779,7 @@ class SalesController extends BaseController {
     try {
       const saleId = req.params.id;
 
-      if (!this.checkPermission('sales', 'delete', req.user)) {
+      if (!(this.checkPermission('sales', 'delete', req.user) || this.checkPermission('sales', 'write', req.user))) {
         return this.error(res, 'You do not have permission to cancel sales', 403);
       }
 

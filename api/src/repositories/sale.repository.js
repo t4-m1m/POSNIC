@@ -1754,24 +1754,59 @@ class SalesRepository {
         }
       }
 
-      // Clean register_sales references in cashregister collection
+      // Clean every historical register reference, whether the legacy row used
+      // sales_id or sale_id and whether it stored an ObjectId or its string form.
+      const saleStringIds = objectIds.map(id => id.toString());
+      const saleTicketIds = [...new Set(salesDocs.flatMap(doc => [doc.sales_id, doc.invoice_number, doc.sale_no]).filter(Boolean).map(String))];
+      const registerSaleIds = [...objectIds, ...saleStringIds, ...saleTicketIds];
       try {
         await cashRegisterCollection.updateMany(
           {
-            'register_sales.sales_id': { $in: objectIds },
+            $or: [
+              { 'register_sales.sales_id': { $in: registerSaleIds } },
+              { 'register_sales.sale_id': { $in: registerSaleIds } },
+            ],
             ...licenseFilter,
           },
           {
             $pull: {
               register_sales: {
-                sales_id: { $in: objectIds },
+                $or: [
+                  { sales_id: { $in: registerSaleIds } },
+                  { sale_id: { $in: registerSaleIds } },
+                ],
               },
             },
           }
         );
       } catch (e) {
-        // Do not block delete flow on register cleanup issues
+        // Keep cancellation moving; the sale audit and recycle-bin backup remain authoritative.
         console.error('Error cleaning cashregister for deleted sales:', e);
+      }
+
+      // Remove dependent sale ledgers so deleted/cancelled tickets no longer
+      // contribute stale F2 differences, Versement totals, or ZR tracking rows.
+      const relatedLink = {
+        $or: [
+          { sale_id: { $in: [...objectIds, ...saleStringIds] } },
+          { sales_id: { $in: saleTicketIds } },
+          { sale_number: { $in: saleTicketIds } },
+        ],
+        ...licenseFilter,
+        ...(BaseModel.currentBranch ? { branch_id: BaseModel.currentBranch } : {}),
+      };
+      for (const collectionName of ['sale_edit_adjustments', 'sale_versements', 'zr_deliveries']) {
+        try {
+          const relatedCollection = db.collection(collectionName);
+          const relatedDocs = await relatedCollection.find(relatedLink).toArray();
+          for (const relatedDoc of relatedDocs) {
+            try { await BaseModel.deletedDocumentBackup(collectionName, relatedDoc); }
+            catch (backupError) { console.error('Could not back up related sale record:', collectionName, backupError); }
+          }
+          if (relatedDocs.length) await relatedCollection.deleteMany(relatedLink);
+        } catch (cleanupError) {
+          console.error('Error cleaning linked sale records:', collectionName, cleanupError);
+        }
       }
 
       const now = new Date();
