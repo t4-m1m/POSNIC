@@ -3289,6 +3289,9 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
       sale_extra_discount: useSnapshot ? (snapshot.sale_extra_discount ?? plain.sale_extra_discount) : plain.sale_extra_discount,
       discount: useSnapshot ? (snapshot.discount ?? plain.discount) : plain.discount,
       tax: useSnapshot ? (snapshot.tax ?? plain.tax) : plain.tax,
+      // Do not leak an edited sale's current root cost into an earlier-day snapshot.
+      total_companyprice: useSnapshot ? (snapshot.total_companyprice ?? null) : plain.total_companyprice,
+      sales_total_company_price: useSnapshot ? (snapshot.sales_total_company_price ?? null) : plain.sales_total_company_price,
       historical_total_companyprice: useSnapshot
         ? (snapshot.total_companyprice ?? snapshot.sales_total_company_price ?? null)
         : (plain.total_companyprice ?? plain.sales_total_company_price ?? null),
