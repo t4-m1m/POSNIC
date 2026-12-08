@@ -1715,7 +1715,7 @@ const processSale = async (
       items: itemsale,
       changes: existing_changes,
       items_return: id === '' ? [] : (Array.isArray(existingSale?.items_return) ? existingSale.items_return : []),
-      cashregister_id: saleRegisterId || existingSale?.cashregister_id || existingSale?.register_id || existingSale?.register || '',
+      cashregister_id: data.register_id || existingSale?.cashregister_id || existingSale?.register_id || existingSale?.register || '',
       license: licenseId,
       sale_extra_discount: round2(salesExtraDiscount, 2),
       extra_discount_type: data.extra_discount_type,
