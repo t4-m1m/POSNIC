@@ -1539,6 +1539,29 @@ const processSale = async (
           }] : []),
         ],
       } : {}),
+      ...(id !== '' && isEarlierDatePaymentRepartition ? {
+        // This marker tells daily-close aggregations that the original-day
+        // tender snapshot was deliberately repartitioned on a later date.
+        // It is a zero-value event: never add it to today's sales differences.
+        last_edit_adjustment: {
+          amount: 0,
+          signed_amount: 0,
+          old_total: editPreviousTotal,
+          new_total: Number(salesTotalForDoc) || 0,
+          method: 'Payment repartition',
+          payment_amount: 0,
+          payments: {},
+          tender_deltas_signed: true,
+          credit_amount: 0,
+          direction: 'payment_repartition',
+          old_payment_details: existingSale?.sale_original_snapshot?.multi_payment ||
+            existingSale?.multi_payment || existingSale?.payment_details || existingSale?.payment_breakdown || {},
+          new_payment_details: data.multi_payment || {},
+          is_payment_repartition_only: true,
+          sale_date: originalSaleDateForEdit,
+          date: editRecordedAt,
+        },
+      } : {}),
       ...(id !== '' ? { sale_original_snapshot: editIsSameCalendarDay ? {
         // A same-calendar-day edit replaces the day's sale. Refresh the
         // baseline so a later edit on another day preserves this final
@@ -1692,7 +1715,7 @@ const processSale = async (
       items: itemsale,
       changes: existing_changes,
       items_return: id === '' ? [] : (Array.isArray(existingSale?.items_return) ? existingSale.items_return : []),
-      cashregister_id: data.register_id || '',
+      cashregister_id: saleRegisterId || existingSale?.cashregister_id || existingSale?.register_id || existingSale?.register || '',
       license: licenseId,
       sale_extra_discount: round2(salesExtraDiscount, 2),
       extra_discount_type: data.extra_discount_type,
@@ -2251,7 +2274,8 @@ const processSale = async (
       }
     }
     // Update Register (PHP lines 713 (Add), 781 (Edit))
-    if (data.register_id) {
+    const saleRegisterId = data.register_id || existingSale?.cashregister_id || existingSale?.register_id || existingSale?.register || '';
+    if (saleRegisterId) {
       const registerData = {
         // Internal Mongo ObjectId reference for cleanup / linkage
         sales_id: saleId,
@@ -2280,7 +2304,7 @@ const processSale = async (
       if (id === '') {
         // ADD: push new register_sales entry
         await registerRepository.addSaleRegisterEntry({
-          registerId: data.register_id,
+          registerId: saleRegisterId,
           licenseId,
           registerData,
         });

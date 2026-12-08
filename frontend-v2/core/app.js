@@ -1014,7 +1014,7 @@ else if(settlementAmount>0.009){
   edit_adjustment_payments:adjustmentPayments,
   edit_adjustment_credit_amount:Number(adjustmentPayments.Credit)||0,
   sales_description:b.note||sale.sales_description||'',payment_description:sale.payment_description||'',discount_description:sale.discount_description||'',
-  register_id:sale.register_id||sale.register||'',branch_id:sale.branch_id||state.user?.branch_id||''
+  register_id:sale.register_id||sale.cashregister_id||sale.register||'',branch_id:sale.branch_id||state.user?.branch_id||''
  };
  await put('sales/'+encodeURIComponent(sale._id),payload);
  resetSalesHistoryAfterMutation();

@@ -39,6 +39,34 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       return;
     }
     if (state.drawer) return;
+    // Restore full cashier product-grid keyboard navigation. Arrow keys move
+    // between visible products; Enter activates the focused product tile.
+    if (state.view === 'caisse' && state.tab === 0) {
+      const productGrid = document.querySelector('#product-results');
+      const productTiles = productGrid ? [...productGrid.querySelectorAll('button.quick-item[data-add-item],button.quick-item[data-open-variant-selector]')].filter(node => !node.disabled && node.offsetParent !== null) : [];
+      const activeTile = productTiles.indexOf(document.activeElement);
+      if (productTiles.length && (activeTile >= 0 || (event.target?.id === 'barcode-search' && event.key === 'ArrowDown'))) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
+          event.preventDefault();
+          const columns = Math.max(1, (getComputedStyle(productGrid).gridTemplateColumns || '').split(' ').filter(Boolean).length);
+          let next = activeTile < 0 ? 0 : activeTile;
+          if (event.key === 'ArrowRight') next = Math.min(productTiles.length - 1, next + 1);
+          if (event.key === 'ArrowLeft') next = Math.max(0, next - 1);
+          if (event.key === 'ArrowDown') next = Math.min(productTiles.length - 1, next + columns);
+          if (event.key === 'ArrowUp') next = Math.max(0, next - columns);
+          if (event.key === 'Home') next = 0;
+          if (event.key === 'End') next = productTiles.length - 1;
+          productTiles[next]?.focus({ preventScroll: true });
+          productTiles[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          return;
+        }
+        if (event.key === 'Enter' && activeTile >= 0) {
+          event.preventDefault();
+          productTiles[activeTile].click();
+          return;
+        }
+      }
+    }
     if ((event.altKey || event.ctrlKey) && event.shiftKey && /^[1-5]$/.test(event.key)) { const target = ['caisse','catalogue','achats','clients','zr-express'][Number(event.key)-1]; if (target) { event.preventDefault(); state.view=target; state.tab=0; location.hash=target; render(); } return; }
     const actions = { F1: 'F1', F2: 'F2', F3: 'F3', F4: 'F4', F5: 'F5', F6: 'F6', F7: 'F7', F8: 'F8' };
     if (actions[event.key]) {
