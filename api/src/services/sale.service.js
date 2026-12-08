@@ -3289,9 +3289,6 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
       sale_extra_discount: useSnapshot ? (snapshot.sale_extra_discount ?? plain.sale_extra_discount) : plain.sale_extra_discount,
       discount: useSnapshot ? (snapshot.discount ?? plain.discount) : plain.discount,
       tax: useSnapshot ? (snapshot.tax ?? plain.tax) : plain.tax,
-      // When using an old immutable snapshot, never fall back to the edited sale's current root COGS.
-      total_companyprice: useSnapshot ? (snapshot.total_companyprice ?? null) : plain.total_companyprice,
-      sales_total_company_price: useSnapshot ? (snapshot.sales_total_company_price ?? null) : plain.sales_total_company_price,
       historical_total_companyprice: useSnapshot
         ? (snapshot.total_companyprice ?? snapshot.sales_total_company_price ?? null)
         : (plain.total_companyprice ?? plain.sales_total_company_price ?? null),
