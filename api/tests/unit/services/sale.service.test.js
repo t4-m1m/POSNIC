@@ -2216,8 +2216,8 @@ describe('SalesService', () => {
     });
   });
 
-  describe('getDailySalesReportAggregates catalogue buying-price authority', () => {
-    test('exact Catalogue Buying Price uses current company_price in DA multiplied by each sold quantity, never sale-line cost snapshots', async () => {
+  describe('getDailySalesReportAggregates historical sale line cost snapshots', () => {
+    test('historical sale line cost snapshots are authoritative and current Catalogue lookups are forbidden', async () => {
       salesRepository.aggregate.mockResolvedValue([]);
       salesRepository.find.mockResolvedValue([]);
       await salesService.getDailySalesReportAggregates({
@@ -2226,18 +2226,39 @@ describe('SalesService', () => {
       });
       const productPipeline = salesRepository.aggregate.mock.calls[0][0];
       const encodedPipeline = JSON.stringify(productPipeline);
-      const costFields = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportCatalogueUnitCost).$addFields.reportCatalogueUnitCost;
-      const encodedCost = JSON.stringify(costFields);
-      expect(encodedCost).toContain('$report_cost_item.company_price');
-      expect(encodedCost).not.toContain('purchase_cost_dzd');
-      expect(encodedPipeline).not.toContain('reportHistorical');
+      const lineCostFields = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportHistoricalLineTotalCost).$addFields;
+      expect(JSON.stringify(lineCostFields.reportHistoricalLineTotalCost)).toContain('$items.company_price_total');
+      expect(JSON.stringify(lineCostFields.reportHistoricalUnitCost)).toContain('$items.company_price');
       expect(encodedPipeline).toContain('sale_original_snapshot.items');
       expect(encodedPipeline).toContain('last_edit_adjustment.date');
-      expect(encodedPipeline).toContain('$items');
+      expect(encodedPipeline).toContain('reportHistoricalLineTotalCost');
+      expect(encodedPipeline).toContain('reportHistoricalUnitCost');
+      expect(encodedPipeline).not.toContain('report_cost_item');
+      expect(encodedPipeline).not.toContain('reportCatalogueUnitCost');
       const lineCost = productPipeline.find((stage) => stage.$addFields && stage.$addFields.reportLineCost).$addFields.reportLineCost;
       expect(JSON.stringify(lineCost)).toContain('$multiply');
       expect(JSON.stringify(lineCost)).toContain('$reportQuantity');
-      expect(JSON.stringify(lineCost)).toContain('$reportCatalogueUnitCost');
+      expect(JSON.stringify(lineCost)).toContain('$reportHistoricalUnitCost');
+    });
+
+    test('earlier-day edit cost uses the immutable snapshot root total, never the edited root total', async () => {
+      salesRepository.aggregate.mockResolvedValue([]);
+      salesRepository.find.mockResolvedValue([{
+        _id: 'older-sale',
+        date: new Date('2026-12-05T10:00:00Z'),
+        last_edit_adjustment: { date: new Date('2026-12-06T15:00:00Z') },
+        total_companyprice: 9900,
+        sale_original_snapshot: { total_companyprice: 1250, items: [{ item_quantity: 1, company_price_total: 1250 }] },
+      }]);
+      const result = await salesService.getDailySalesReportAggregates({
+        match: { branch_id: BRANCH_ID },
+        cancellationMatch: { branch_id: BRANCH_ID },
+      }, { timeZone: 'UTC' });
+      expect(result.salesPayments[0]).toMatchObject({
+        total_companyprice: 1250,
+        historical_total_companyprice: 1250,
+      });
+      expect(salesRepository.find.mock.calls[0][1]).toContain('total_companyprice');
     });
   });
 
