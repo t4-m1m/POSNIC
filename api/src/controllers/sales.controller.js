@@ -1803,7 +1803,19 @@ class SalesController extends BaseController {
           latestHistory?.sale_date || sale.last_edit_adjustment?.sale_date || sale.last_edit_adjustment?.original_sale_date ||
           sale.date || sale.created_date || null;
         const originalSnapshot = sale.sale_original_snapshot && typeof sale.sale_original_snapshot === 'object'
-          ? sale.sale_original_snapshot : {};
+          ? { ...sale.sale_original_snapshot } : {};
+        const legacyPaymentRepartition = sale.last_edit_adjustment || {};
+        const legacyNewPaymentDetails = legacyPaymentRepartition.new_payment_details;
+        const legacyPaymentRepartitionOnly = legacyNewPaymentDetails && typeof legacyNewPaymentDetails === 'object' &&
+          !Array.isArray(legacyNewPaymentDetails) &&
+          Math.abs((Number(legacyPaymentRepartition.new_total) || 0) - (Number(legacyPaymentRepartition.old_total) || 0)) < 0.01;
+        if (legacyPaymentRepartitionOnly) {
+          originalSnapshot.multi_payment = legacyNewPaymentDetails;
+          originalSnapshot.payment_mode = Object.keys(legacyNewPaymentDetails).join(',') || sale.payment_mode || originalSnapshot.payment_mode;
+          originalSnapshot.payment_status = sale.payment_status ?? originalSnapshot.payment_status;
+          originalSnapshot.payment_pending = sale.payment_pending ?? originalSnapshot.payment_pending;
+          originalSnapshot.paid_amount = sale.paid_amount ?? originalSnapshot.paid_amount;
+        }
         // Compatibility normalization is read-only: legacy tickets are interpreted with the 2670 rules.
         // Older installations may have the original tender/status only on the
         // legacy last_edit_adjustment mirror. Read it as a compatibility source
@@ -1886,6 +1898,9 @@ class SalesController extends BaseController {
           String(row.sale_id || '') === saleId &&
           Math.abs(adjustmentEventTime(row.created_at ?? row.date ?? row.updated_at) - eventTime) < 1000
         );
+        const repartitionOnly = !!(edit.new_payment_details && typeof edit.new_payment_details === 'object' &&
+          !Array.isArray(edit.new_payment_details) &&
+          Math.abs((Number(edit.new_total) || 0) - (Number(edit.old_total) || 0)) < 0.01);
         const method = String(edit.method || existingLedgerRow?.payment_mode || 'Credit');
         const direction = String(edit.direction || existingLedgerRow?.event_type || '').toLowerCase();
         const storedPayment = Number(edit.payment_amount);
@@ -1902,6 +1917,7 @@ class SalesController extends BaseController {
           existingLedgerRow.payment_breakdown = existingLedgerRow.payment_breakdown || edit.payments || {};
           existingLedgerRow.tender_deltas_signed = existingLedgerRow.tender_deltas_signed === true || edit.tender_deltas_signed === true;
           existingLedgerRow.credit_amount = existingLedgerRow.credit_amount ?? edit.credit_amount ?? 0;
+          existingLedgerRow.is_payment_repartition_only = repartitionOnly;
           existingLedgerRow.is_refund = direction === 'refund' || signedPayment < -0.01;
           if (!existingLedgerRow.created_at) existingLedgerRow.created_at = edit.date;
           existingLedgerRow.sale_date = existingLedgerRow.sale_date || originalDate;
@@ -1916,6 +1932,7 @@ class SalesController extends BaseController {
             payment_breakdown: edit.payments || {},
             tender_deltas_signed: edit.tender_deltas_signed === true,
             credit_amount: Number(edit.credit_amount) || 0,
+            is_payment_repartition_only: repartitionOnly,
             is_refund: direction === 'refund' || signedPayment < -0.01,
             event_type: direction || 'balance_adjustment',
             created_at: edit.date,
@@ -2085,7 +2102,7 @@ class SalesController extends BaseController {
         paymentSummarySales,
         filteredDateRange.start_date, filteredDateRange.end_date
       );
-      const editAdjustmentTenderRows = editAdjustmentRows.filter(row => isEarlierSaleEditRow(row)).flatMap(row => {
+      const editAdjustmentTenderRows = editAdjustmentRows.filter(row => isEarlierSaleEditRow(row) && row.is_payment_repartition_only !== true).flatMap(row => {
         const source = row.payment_breakdown || row.payments;
         const entries = source && typeof source === 'object' && !Array.isArray(source)
           ? Object.entries(source)

@@ -1436,6 +1436,7 @@ const processSale = async (
       Number.isFinite(new Date(originalSaleDateForEdit).getTime()) &&
       new Intl.DateTimeFormat('en-CA', { timeZone: editTimeZone }).format(new Date(originalSaleDateForEdit)) ===
       new Intl.DateTimeFormat('en-CA', { timeZone: editTimeZone }).format(editRecordedAt);
+    const isEarlierDatePaymentRepartition = id !== '' && data.preserve_existing_payment === true && data.edit_payment_repartition_only === true && editIsSameCalendarDay !== true && Math.abs(editAdjustmentAmount) < 0.01 && data.multi_payment && typeof data.multi_payment === 'object';
     const oldReceivableBeforeEdit = id !== '' ? Math.max(0, Number(existingSale?.payment_pending ?? existingSale?.balance) || 0) : 0;
     const newReceivableAfterEdit = id !== '' ? Math.max(0, Number(paymentPending) || 0) : 0;
     const editReceivableAdjustment = id !== '' ? round2(newReceivableAfterEdit - oldReceivableBeforeEdit, 2) : 0;
@@ -1480,7 +1481,7 @@ const processSale = async (
     const updateData = {
       // Core PHP ordering
       date: id === '' ? mongo_date : (originalSaleDateForEdit || existingSale?.date || existingSale?.created_date || mongo_date),
-      ...(id !== '' ? {
+      ...(id !== '' && !isEarlierDatePaymentRepartition ? {
         last_edit_adjustment: {
           amount: Math.abs(editAdjustmentAmount),
           signed_amount: editAdjustmentAmount,
@@ -1559,6 +1560,19 @@ const processSale = async (
         sale_extra_discount: Number(salesExtraDiscount) || 0,
         discount: Number(sale_discount_amount) || 0,
         tax: Number(sale_tax_amount) || 0,
+      } : isEarlierDatePaymentRepartition ? {
+        ...(existingSale?.sale_original_snapshot || {}),
+        date: originalSaleDateForEdit || mongo_date,
+        sales_total: Number(existingSale?.sale_original_snapshot?.sales_total ?? existingSale?.sale_original_total ?? editPreviousTotal) || 0,
+        total: Number(existingSale?.sale_original_snapshot?.total ?? existingSale?.sale_original_total ?? editPreviousTotal) || 0,
+        multi_payment: data.multi_payment || {},
+        payment_mode: String(data.payment_mode || '').trim() || 'Cash',
+        payment_status: paymentStatus,
+        payment_pending: Number(paymentPending) || 0,
+        partial_check: partialCheck,
+        partial_balance: Number(partialBalance) || 0,
+        paid_amount: Number(paidAmount) || 0,
+        items_total: Number(existingSale?.sale_original_snapshot?.items_total ?? existingSale?.items_total ?? itemsTotalForDoc) || 0,
       } : (existingSale?.sale_original_snapshot || {
         date: originalSaleDateForEdit || mongo_date,
         sales_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0) + (Number(existingSale?.items_return_total) || 0))),
@@ -2059,7 +2073,7 @@ const processSale = async (
       const previousTotal = Math.max(0, round2(Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2));
       const nextTotal = Number(salesTotalForDoc) || 0;
       const adjustment = round2(nextTotal - previousTotal, 2);
-      if (Math.abs(adjustment) >= 0.01 || hasTenderAdjustment) {
+      if (Math.abs(adjustment) >= 0.01 || (hasTenderAdjustment && !isEarlierDatePaymentRepartition)) {
         const adjustmentDb = await BaseModel.getDb();
         await adjustmentDb.collection('sale_edit_adjustments').updateOne(
           { sale_id: saleId, old_total: previousTotal, new_total: nextTotal, created_at: editRecordedAt },
@@ -2243,7 +2257,7 @@ const processSale = async (
         sales_id: saleId,
         // Human-readable sale number for UI (e.g. SDS000123)
         sale_no: salePrefixedId,
-        date: mongo_date,
+        date: isEarlierDatePaymentRepartition ? (originalSaleDateForEdit || mongo_date) : mongo_date,
         // Cash-register totals must represent money collected now, not the
         // whole invoice value when some of it remains on the customer's account.
         register_amount: data.versement_checkout

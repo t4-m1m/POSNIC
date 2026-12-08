@@ -12,7 +12,7 @@ export async function renderHR(api){
  const payrollRows=state.payroll.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+money(x.monthly_salary)+' DZD</td><td>'+money(x.overtime)+' DZD</td><td>'+money(x.weekly_primes)+' DZD</td><td>'+money(x.monthly_primes)+' DZD</td><td>'+money(x.advances)+' DZD</td><td>'+money(x.paid)+' DZD</td><td><b>'+money(x.remaining)+' DZD</b></td><td><button type="button" class="btn primary" data-hr-action="pay" data-id="'+esc(x._id)+'" data-type="salary_payment">Enregistrer paiement</button></td></tr>').join('');
  const txRows=tx.map(x=>'<tr><td>'+fmtDate(x.date)+'</td><td>'+esc(x.worker_name)+'</td><td>'+esc(({salary_payment:'Paiement salaire',advance:'Acompte',prime_weekly:'Prime hebdomadaire',prime_monthly:'Prime mensuelle',overtime:'Heures supplémentaires',adjustment:'Ajustement'})[x.type]||x.type)+'</td><td>'+esc(x.period||'')+'</td><td>'+money(x.amount)+' DZD</td><td>'+esc(x.method||'cash')+'</td><td>'+esc([x.reference||'',x.notes||'',x.cancellation_note||''].filter(Boolean).join(' · ')||'—')+'</td><td>'+(['salary_payment','advance'].includes(x.type)?'<button type="button" class="btn danger" data-hr-action="delete-transaction" data-id="'+esc(x._id)+'">Supprimer</button>':'—')+'</td></tr>').join('');
  const selected=state.edit||{};
- const workerEditor=state.workerEditorOpen?'<div class="drawer-backdrop"><section class="drawer modal-dialog" style="max-height:calc(100vh - 32px);overflow-y:auto"><div class="drawer-head"><div><h2>'+(selected._id?'Modifier un employé':'Nouvel employé')+'</h2><p class="muted small">Les champs obligatoires sont vérifiés avant l’enregistrement.</p></div><button type="button" class="modal-close" data-hr-action="cancel-worker">×</button></div><form id="hr-worker-form" class="form-grid" autocomplete="off"><input type="hidden" name="id" value="'+esc(selected._id||'')+'"><div class="form-field"><label>Nom complet *</label><input class="field" name="name" required value="'+esc(selected.name||'')+'" autofocus></div><div class="form-field"><label>Poste / Rôle</label><input class="field" name="job_title" value="'+esc(selected.job_title||'')+'"></div><div class="form-field"><label>Téléphone</label><input class="field" name="phone" value="'+esc(selected.phone||'')+'"></div><div class="form-field"><label>Salaire mensuel de base (DZD) *</label><input class="field" name="monthly_salary" type="number" min="0" step=".01" required value="'+(selected.monthly_salary??0)+'"></div><div class="form-field"><label>Taux horaire (DZD)</label><input class="field" name="hourly_rate" type="number" min="0" step=".01" value="'+(selected.hourly_rate??0)+'"></div><div class="form-field"><label>Date d’embauche</label><input class="field" name="start_date" type="date" value="'+esc(String(selected.start_date||new Date().toISOString()).slice(0,10))+'"></div><div class="form-field"><label><input type="checkbox" name="active" '+(selected.active===false?'':'checked')+'> Employé actif</label></div><div class="form-field full"><label>Notes</label><textarea class="field" name="notes">'+esc(selected.notes||'')+'</textarea></div><div class="form-field full"><div class="actions"><button type="button" class="btn primary" data-hr-action="save-worker">'+(selected._id?'Enregistrer les modifications':'Créer l’employé')+'</button><button type="button" class="btn" data-hr-action="cancel-worker">Annuler</button></div><p class="muted small" data-save-error hidden role="alert"></p></div></form></section></div>':'';
+ const workerEditor=state.workerEditorOpen?'<div class="drawer-backdrop"><section class="drawer modal-dialog" style="max-height:calc(100vh - 32px);overflow-y:auto"><div class="drawer-head"><div><h2>'+(selected._id?'Modifier un employé':'Nouvel employé')+'</h2><p class="muted small">Les champs obligatoires sont vérifiés avant l’enregistrement.</p></div><button type="button" class="modal-close" data-hr-action="cancel-worker">×</button></div><form id="hr-worker-form" class="form-grid" autocomplete="off"><input type="hidden" name="id" value="'+esc(selected._id||'')+'"><div class="form-field"><label>Nom complet *</label><input class="field" name="name" required value="'+esc(selected.name||'')+'" autofocus></div><div class="form-field"><label>Poste / Rôle</label><input class="field" name="job_title" value="'+esc(selected.job_title||'')+'"></div><div class="form-field"><label>Téléphone</label><input class="field" name="phone" value="'+esc(selected.phone||'')+'"></div><div class="form-field"><label>Salaire mensuel de base (DZD) *</label><input class="field" name="monthly_salary" type="number" min="0" step=".01" required value="'+(selected.monthly_salary??0)+'"></div><div class="form-field"><label>Taux horaire (DZD)</label><input class="field" name="hourly_rate" type="number" min="0" step=".01" value="'+(selected.hourly_rate??0)+'"></div><div class="form-field"><label>Date d’embauche</label><input class="field" name="start_date" type="date" value="'+esc(String(selected.start_date||new Date().toISOString()).slice(0,10))+'"></div><div class="form-field"><label><input type="checkbox" name="active" '+(selected.active===false?'':'checked')+'> Employé actif</label></div><div class="form-field full"><label>Notes</label><textarea class="field" name="notes">'+esc(selected.notes||'')+'</textarea></div><div class="form-field full"><div class="actions"><button type="submit" class="btn primary" data-save-task>'+(selected._id?'Enregistrer les modifications':'Créer l’employé')+'</button><button type="button" class="btn" data-hr-action="cancel-worker">Annuler</button></div><p class="muted small" data-save-error hidden role="alert"></p></div></form></section></div>':'';
  const txDrawer=state.txWorker?'<div class="drawer-backdrop"><section class="drawer modal-dialog"><div class="drawer-head"><h2>Enregistrer un mouvement · '+esc(state.workers.find(x=>String(x._id)===state.txWorker)?.name||'Employé')+'</h2><button type="button" class="modal-close" data-hr-action="cancel-tx">×</button></div><form id="hr-tx-form" class="form-grid"><input type="hidden" name="worker_id" value="'+esc(state.txWorker)+'"><input type="hidden" name="type" value="'+esc(state.txType)+'"><div class="form-field"><label>Type</label><select class="field" name="type_select"><option value="salary_payment" '+(state.txType==='salary_payment'?'selected':'')+'>Paiement salaire</option><option value="advance" '+(state.txType==='advance'?'selected':'')+'>Acompte</option><option value="prime_weekly" '+(state.txType==='prime_weekly'?'selected':'')+'>Prime hebdomadaire</option><option value="prime_monthly" '+(state.txType==='prime_monthly'?'selected':'')+'>Prime mensuelle</option><option value="overtime" '+(state.txType==='overtime'?'selected':'')+'>Heures supplémentaires</option></select></div><div class="form-field"><label>Date</label><input class="field" name="date" type="date" required value="'+new Date().toISOString().slice(0,10)+'"></div><div class="form-field"><label>Période</label><input class="field" name="period" type="month" required value="'+esc(state.period)+'"></div><div class="form-field"><label>Montant (DZD)</label><input class="field" name="amount" type="number" min=".01" step=".01" value="'+esc(state.txAmount||'')+'"></div><div class="form-field"><label>Heures (si heures sup.)</label><input class="field" name="hours" type="number" min=".01" step=".25"></div><div class="form-field"><label>Taux horaire (DZD)</label><input class="field" name="hourly_rate" type="number" min="0" step=".01"></div><div class="form-field"><label>Moyen de paiement</label><select class="field" name="method"><option value="cash">Espèces</option><option value="bank">Virement</option><option value="cheque">Chèque</option><option value="other">Autre</option></select></div><div class="form-field"><label>Référence</label><input class="field" name="reference"></div><div class="form-field full"><label>Note</label><textarea class="field" name="notes"></textarea></div><div class="form-field full"><button type="submit" class="btn primary">Enregistrer le mouvement</button><button type="button" class="btn" data-hr-action="cancel-tx">Annuler</button></div></form></section></div>':'';
  let mainContent='';
  if(state.tab==='workers')mainContent='<div class="section-head"><div><h3>Liste des employés</h3><p class="muted small">Créer un dossier depuis « Ajouter un employé », puis gérer sa paie depuis les actions.</p></div><button type="button" class="btn primary" data-hr-action="new">＋ Ajouter un employé</button></div><div class="table-wrap"><table><thead><tr><th>Employé</th><th>Poste</th><th>Salaire mensuel</th><th>Taux horaire</th><th>Acomptes / reste à payer</th><th>Embauche</th><th>Statut</th><th>Actions</th></tr></thead><tbody>'+(workerRows||'<tr><td colspan="8" class="empty">Aucun employé enregistré.</td></tr>')+'</tbody></table></div>';
@@ -53,6 +53,59 @@ export async function handleHRAction(el,api){
  if(action==='reload'){state.period=document.querySelector('#hr-period')?.value||state.period;state.workerId=document.querySelector('#hr-worker-filter')?.value||'';window.dispatchEvent(new Event('posnic:refresh'));return true;}
  return false;
 }
-export async function handleHRSubmit(form,fd,api,toast){if(form.id==='hr-worker-form'){const id=String(fd.get('id')||''),body={name:String(fd.get('name')||'').trim(),job_title:String(fd.get('job_title')||''),phone:String(fd.get('phone')||''),monthly_salary:Number(fd.get('monthly_salary')||0),hourly_rate:Number(fd.get('hourly_rate')||0),start_date:String(fd.get('start_date')||''),active:fd.get('active')==='on',notes:String(fd.get('notes')||'')};if(!body.name)throw new Error('Le nom complet est obligatoire.');const saved=id?await api.put('hr/workers/'+encodeURIComponent(id),body):await api.post('hr/workers',body);if(saved?.status===false||saved?.success===false)throw new Error(saved.message||'L’employé n’a pas été enregistré.');state.edit=null;state.workerEditorOpen=false;toast(id?'Fiche employé mise à jour.':'Nouvel employé créé avec succès.','success');window.dispatchEvent(new Event('posnic:refresh'));return true;}if(form.id==='hr-tx-form'){const type=String(fd.get('type_select')||fd.get('type')||'advance'),body={worker_id:String(fd.get('worker_id')),type,date:String(fd.get('date')),period:String(fd.get('period')),amount:Number(fd.get('amount')||0),hours:Number(fd.get('hours')||0),hourly_rate:Number(fd.get('hourly_rate')||0),method:String(fd.get('method')||'cash'),reference:String(fd.get('reference')||''),notes:String(fd.get('notes')||'')};if(type==='overtime'&&!(body.hours>0))throw new Error('Saisissez le nombre d’heures supplémentaires.');if(type!=='overtime'&&!(body.amount>0))throw new Error('Saisissez un montant supérieur à zéro.');await api.post('hr/transactions',body);state.txWorker='';state.txAmount='';state.tab='payroll';state.period=body.period;toast('Mouvement RH enregistré.','success');window.dispatchEvent(new Event('posnic:refresh'));return true;}return false;}
+export async function handleHRSubmit(form,fd,api,toast){
+ if(form.id==='hr-worker-form'){
+  const id=String(fd.get('id')||'');
+  const body={
+   name:String(fd.get('name')||'').trim(),
+   job_title:String(fd.get('job_title')||'').trim(),
+   phone:String(fd.get('phone')||'').trim(),
+   monthly_salary:Number(fd.get('monthly_salary')||0),
+   hourly_rate:Number(fd.get('hourly_rate')||0),
+   start_date:String(fd.get('start_date')||''),
+   active:fd.get('active')==='on',
+   notes:String(fd.get('notes')||'').trim()
+  };
+  if(!body.name)throw new Error('Le nom complet est obligatoire.');
+  if(!Number.isFinite(body.monthly_salary)||body.monthly_salary<0)throw new Error('Le salaire mensuel doit être un montant positif ou nul.');
+  if(!Number.isFinite(body.hourly_rate)||body.hourly_rate<0)throw new Error('Le taux horaire doit être un montant positif ou nul.');
+  const saved=id
+   ?await api.put('hr/workers/'+encodeURIComponent(id),body)
+   :await api.post('hr/workers',body);
+  if(saved?.status===false||saved?.success===false||saved?.data?.status===false||saved?.data?.success===false)
+   throw new Error(saved?.message||saved?.data?.message||'L’employé n’a pas été enregistré.');
+  state.edit=null;
+  state.workerEditorOpen=false;
+  toast(id?'Fiche employé mise à jour.':'Nouvel employé créé avec succès.','success');
+  window.dispatchEvent(new Event('posnic:refresh'));
+  return true;
+ }
+ if(form.id==='hr-tx-form'){
+  const type=String(fd.get('type_select')||fd.get('type')||'advance');
+  const body={
+   worker_id:String(fd.get('worker_id')),
+   type,
+   date:String(fd.get('date')),
+   period:String(fd.get('period')),
+   amount:Number(fd.get('amount')||0),
+   hours:Number(fd.get('hours')||0),
+   hourly_rate:Number(fd.get('hourly_rate')||0),
+   method:String(fd.get('method')||'cash'),
+   reference:String(fd.get('reference')||''),
+   notes:String(fd.get('notes')||'')
+  };
+  if(type==='overtime'&&!(body.hours>0))throw new Error('Saisissez le nombre d’heures supplémentaires.');
+  if(type!=='overtime'&&!(body.amount>0))throw new Error('Saisissez un montant supérieur à zéro.');
+  await api.post('hr/transactions',body);
+  state.txWorker='';
+  state.txAmount='';
+  state.tab='payroll';
+  state.period=body.period;
+  toast('Mouvement RH enregistré.','success');
+  window.dispatchEvent(new Event('posnic:refresh'));
+  return true;
+ }
+ return false;
+}
 
 export function cleanupHRState(){state.txWorker='';state.txAmount='';state.edit=null;state.workerEditorOpen=false;}

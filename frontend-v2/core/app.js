@@ -182,7 +182,7 @@ async function openBulkPhotoReview(fileList){const files=[...fileList].filter(fi
 function focusSearch(){if(state.view!=='caisse'||state.drawer)return;const input=document.querySelector('#barcode-search');if(input){try{input.focus({preventScroll:true});}catch(_){input.focus();}}}
 let cashierCatalogueLoadPromise=null;const queueCashierProductSearch=target=>{if(!target||target.id!=='barcode-search')return;const query=target.value;state.barcodeSearch=query;if(state.view==='caisse'&&!state.drawer)void refreshProductSearch(query);};root.addEventListener('change',event=>{if(event.target?.name==='mode'){const fields=root.querySelector('.copilot-cloud-fields');if(fields)fields.hidden=event.target.value!=='hybrid';}});const syncItemPurchaseCost=form=>{if(!form?.elements?.purchase_price_eur||!form?.elements?.company_price)return;const eur=Math.max(0,Number(form.elements.purchase_price_eur.value)||0),rate=Math.max(0,Number(form.elements.purchase_exchange_rate?.value)||0),extra=Math.max(0,Number(form.elements.purchase_extra_dzd?.value)||0),cost=Math.round((eur*rate+extra)*100)/100,field=form.elements.company_price,preview=form.querySelector('#purchase-cost-preview,#item-cost-preview');field.value=cost.toFixed(2);if(preview)preview.textContent=money(cost)+' DZD';};
 const syncItemPurchaseCostEvent=event=>{const form=event.target?.form;if(!form||!['purchase_price_eur','purchase_exchange_rate','purchase_extra_dzd'].includes(event.target.name))return;syncItemPurchaseCost(form);};
-root.addEventListener('input',event=>{queueCashierProductSearch(event.target);syncItemPurchaseCostEvent(event);});
+root.addEventListener('input',event=>{if(event.target?.id==='customer-search')renderCustomerResults(event.target.value);queueCashierProductSearch(event.target);syncItemPurchaseCostEvent(event);});
 root.addEventListener('change',event=>{queueCashierProductSearch(event.target);syncItemPurchaseCostEvent(event);});
 root.addEventListener('submit',event=>syncItemPurchaseCost(event.target),true);
 root.addEventListener('compositionend',event=>queueCashierProductSearch(event.target));
@@ -1006,7 +1006,7 @@ else if(settlementAmount>0.009){
   payment_mode:paymentMethods.join(',')||sale.payment_mode||'Credit',
   payment_status:pending<=0.01?'Paid':paid>0.01?'Partialy Paid':'Unpaid',
   partial_check:pending>0.01?'true':'false',partial_balance:String(paid),payment_pending:String(pending),unpaid:paid<=0.01?'true':'false',
-  multi_payment:paymentsObject,preserve_existing_payment:mode!=='F2'||earlierDateF2,
+  multi_payment:paymentsObject,preserve_existing_payment:mode!=='F2'||earlierDateF2,edit_payment_repartition_only:mode==='F2'&&earlierDateF2&&Math.abs(difference)<0.01,
   edit_adjustment_method:adjustmentMethod,
   edit_adjustment_payment_amount:nonCreditAmount,
   edit_adjustment_payments:adjustmentPayments,

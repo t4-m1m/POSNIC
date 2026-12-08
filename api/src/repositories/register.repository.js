@@ -2134,18 +2134,33 @@ class RegisterRepository {
       const collection = await this.model.getCollection('cashregister');
       const saleObjectId = new ObjectId(saleId);
 
+      const saleIdValues = [saleObjectId, String(saleObjectId)];
       await collection.updateOne(
-        { 'register_sales.sale_id': saleObjectId, license: licenseId },
+        {
+          license: licenseId,
+          $or: [
+            { 'register_sales.sales_id': { $in: saleIdValues } },
+            { 'register_sales.sale_id': { $in: saleIdValues } },
+          ],
+        },
         {
           $set: {
-            'register_sales.$.sales_id': saleObjectId,
-            'register_sales.$.date': registerData.date,
-            'register_sales.$.register_amount': registerData.register_amount,
-            'register_sales.$.register_discount': registerData.register_discount,
-            'register_sales.$.register_tax': registerData.register_tax,
-            'register_sales.$.register_paymentmode': registerData.register_paymentmode,
-            'register_sales.$.multi_payment': registerData.multi_payment || [],
+            'register_sales.$[entry].sales_id': saleObjectId,
+            'register_sales.$[entry].date': registerData.date,
+            'register_sales.$[entry].register_amount': registerData.register_amount,
+            'register_sales.$[entry].register_discount': registerData.register_discount,
+            'register_sales.$[entry].register_tax': registerData.register_tax,
+            'register_sales.$[entry].register_paymentmode': registerData.register_paymentmode,
+            'register_sales.$[entry].multi_payment': registerData.multi_payment || [],
           },
+        },
+        {
+          arrayFilters: [{
+            $or: [
+              { 'entry.sales_id': { $in: saleIdValues } },
+              { 'entry.sale_id': { $in: saleIdValues } },
+            ],
+          }],
         }
       );
 
