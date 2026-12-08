@@ -1955,6 +1955,74 @@ describe('SalesService', () => {
       );
       expect(mockRegisterRepositoryInstance.updateSaleRegisterEntry).toHaveBeenCalled();
     });
+
+    test('later-day same-total F2 repartition updates original-day snapshot and register without creating a sales difference', async () => {
+      const originalDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const fakeSaleDoc = {
+        _id: SALE_ID,
+        items: [],
+        changes: [],
+        sales_id: 'INV000001',
+        sales_total: 200,
+        total: 200,
+        date: originalDate,
+        cashregister_id: 'old-register-session',
+        payment_status: 'Paid',
+        payment_pending: 0,
+        paid_amount: 200,
+        multi_payment: { Cash: 200 },
+        sale_original_snapshot: {
+          date: originalDate,
+          sales_total: 200,
+          total: 200,
+          multi_payment: { Cash: 200 },
+          payment_mode: 'Cash',
+          payment_status: 'Paid',
+          payment_pending: 0,
+          paid_amount: 200,
+        },
+        set: jest.fn(),
+      };
+      salesRepository.getById.mockResolvedValue(fakeSaleDoc);
+      salesRepository.save.mockResolvedValue({ _id: SALE_ID });
+      const result = await salesService.processSale(
+        makeSaleData({
+          sales_total: '200',
+          payment_mode: 'Cash,TPE',
+          multi_payment: { Cash: 100, TPE: 100 },
+          payment_status: 'Paid',
+          payment_pending: 0,
+          partial_check: 'false',
+          partial_balance: '200',
+          paid_amount: 200,
+          preserve_existing_payment: true,
+          edit_payment_repartition_only: true,
+        }),
+        SALE_ID,
+        'Edit',
+        makeContext()
+      );
+      expect(result.status).toBe(true);
+      const saved = fakeSaleDoc.set.mock.calls[0][0];
+      expect(saved.sale_original_snapshot.multi_payment).toEqual({ Cash: 100, TPE: 100 });
+      expect(saved.last_edit_adjustment).toMatchObject({
+        old_total: 200,
+        new_total: 200,
+        is_payment_repartition_only: true,
+        new_payment_details: { Cash: 100, TPE: 100 },
+      });
+      expect(saved.sale_original_snapshot.date).toEqual(originalDate);
+      expect(mockRegisterRepositoryInstance.updateSaleRegisterEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          saleId: SALE_ID,
+          registerData: expect.objectContaining({
+            date: originalDate,
+            register_amount: 200,
+            multi_payment: { Cash: 100, TPE: 100 },
+          }),
+        })
+      );
+    });
   });
 
   // ── processSale – transaction/partial payment ─────────────────────────────
