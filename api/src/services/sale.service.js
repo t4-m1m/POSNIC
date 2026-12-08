@@ -1570,6 +1570,7 @@ const processSale = async (
         sales_total: Number(salesTotalForDoc) || 0,
         total: Number(salesTotalForDoc) || 0,
         sales_sub_total: Number(sale_subtotal_amount) || 0,
+        total_companyprice: Number(sale_company_amount) || 0,
         items: itemsale,
         multi_payment: data.multi_payment || existingSale?.multi_payment || {},
         payment_mode: String(data.payment_mode || '').trim() || existingSale?.payment_mode || 'Cash',
@@ -1596,11 +1597,13 @@ const processSale = async (
         partial_balance: Number(partialBalance) || 0,
         paid_amount: Number(paidAmount) || 0,
         items_total: Number(existingSale?.sale_original_snapshot?.items_total ?? existingSale?.items_total ?? itemsTotalForDoc) || 0,
+        total_companyprice: Number(existingSale?.sale_original_snapshot?.total_companyprice ?? existingSale?.total_companyprice ?? existingSale?.sales_total_company_price ?? sale_company_amount) || 0,
       } : (existingSale?.sale_original_snapshot || {
         date: originalSaleDateForEdit || mongo_date,
         sales_total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0) + (Number(existingSale?.items_return_total) || 0))),
         total: Number(existingSale?.sale_original_total ?? ((Number(existingSale?.total ?? existingSale?.sales_total ?? 0) || 0) + (Number(existingSale?.items_return_total) || 0))),
         sales_sub_total: Number(existingSale?.sales_sub_total ?? existingSale?.subtotal ?? 0),
+        total_companyprice: Number(existingSale?.total_companyprice ?? existingSale?.sales_total_company_price ?? 0),
         items: [
           ...(Array.isArray(existingSale?.items) ? existingSale.items : []),
           ...((Array.isArray(existingSale?.items_return) ? existingSale.items_return : []).flatMap((block) =>
@@ -3097,19 +3100,12 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
   const productPipeline = [
     { $match: match },
     { $addFields: { items: { $cond: [useOriginalSaleSnapshot, '$sale_original_snapshot.items', '$items'] } } },
-    // Catalogue item master remains the authority for Buying Price.
-    // The only authoritative buying price is items.company_price (DA), already
-    // calculated by ItemService from EUR × exchange rate + DA additions.
-    // Never use sale snapshots, historical unit costs, or stored line COGS.
+    // Use the immutable buying cost captured on the sale line.
+    // company_price_total is already a line total; unit fields are fallback snapshots.
+    // Never join current Catalogue prices: later edits cannot rewrite historical COGS.
     { $unwind: '$items' },
     {
       $addFields: {
-        reportItemReference: {
-          $ifNull: [
-            '$items.item_id._id',
-            { $ifNull: ['$items.item_id', { $ifNull: ['$items.item._id', '$items.item'] }] },
-          ],
-        },
         reportQuantity: {
           $convert: {
             input: { $ifNull: ['$items.item_quantity', { $ifNull: ['$items.quantity', '$items.qty'] }] },
@@ -3134,6 +3130,18 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
             to: 'double', onError: 0, onNull: 0,
           },
         },
+        reportHistoricalLineTotalCost: {
+          $convert: {
+            input: { $ifNull: ['$items.company_price_total', { $ifNull: ['$items.total_company_price', '$items.company_price_amount'] }] },
+            to: 'double', onError: null, onNull: null,
+          },
+        },
+        reportHistoricalUnitCost: {
+          $convert: {
+            input: { $ifNull: ['$items.company_price', { $ifNull: ['$items.item_company_price', '$items.company_price_unit'] }] },
+            to: 'double', onError: null, onNull: null,
+          },
+        },
         'items.name': { $ifNull: ['$items.name', '$items.item_name'] },
         'items.sku': { $ifNull: ['$items.sku', '$items.item_sku'] },
         'items.tax_rate': { $ifNull: ['$items.tax_rate', '$items.tax'] },
@@ -3141,53 +3149,17 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
     },
     {
       $addFields: {
-        reportItemObjectId: {
-          $convert: {
-            input: '$reportItemReference',
-            to: 'objectId',
-            onError: null,
-            onNull: null,
-          },
-        },
-      },
-    },
-    {
-      $lookup: {
-        from: 'items',
-        localField: 'reportItemObjectId',
-        foreignField: '_id',
-        as: 'report_cost_item',
-      },
-    },
-    {
-      $addFields: {
-        report_cost_item: { $arrayElemAt: ['$report_cost_item', 0] },
-      },
-    },
-    {
-      $addFields: {
-        reportCatalogueUnitCost: {
-          $convert: {
-            input: '$report_cost_item.company_price',
-            to: 'double',
-            onError: null,
-            onNull: null,
-          },
-        },
-      },
-    },
-    {
-      $addFields: {
         reportLineCost: {
           $cond: [
+            { $ne: ['$reportHistoricalLineTotalCost', null] },
+            '$reportHistoricalLineTotalCost',
             {
-              $and: [
-                { $ne: ['$reportQuantity', null] },
-                { $ne: ['$reportCatalogueUnitCost', null] },
+              $cond: [
+                { $and: [{ $ne: ['$reportQuantity', null] }, { $ne: ['$reportHistoricalUnitCost', null] }] },
+                { $multiply: ['$reportQuantity', '$reportHistoricalUnitCost'] },
+                null,
               ],
             },
-            { $multiply: ['$reportQuantity', '$reportCatalogueUnitCost'] },
-            null,
           ],
         },
       },
@@ -3278,7 +3250,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
     salesRepository.aggregate(paymentPipeline, { SaleModel: Model }),
     salesRepository.find(
       match,
-      'dine_type table_id table_number person_count extra_discount sale_extra_discount extra_discount_type items total sales_total payment_pending sale_original_snapshot sale_original_total last_edit_adjustment multi_payment payment_mode payment_method delivery_provider delivery_fee payment_status partial_check partial_balance paid_amount payments versement_checkout date created_date items_total discount tax',
+      'dine_type table_id table_number person_count extra_discount sale_extra_discount extra_discount_type items total sales_total total_companyprice sales_total_company_price payment_pending sale_original_snapshot sale_original_total last_edit_adjustment multi_payment payment_mode payment_method delivery_provider delivery_fee payment_status partial_check partial_balance paid_amount payments versement_checkout date created_date items_total discount tax',
       { SaleModel: Model }
     ),
     salesRepository.aggregate(taxPipeline, { SaleModel: Model }),
@@ -3317,6 +3289,9 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
       sale_extra_discount: useSnapshot ? (snapshot.sale_extra_discount ?? plain.sale_extra_discount) : plain.sale_extra_discount,
       discount: useSnapshot ? (snapshot.discount ?? plain.discount) : plain.discount,
       tax: useSnapshot ? (snapshot.tax ?? plain.tax) : plain.tax,
+      historical_total_companyprice: useSnapshot
+        ? (snapshot.total_companyprice ?? snapshot.sales_total_company_price ?? null)
+        : (plain.total_companyprice ?? plain.sales_total_company_price ?? null),
     };
   });
   return { productAgg, paymentAgg, salesPayments, taxAgg, cancellationAgg };

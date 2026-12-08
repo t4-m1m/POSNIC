@@ -202,6 +202,36 @@ describe('accounting engine daily close', () => {
   });
 });
 
+
+describe('historical sale cost reconstruction', () => {
+  const { summarizeHistoricalSaleCosts } = require('../../../src/services/accounting-engine');
+  test('uses sale-line historical totals rather than current Catalogue prices', () => {
+    const result = summarizeHistoricalSaleCosts([{ total_companyprice: 99999, items: [
+      { item_quantity: 2, company_price_total: 1400 }, { quantity: 3, company_price: 250 },
+    ] }]);
+    expect(result).toMatchObject({ amount: 2150, complete: true, unresolvedLines: 0 });
+  });
+  test('uses historical ticket COGS when old sale lines are missing', () => {
+    const result = summarizeHistoricalSaleCosts([{ items: [], historical_total_companyprice: '1800' }]);
+    expect(result).toMatchObject({ amount: 1800, complete: true, salesWithoutItemLines: 0, estimatedSales: 1 });
+  });
+  test('falls back to historical ticket total when a line has no saved cost', () => {
+    const result = summarizeHistoricalSaleCosts([{ historical_total_companyprice: 2200, items: [
+      { item_quantity: 2, item_id: 'old-item-without-cost' },
+    ] }]);
+    expect(result).toMatchObject({ amount: 2200, complete: true, estimatedSales: 1 });
+  });
+  test('does not subtract returned quantities or consult current Catalogue costs', () => {
+    const result = summarizeHistoricalSaleCosts([{ items: [{ item_quantity: 4, company_price_total: 2000 }],
+      items_return: [{ returnArray: { returnValue: [{ item_quantity: 4, company_price_total: 2000 }] } }] }]);
+    expect(result.amount).toBe(2000);
+  });
+  test('keeps genuinely unknown historical cost explicit', () => {
+    const result = summarizeHistoricalSaleCosts([{ items: [{ item_quantity: 2, item_id: 'missing' }] }]);
+    expect(result).toMatchObject({ amount: 0, complete: false, unresolvedLines: 1 });
+  });
+});
+
 describe('returns never reverse merchandise cost', () => {
   test('records the returned sale amount but leaves merchandise cost untouched', () => {
     const result = summarizeSaleReturns([

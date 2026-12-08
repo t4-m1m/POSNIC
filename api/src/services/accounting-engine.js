@@ -264,6 +264,52 @@ function summarizeSaleReturns(sales = [], start, end) {
   };
 }
 
+
+/**
+ * Reconstruct COGS from the immutable cost recorded on each sale line.
+ * company_price_total is already a line total; unit-cost fields are multiplied
+ * by sold quantity. Old sales without line snapshots may use their stored
+ * historical ticket total. Current Catalogue prices and returns are ignored.
+ */
+function summarizeHistoricalSaleCosts(sales = []) {
+  let amount = 0, complete = true, unresolvedLines = 0;
+  let salesWithoutItemLines = 0, estimatedSales = 0;
+  const historicalTotal = (sale) => {
+    for (const key of ['historical_total_companyprice', 'total_companyprice', 'sales_total_company_price', 'total_company_price']) {
+      const value = sale?.[key];
+      if (value !== undefined && value !== null && value !== '') {
+        const parsed = parseAmount(value);
+        if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+      }
+    }
+    return null;
+  };
+  for (const sale of sales) {
+    const items = Array.isArray(sale?.items) ? sale.items : [];
+    if (!items.length) {
+      const fallback = historicalTotal(sale);
+      if (fallback === null) { complete = false; salesWithoutItemLines += 1; }
+      else { amount += fallback; estimatedSales += 1; }
+      continue;
+    }
+    let lineTotal = 0, missing = 0;
+    for (const item of items) {
+      const quantity = parseAmount(item?.item_quantity ?? item?.quantity ?? item?.qty);
+      const storedLineTotal = parseAmount(item?.company_price_total ?? item?.total_company_price ?? item?.company_price_amount);
+      const unitCost = parseAmount(item?.company_price ?? item?.item_company_price ?? item?.company_price_unit);
+      if (storedLineTotal !== null && storedLineTotal >= 0) lineTotal += storedLineTotal;
+      else if (quantity !== null && quantity >= 0 && unitCost !== null && unitCost >= 0) lineTotal += quantity * unitCost;
+      else missing += 1;
+    }
+    if (missing) {
+      const fallback = historicalTotal(sale);
+      if (fallback !== null) { amount += fallback; estimatedSales += 1; }
+      else { amount += lineTotal; unresolvedLines += missing; complete = false; }
+    } else amount += lineTotal;
+  }
+  return { amount: round2(amount), complete, unresolvedLines, salesWithoutItemLines, estimatedSales };
+}
+
 function calculateDailyClose(input = {}) {
   const salesTotal = asAmount(input.salesTotal);
   const cost = asAmount(input.costOfGoodsTotal);
@@ -640,4 +686,4 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
   };
 }
 
-module.exports = { parseAmount, round2, normalizeTenderName, isCashTender, classifyRefundTender, aggregateSalePaymentEvents, aggregateVersementPaymentEvents, summarizeCashRegisterSessions, summarizeSaleReturns, calculateDailyClose, reconstructOutstandingAsOf };
+module.exports = { parseAmount, round2, normalizeTenderName, isCashTender, classifyRefundTender, aggregateSalePaymentEvents, aggregateVersementPaymentEvents, summarizeCashRegisterSessions, summarizeSaleReturns, summarizeHistoricalSaleCosts, calculateDailyClose, reconstructOutstandingAsOf };

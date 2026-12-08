@@ -2018,13 +2018,16 @@ class SalesController extends BaseController {
         };
       });
 
-      const unresolvedCostLines = productDetails.reduce((sum, item) => sum + Number(item.unresolved_cost_lines || 0), 0);
-      const estimatedCostLines = productDetails.reduce((sum, item) => sum + Number(item.estimated_cost_lines || 0), 0);
-      const salesWithoutItemLines = salesPayments.filter(sale => !Array.isArray(sale.items) || sale.items.length === 0).length;
-      let costDataComplete = unresolvedCostLines === 0 && estimatedCostLines === 0 && salesWithoutItemLines === 0;
-      const costOfGoodsBase = roundToTwo(
-        productDetails.reduce((sum, item) => sum + Number(item.product_cost || 0), 0)
-      );
+      // salesPayments restores immutable original snapshots for later-day edits.
+      // Use saved historical line costs, falling back only to the ticket's own
+      // historical COGS total for legacy records without complete line snapshots.
+      // Current Catalogue prices and return records are never used to recalculate COGS.
+      const historicalCostSummary = accountingEngine.summarizeHistoricalSaleCosts(salesPayments);
+      const unresolvedCostLines = historicalCostSummary.unresolvedLines;
+      const estimatedCostLines = historicalCostSummary.estimatedSales;
+      const salesWithoutItemLines = historicalCostSummary.salesWithoutItemLines;
+      let costDataComplete = historicalCostSummary.complete;
+      const costOfGoodsBase = historicalCostSummary.amount;
       // Return the best arithmetic total whenever every sold line has a
       // usable cost. Missing edit/return adjustments lower confidence but do
       // not erase the known base amount; the audit labels it as estimated.
@@ -2587,11 +2590,7 @@ class SalesController extends BaseController {
       );
       const outstandingDataComplete = outstandingResult.complete && futureReturnEvents.length === 0 && returnHistoryComplete;
       // Return-ledger completeness affects outstanding-credit reconstruction only.
-      // It cannot invalidate the Ventes brutes − Remises calculation or COGS.
-      if (!salesDataComplete) {
-        costDataComplete = false;
-        costOfGoodsTotal = null;
-      }
+      // It must never invalidate historical COGS or Ventes brutes − Remises.
 
       // The cash book stores money-in as type=credit and money-out as
       // type=debit. Only money-out is an operating expense. Normalize legacy
@@ -2987,9 +2986,9 @@ class SalesController extends BaseController {
         unresolved_cost_lines: unresolvedCostLines,
         sales_without_item_lines: salesWithoutItemLines,
         cost_data_warnings: [
-          ...(estimatedCostLines ? [`${estimatedCostLines} sale line(s) could not be priced from the current Catalogue.`] : []),
-          ...(unresolvedCostLines ? [`No usable cost was found for ${unresolvedCostLines} sale line(s), even in the current catalogue.`] : []),
-          ...(salesWithoutItemLines ? [`${salesWithoutItemLines} sale(s) have no persisted item lines, so the current Catalogue buying price cannot be multiplied by sold quantity.`] : []),
+          ...(estimatedCostLines ? [`${estimatedCostLines} legacy sale(s) used their stored historical ticket cost because line-level cost snapshots were absent.`] : []),
+          ...(unresolvedCostLines ? [`${unresolvedCostLines} sale line(s) have no historical cost snapshot or historical ticket-level fallback.`] : []),
+          ...(salesWithoutItemLines ? [`${salesWithoutItemLines} sale(s) have neither persisted item lines nor a historical ticket-level cost.`] : []),
           
         ],
         profit_data_complete: dailyAccounting.profitDataComplete,
@@ -3038,8 +3037,8 @@ class SalesController extends BaseController {
           { key: 'salary_payments_total', label: 'Paiements salaires', formula: 'Somme des transactions RH de type salary_payment sur la période.', result: salaryPaymentsTotal, components: salaryPaymentDetails, sources: ['hr_transactions[type=salary_payment]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des transactions RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
           { key: 'salary_advances_total', label: 'Acomptes employés', formula: 'Somme des transactions RH de type advance sur la période.', result: salaryAdvancesTotal, components: salaryAdvanceDetails, sources: ['hr_transactions[type=advance]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des acomptes RH ne sont pas rattachés à cette agence ou un montant RH est invalide.'] },
           { key: 'salary_primes_total', label: 'Primes employés', formula: 'Somme des transactions RH prime_weekly et prime_monthly sur la période.', result: salaryPrimesTotal, components: salaryPrimeDetails, sources: ['hr_transactions[type=prime_weekly|prime_monthly]'], complete: payrollComplete, warnings: payrollComplete ? [] : ['Des primes RH ne sont pas rattachées à cette agence ou un montant RH est invalide.'] },
-          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Coût compté sur les quantités vendues × company_price (Buying Price DA) du Catalogue. Un retour ne réduit et ne recalcule jamais ce coût.', result: costOfGoodsTotal, components: { catalogue_sold_items_cost: costOfGoodsBase, unresolved_lines: unresolvedCostLines, sales_without_item_lines: salesWithoutItemLines }, sources: ['items.company_price', 'sales.items.item_quantity'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
-          { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['items.company_price (Catalogue Buying Price DA)', 'sales.items.item_quantity'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
+          { key: 'cost_of_goods_total', label: 'Coût des marchandises', formula: 'Somme des coûts d’achat historiques enregistrés sur les lignes vendues (company_price_total), avec fallback sur le total historique du ticket ancien. Les prix Catalogue actuels et les retours ne recalculent jamais ce coût.', result: costOfGoodsTotal, components: { catalogue_sold_items_cost: costOfGoodsBase, unresolved_lines: unresolvedCostLines, sales_without_item_lines: salesWithoutItemLines }, sources: ['sales.items.company_price_total', 'sales.total_companyprice'], complete: costDataComplete, warnings: responseData.cost_data_warnings },
+          { key: 'gross_profit_total', label: 'Bénéfice brut', formula: 'Ventes − coût des marchandises.', result: grossProfitTotal, components: { sales: salesNetTotal, cost_of_goods: costOfGoodsTotal }, sources: ['sales.items.company_price_total (coût historique enregistré)', 'sales.items.item_quantity'], complete: salesDataComplete && costDataComplete, warnings: responseData.cost_data_warnings },
           { key: 'net_profit_total', label: 'Bénéfice net', formula: 'Bénéfice brut − dépenses − salaires − acomptes − primes.', result: netProfitTotal, components: { gross_profit: grossProfitTotal, expenses: expensesTotal, salaries: salaryPaymentsTotal, advances: salaryAdvancesTotal, bonuses: salaryPrimesTotal }, sources: ['expenses', 'hr_transactions'], complete: dailyAccounting.profitDataComplete, warnings: [...(!expenseDataComplete ? ['Montant d’une dépense invalide.'] : []), ...(!payrollComplete ? ['Certaines opérations RH ne sont pas rattachées à cette agence.'] : [])] },
           { key: 'cash_sales', label: 'Ventes réglées en espèces', formula: 'Somme des paiements de vente classés CASH, hors Livraison / COD.', result: cashSalesTotal, components: { sale_payments: paymentDetails.filter(row => accountingEngine.isCashTender(row.payment_mode)), same_day_sale_modifications: knownEditCashMovements.filter(event => event.sameDay) }, sources: ['sales.payments', 'sales.multi_payment', 'sale_edit_adjustments.amount'], complete: paymentDataComplete && !refundCashUnknown, warnings: paymentDataComplete ? [] : ['La répartition espèces peut être partielle.'] },
           { key: 'sale_edit_cash_difference_total', label: 'Différences de modification', formula: 'Somme signée des modifications CASH de tickets dont la date de vente est strictement antérieure à la date de modification. Les modifications du même jour ne créent aucun ajustement.', result: editCashDifferenceTotal, components: knownEditCashMovements.filter(event => event.earlierSale), sources: ['sale_edit_adjustments.amount', 'sale_edit_adjustments.payment_amount', 'sale_edit_adjustments.created_at'], complete: paymentDataComplete, warnings: paymentDataComplete ? [] : ['Une modification possède un mode ou montant de règlement non fiable.'] },
