@@ -143,7 +143,7 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
       return storedDateTime(nested);
     }
     if (value === null || value === undefined || value === '') return NaN;
-    if (typeof value === 'number' || /^\\d{10,}$/.test(String(value))) {
+    if (typeof value === 'number' || /^\d{10,}$/.test(String(value))) {
       const numeric = Number(value);
       return Number.isFinite(numeric) ? (Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric) : NaN;
     }
@@ -182,8 +182,8 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
           event.source, event.origin_type, event.origin_model, event.source_type,
           event.transaction_type, event.payment_type, event.kind, event.description,
           event.label, event.title, event.reason,
-        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-          .toLowerCase().replace(/[\\s-]+/g, '_');
+        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase().replace(/[\s-]+/g, '_');
         if (
           /(?:credit|debt).{0,32}(?:settlement|collection|payment|encaissement)|(?:settlement|collection|payment|encaissement).{0,32}(?:credit|debt)/.test(eventSource) ||
           event.is_credit_collection === true || event.is_debt_collection === true ||
@@ -193,17 +193,21 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
              event.settlement_id || event.collection_id)
         ) continue;
         const nestedPayment = event.payment && typeof event.payment === 'object' ? event.payment : {};
-        const eventDate = event.date || event.created_at || event.createdAt || event.paid_at || event.received_at ||
+        const eventDate = event.date || event.created_at || event.createdAt || event.paid_at || event.paidAt ||
+          event.received_at || event.receivedAt || event.payment_date || event.transaction_date || event.timestamp ||
           sale.date || sale.created_date || sale.createdAt || sale.created_at;
         const time = storedDateTime(eventDate);
-        const method = event.payment_mode || event.payment_method || event.method || event.tender ||
-          event.type || event.name || nestedPayment.payment_mode || nestedPayment.method ||
-          sale.payment_mode || sale.payment_method || sale.register_paymentmode;
+        const method = event.payment_mode || event.paymentMode || event.payment_method || event.paymentMethod ||
+          event.method || event.mode || event.tender || event.payment_type || event.paymentType ||
+          event.type || event.name || nestedPayment.payment_mode || nestedPayment.paymentMode ||
+          nestedPayment.payment_method || nestedPayment.method || nestedPayment.type ||
+          sale.payment_mode || sale.paymentMode || sale.payment_method || sale.paymentMethod ||
+          sale.register_paymentmode || sale.payment_type || sale.paymentType;
         const normalizedMethod = normalizeTenderName(method);
         if (normalizedMethod === 'Crédit') continue;
         const rawAmount = event.amount ?? event.sale_payment ?? event.paid_amount ??
-          event.payment_amount ?? event.total ?? event.value ?? nestedPayment.amount ??
-          nestedPayment.sale_payment;
+          event.payment_amount ?? event.received_amount ?? event.tender_amount ?? event.paid ?? event.total ?? event.value ??
+          nestedPayment.amount ?? nestedPayment.sale_payment ?? nestedPayment.paid_amount ?? nestedPayment.total;
         const value = parseAmount(rawAmount);
         const supported = ['CASH', 'TPE', 'BaridiMob', 'Crédit', 'Autre', 'Livraison / COD', 'LIVRAISON_ZR'];
         if (!Number.isFinite(time) || !supported.includes(normalizedMethod) ||
@@ -224,7 +228,8 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
       // complete saved tender split instead of blocking an otherwise provable close.
     }
     const multi = parseStoredStructure(sale.multi_payment ?? sale.multiPayment ??
-      sale.payment_details ?? sale.payment_breakdown ?? sale.paymentDetails);
+      sale.payment_details ?? sale.payment_breakdown ?? sale.paymentDetails ??
+      (rawEvents && !Array.isArray(rawEvents) && typeof rawEvents === 'object' ? rawEvents : undefined));
     const entries = [];
     if (Array.isArray(multi)) {
       multi.forEach(row => entries.push({
