@@ -489,6 +489,30 @@ describe('sale payment event classification', () => {
     ]));
   });
 
+  test('accepts Unix epoch timestamps stored as numeric strings in legacy payment events', () => {
+    const timestamp = String(Date.parse('2026-11-23T10:00:00.000Z'));
+    const result = aggregateSalePaymentEvents([{
+      date: start,
+      payments: [{ amount: 1250, method: 'cash', date: timestamp }],
+    }], start, end);
+    expect(result.complete).toBe(true);
+    expect(result.details).toEqual([
+      expect.objectContaining({ payment_mode: 'CASH', sale_payment: 1250 }),
+    ]);
+  });
+
+  test('recovers object-shaped legacy payments stored directly in the payments field', () => {
+    const result = aggregateSalePaymentEvents([{
+      date: start,
+      payments: { Cash: 800, TPE: 200 },
+    }], start, end);
+    expect(result.complete).toBe(true);
+    expect(result.details).toEqual(expect.arrayContaining([
+      expect.objectContaining({ payment_mode: 'CASH', sale_payment: 800 }),
+      expect.objectContaining({ payment_mode: 'TPE', sale_payment: 200 }),
+    ]));
+  });
+
   test('marks missing payment event dates or methods as incomplete', () => {
     const result = aggregateSalePaymentEvents([{
       date: start,

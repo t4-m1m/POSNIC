@@ -2136,7 +2136,7 @@ class SalesController extends BaseController {
         const source = row.payment_breakdown || row.payments;
         if (source && typeof source === 'object' && !Array.isArray(source)) {
           return Object.keys(source).every(method =>
-            ['CASH', 'TPE', 'BARIDIMOB', 'CREDIT', 'CRÉDIT'].includes(
+            ['CASH', 'TPE', 'BARIDIMOB', 'CREDIT', 'CRÉDIT', 'AUTRE', 'LIVRAISON_ZR', 'LIVRAISON / COD'].includes(
               accountingEngine.normalizeTenderName(method).toUpperCase()
             )
           );
