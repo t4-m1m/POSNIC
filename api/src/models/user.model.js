@@ -1094,8 +1094,9 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     }
 
     // PHP lines 149-179: Check plan limits for adding users
-    const checkResponse = await baseModel.checkPlan('users', 'add', context.user);
-    const maxUsers = checkResponse;
+    // Editing an existing user never consumes a plan slot. Avoid a remote/
+    // entitlement lookup on every edit; enforce the limit only on creation.
+    const maxUsers = !id ? await baseModel.checkPlan('users', 'add', context.user) : 0;
     if (maxUsers > 0 && !id) {
       // Only check limit when adding new user
       const startingMonth = new Date();
@@ -1125,7 +1126,7 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     // PHP:   $branch_data[] = ['branch_id' => new MongoDB\BSON\ObjectID($branchdocument['branch_id']),
     // PHP:                      'branch_name' => $branchdocument['branch_name'],
     // PHP:                      'branch_image' => $branchdocument['branch_image']];
-    const inheritedBranchId = data.branch_id || context.user.branch_id || context.user.default_branch_id || context.user.branch?._id || context.user.branch_access?.[0]?.branch_id;
+    const inheritedBranchId = data.branch_id || context.branchId || context.user.branch_id || context.user.default_branch_id || context.user.branch?._id || context.user.branch_access?.[0]?.branch_id;
     let branchValue = Array.isArray(data.branch_data) && data.branch_data.length
       ? data.branch_data
       : inheritedBranchId ? [{ branch_id: inheritedBranchId, branch_name: context.user.branch_name || context.user.branch?.branch_name || context.user.branch?.name || 'Boutique', branch_image: context.user.branch?.logo || 'store.png' }] : [];
@@ -1417,7 +1418,10 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
       );
 
       // Change log
-      await baseModel.changeLog('users', context.user._id, lastInsertedId, 'insert');
+      // Audit logging is secondary to the user record. A slow/unavailable
+      // changelog must never turn a successful insert into a false save error.
+      try { await baseModel.changeLog('users', context.user._id, lastInsertedId, 'insert'); }
+      catch (logError) { console.warn('[userInsertUpdate] insert changelog skipped:', logError.message); }
 
       return {
         status: true,
@@ -1436,7 +1440,8 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
       }
 
       // Change log
-      await baseModel.changeLog('users', context.user._id, objectId, 'update');
+      try { await baseModel.changeLog('users', context.user._id, objectId, 'update'); }
+      catch (logError) { console.warn('[userInsertUpdate] update changelog skipped:', logError.message); }
 
       // Remove stale branch links across this tenant, then add the requested links.
       await Branch.updateMany(

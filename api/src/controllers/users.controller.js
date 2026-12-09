@@ -162,9 +162,19 @@ class UsersController extends BaseController {
       }
 
       const data = req.body;
+      // Resolve tenant scope from the active authenticated context first.
+      // req.user.license is select:false in the schema and is absent in many
+      // desktop JWT sessions; passing it alone made valid saves look like
+      // branch/license mismatches even though the active shop was known.
+      const license = req.tenantContext?.licenseId || req.session?.licenseId ||
+        req.user?.license || req.user?.license_id || BaseModel.license;
+      if (!license) return this.error(res, 'Shop context is missing. Reconnect to the active shop and retry.', 400);
       const context = {
         user: req.user,
-        license: req.user.license,
+        license,
+        branchId: req.tenantContext?.branchId || req.session?.selectedBranchId ||
+          req.session?.branch_id || req.user?.branch_id || req.user?.default_branch_id ||
+          req.user?.branch?._id || req.user?.branch_access?.[0]?.branch_id || BaseModel.currentBranch,
       };
 
       const response = await this.userModel.userInsertUpdate(data, id, context);
