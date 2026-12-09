@@ -159,8 +159,8 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
           event.source, event.origin_type, event.origin_model, event.source_type,
           event.transaction_type, event.payment_type, event.kind, event.description,
           event.label, event.title, event.reason,
-        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-          .toLowerCase().replace(/[\\s-]+/g, '_');
+        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase().replace(/[\s-]+/g, '_');
         if (
           /(?:credit|debt).{0,32}(?:settlement|collection|payment|encaissement)|(?:settlement|collection|payment|encaissement).{0,32}(?:credit|debt)/.test(eventSource) ||
           event.is_credit_collection === true || event.is_debt_collection === true ||

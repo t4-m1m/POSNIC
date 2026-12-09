@@ -12,7 +12,7 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
     const shortcut=localStorage.getItem('samarina-copilot-shortcut')||'ctrl+k';
     const hotkey=(shortcut==='ctrl+k'&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k')||(shortcut==='ctrl+space'&&event.ctrlKey&&event.code==='Space')||(shortcut==='alt+a'&&event.altKey&&event.key.toLowerCase()==='a');
     if(hotkey&&localStorage.getItem('samarina-copilot-enabled')!=='false'){event.preventDefault();event.stopPropagation();if(typeof onOpenCopilot==='function')onOpenCopilot();return;}
-    // The barcode field owns its complete keyboard editing lifecycle. Do not let global POS shortcuts, arrows, Delete or character routing mutate it.
+    // Let scanner text entry stay native while explicitly mapped cashier controls remain available.
     if (event.target?.id === 'barcode-search' && !(/^F[1-8]$/.test(event.key) || ['ArrowUp','ArrowDown','Delete','+','-','Escape'].includes(event.key) || (event.ctrlKey && event.key === 'Tab'))) return;
     if (event.ctrlKey && event.key === 'Tab') {
       event.preventDefault();
@@ -67,8 +67,9 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
     if (cashierActive && (event.key === '+' || event.key === '-') && basket().items.length) {
       event.preventDefault();
       const rows = [...document.querySelectorAll('.cart-workspace [data-cart-line]')];
-      const index = rows.findIndex((row) => row.classList.contains('selected'));
-      const item = basket().items[index < 0 ? 0 : index];
+      const index = rows.findIndex((row) => row.classList.contains('selected') || String(row.dataset.cartLine) === String(state.selectedLineId));
+      const selectedId = rows[index]?.dataset.cartLine || state.selectedLineId;
+      const item = basket().items.find(line => String(line._id) === String(selectedId)) || basket().items[index < 0 ? 0 : index];
       if (item) {
         const next = item.quantity + (event.key === '+' ? 1 : -1);
         const available = Number(item.available_quantity);
@@ -80,8 +81,11 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       return;
     }
     if (cashierActive && event.key === 'Delete' && basket().items.length) {
-      const index = [...document.querySelectorAll('.cart-workspace [data-cart-line]')].findIndex((row) => row.classList.contains('selected'));
-      basket().items.splice(index < 0 ? basket().items.length - 1 : index, 1);
+      const rows = [...document.querySelectorAll('.cart-workspace [data-cart-line]')];
+      const index = rows.findIndex((row) => row.classList.contains('selected') || String(row.dataset.cartLine) === String(state.selectedLineId));
+      const selectedId = rows[index]?.dataset.cartLine || state.selectedLineId;
+      const itemIndex = basket().items.findIndex(line => String(line._id) === String(selectedId));
+      basket().items.splice(itemIndex < 0 ? (index < 0 ? basket().items.length - 1 : index) : itemIndex, 1);
       state.selectedLineId = basket().items[0] ? String(basket().items[0]._id) : null;
       render();
       return;
