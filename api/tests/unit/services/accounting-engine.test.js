@@ -824,3 +824,45 @@ describe('selected-day drawer cash and receivable totals', () => {
     expect(result).toMatchObject({ amount: 220, complete: true, unresolved: 0 });
   });
 });
+
+describe('legacy sale payment event normalization', () => {
+  const { aggregateSalePaymentEvents } = require('../../../src/services/accounting-engine');
+  const start = '2026-12-08T00:00:00.000Z';
+  const end = '2026-12-09T00:00:00.000Z';
+
+  test('reads a persisted JSON multi_payment split when old payment events are incomplete', () => {
+    const result = aggregateSalePaymentEvents([{
+      date: '2026-12-08T10:00:00.000Z',
+      payment_mode: 'Mixed',
+      payments: [{ amount: null, payment_mode: null }],
+      multi_payment: JSON.stringify({ Cash: 1200, TPE: 800, BaridiMob: 500 }),
+      sales_total: 2500,
+      payment_status: 'paid',
+    }], start, end);
+    expect(result.complete).toBe(true);
+    expect(result.details).toEqual(expect.arrayContaining([
+      expect.objectContaining({ payment_mode: 'CASH', sale_payment: 1200 }),
+      expect.objectContaining({ payment_mode: 'TPE', sale_payment: 800 }),
+      expect.objectContaining({ payment_mode: 'BaridiMob', sale_payment: 500 }),
+    ]));
+  });
+
+  test('uses stored event date wrappers and legacy tender aliases', () => {
+    const result = aggregateSalePaymentEvents([{
+      date: '2026-12-08T09:00:00.000Z',
+      payments: [{ paid_at: { $date: '2026-12-08T11:00:00.000Z' }, payment_method: 'Espèces', paid_amount: '3500' }],
+    }], start, end);
+    expect(result).toMatchObject({ complete: true, details: [expect.objectContaining({ payment_mode: 'CASH', sale_payment: 3500 })] });
+  });
+
+  test('falls back to the sale date and saved single tender when legacy event dates are absent', () => {
+    const result = aggregateSalePaymentEvents([{
+      date: '2026-12-08T12:00:00.000Z',
+      payments: [{ amount: 500, payment_mode: 'Cash' }],
+      payment_mode: 'Cash',
+      paid_amount: 500,
+    }], start, end);
+    expect(result.complete).toBe(true);
+    expect(result.details).toEqual([expect.objectContaining({ payment_mode: 'CASH', sale_payment: 500 })]);
+  });
+});

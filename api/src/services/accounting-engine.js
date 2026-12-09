@@ -135,6 +135,27 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) throw new Error('Valid payment-event date boundaries are required.');
   const map = new Map();
   let complete = true;
+  const storedDateTime = value => {
+    if (value instanceof Date) return value.getTime();
+    if (value && typeof value === 'object') {
+      const nested = value.$date?.$numberLong ?? value.$date ?? value.$numberLong ?? value.date ?? value.created_at;
+      if (nested === value || nested === undefined) return NaN;
+      return storedDateTime(nested);
+    }
+    if (value === null || value === undefined || value === '') return NaN;
+    if (typeof value === 'number' || /^\\d{10,}$/.test(String(value))) {
+      const numeric = Number(value);
+      return Number.isFinite(numeric) ? (Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric) : NaN;
+    }
+    const time = new Date(value).getTime();
+    return Number.isFinite(time) ? time : NaN;
+  };
+  const parseStoredStructure = value => {
+    if (typeof value !== 'string') return value;
+    const raw = value.trim();
+    if (!raw || !/^[{[]/.test(raw)) return value;
+    try { return JSON.parse(raw); } catch (_) { return value; }
+  };
   const add = (method, amount) => {
     const normalized = normalizeTenderName(method);
     const value = parseAmount(amount);
@@ -147,11 +168,13 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
     map.set(normalized, row);
   };
   for (const sale of sales) {
-    const events = Array.isArray(sale.payments) && sale._replace_payment_events !== true ? sale.payments : null;
+    const rawEvents = sale._replace_payment_events === true ? null : parseStoredStructure(sale.payments);
+    const events = Array.isArray(rawEvents) ? rawEvents : null;
     if (events && events.length) {
       const reliableEvents = [];
       let malformedEventLedger = false;
       for (const event of events) {
+        if (!event || typeof event !== 'object') { malformedEventLedger = true; continue; }
         const origin = event.origin && typeof event.origin === 'object' ? event.origin : {};
         const eventSource = [
           typeof event.origin === 'string' ? event.origin : '',
@@ -159,8 +182,8 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
           event.source, event.origin_type, event.origin_model, event.source_type,
           event.transaction_type, event.payment_type, event.kind, event.description,
           event.label, event.title, event.reason,
-        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-          .toLowerCase().replace(/[\s-]+/g, '_');
+        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+          .toLowerCase().replace(/[\\s-]+/g, '_');
         if (
           /(?:credit|debt).{0,32}(?:settlement|collection|payment|encaissement)|(?:settlement|collection|payment|encaissement).{0,32}(?:credit|debt)/.test(eventSource) ||
           event.is_credit_collection === true || event.is_debt_collection === true ||
@@ -169,14 +192,18 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
              event.debtPaymentId || event.credit_collection_id || event.debt_collection_id ||
              event.settlement_id || event.collection_id)
         ) continue;
-        const eventDate = event.date || event.created_at || event.createdAt || event.paid_at || event.received_at || sale.date || sale.created_date || sale.created_at;
-        const time = eventDate ? new Date(eventDate).getTime() : NaN;
-        const method = event.payment_mode || event.method || event.type || event.name ||
-          sale.payment_mode || sale.payment_method;
+        const nestedPayment = event.payment && typeof event.payment === 'object' ? event.payment : {};
+        const eventDate = event.date || event.created_at || event.createdAt || event.paid_at || event.received_at ||
+          sale.date || sale.created_date || sale.createdAt || sale.created_at;
+        const time = storedDateTime(eventDate);
+        const method = event.payment_mode || event.payment_method || event.method || event.tender ||
+          event.type || event.name || nestedPayment.payment_mode || nestedPayment.method ||
+          sale.payment_mode || sale.payment_method || sale.register_paymentmode;
         const normalizedMethod = normalizeTenderName(method);
         if (normalizedMethod === 'Crédit') continue;
         const rawAmount = event.amount ?? event.sale_payment ?? event.paid_amount ??
-          event.payment_amount ?? event.total ?? event.value;
+          event.payment_amount ?? event.total ?? event.value ?? nestedPayment.amount ??
+          nestedPayment.sale_payment;
         const value = parseAmount(rawAmount);
         const supported = ['CASH', 'TPE', 'BaridiMob', 'Crédit', 'Autre', 'Livraison / COD', 'LIVRAISON_ZR'];
         if (!Number.isFinite(time) || !supported.includes(normalizedMethod) ||
@@ -193,34 +220,37 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
         }
         continue;
       }
-      // An incomplete legacy event ledger must not mask the sale's valid saved
-      // multi_payment split. Fall through and use that persisted source instead.
+      // Older payment-event mirrors may be partial or malformed. Use the
+      // complete saved tender split instead of blocking an otherwise provable close.
     }
-    const multi = sale.multi_payment ?? sale.multiPayment ?? sale.payment_details;
+    const multi = parseStoredStructure(sale.multi_payment ?? sale.multiPayment ??
+      sale.payment_details ?? sale.payment_breakdown ?? sale.paymentDetails);
     const entries = [];
     if (Array.isArray(multi)) {
       multi.forEach(row => entries.push({
-        method: row?.payment_mode || row?.method || row?.type || row?.name,
-        amount: row?.amount ?? row?.sale_payment ?? row?.total ?? row?.value,
+        method: row?.payment_mode || row?.payment_method || row?.method || row?.type || row?.name || row?.label,
+        amount: row?.amount ?? row?.sale_payment ?? row?.paid_amount ?? row?.total ?? row?.value,
       }));
     } else if (multi && typeof multi === 'object') {
-      const nested = Array.isArray(multi.payments) ? multi.payments : null;
+      const nested = Array.isArray(multi.payments) ? multi.payments :
+        Array.isArray(multi.tenders) ? multi.tenders : null;
       if (nested) nested.forEach(row => entries.push({
-        method: row?.payment_mode || row?.method || row?.type || row?.name,
-        amount: row?.amount ?? row?.sale_payment ?? row?.total ?? row?.value,
+        method: row?.payment_mode || row?.payment_method || row?.method || row?.type || row?.name || row?.label,
+        amount: row?.amount ?? row?.sale_payment ?? row?.paid_amount ?? row?.total ?? row?.value,
       }));
       else Object.entries(multi).forEach(([method, value]) => entries.push({
-        method,
+        method: value && typeof value === 'object'
+          ? (value.payment_mode || value.payment_method || value.method || method) : method,
         amount: value && typeof value === 'object'
-          ? (value.amount ?? value.sale_payment ?? value.total ?? value.value)
+          ? (value.amount ?? value.sale_payment ?? value.paid_amount ?? value.total ?? value.value)
           : value,
       }));
     }
     if (entries.length) { entries.forEach(row => add(row.method, row.amount)); continue; }
-    const method = sale.payment_mode || sale.payment_method;
-    const total = sale.sales_total ?? sale.total;
+    const method = sale.payment_mode || sale.payment_method || sale.register_paymentmode;
+    const total = sale.sales_total ?? sale.total ?? sale.items_total;
     const pending = sale.payment_pending;
-    const paid = sale.paid_amount ?? sale.partial_balance ??
+    const paid = sale.paid_amount ?? sale.payment_received ?? sale.partial_balance ??
       (total != null && pending != null ? parseAmount(total) - parseAmount(pending) :
         (String(sale.payment_status || '').toLowerCase() === 'paid' ? total : 0));
     if (!method) { complete = false; continue; }
@@ -228,7 +258,6 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
   }
   return { details: Array.from(map.values()).filter(row => row.sale_payment > 0), complete };
 }
-
 function summarizeSaleReturns(sales = [], start, end) {
   const startTime = new Date(start).getTime();
   const endTime = new Date(end).getTime();
