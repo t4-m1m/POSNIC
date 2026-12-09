@@ -2002,7 +2002,7 @@ describe('SalesService', () => {
         'Edit',
         makeContext()
       );
-      expect(result.status).toBe(true);
+      expect(result).toMatchObject({ status: true });
       const saved = fakeSaleDoc.set.mock.calls[0][0];
       expect(saved.sale_original_snapshot.multi_payment).toEqual({ Cash: 100, TPE: 100 });
       expect(saved.last_edit_adjustment).toMatchObject({
