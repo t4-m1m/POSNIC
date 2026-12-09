@@ -345,43 +345,41 @@ router.post('/vendors/save', async (req,res) => {
     const name = String(b.name || '').trim().slice(0,160);
     const id = String(b.id || '').trim();
     if (!name) return res.status(400).json({status:false,message:'Le nom du vendeur est obligatoire.'});
-
     const branches = await collection('branches');
     let targetBranchId = branchId;
     let branch = targetBranchId ? await branches.findOne({_id:targetBranchId,license}) : null;
     if (!targetBranchId) {
       const candidates = await branches.find({license}).project({_id:1,cashier_names:1}).limit(2).toArray();
       if (candidates.length !== 1) return res.status(400).json({status:false,message:candidates.length ? 'Sélectionnez une agence avant d’enregistrer le vendeur.' : 'Aucune agence active trouvée.'});
-      branch = candidates[0];
-      targetBranchId = branch._id;
+      branch = candidates[0]; targetBranchId = branch._id;
     }
     if (!branch) return res.status(400).json({status:false,message:'Agence active introuvable.'});
-
     const col = await collection('hr_workers');
     const key = value => String(value || '').trim().toLocaleLowerCase('fr');
-    const set = {
-      name,
-      job_title:String(b.job_title || 'Vendeur').trim().slice(0,80),
-      phone:String(b.phone || '').trim().slice(0,60),
-      badge_color:String(b.badge_color || '#2563eb').slice(0,32),
-      active:b.active !== false,
-      updated_at:new Date(),
-      updated_by_name:username,
-    };
-
-    if (id && id.startsWith('legacy-cashier:')) {
-      req.params.id = id;
-      return updateWorker(req,res);
-    }
+    const set = {name,job_title:String(b.job_title || 'Vendeur').trim().slice(0,80),phone:String(b.phone || '').trim().slice(0,60),badge_color:String(b.badge_color || '#2563eb').slice(0,32),active:b.active !== false,updated_at:new Date(),updated_by_name:username};
+    if (id && id.startsWith('legacy-cashier:')) { req.params.id = id; return updateWorker(req,res); }
+    const branchCount = await branches.countDocuments({license});
+    const scope = branchCount === 1 ? {$or:[{branch_id:targetBranchId},{branch_id:{$exists:false}}]} : {branch_id:targetBranchId};
+    const duplicateFilter = {license,...scope,deleted:{$ne:true},name};
     if (id) {
       if (!ObjectId.isValid(id)) return res.status(400).json({status:false,message:'Identifiant vendeur invalide.'});
-      const branchCount = await branches.countDocuments({license});
-      const scope = branchCount === 1
-        ? {$or:[{branch_id:targetBranchId},{branch_id:{$exists:false}}]}
-        : {branch_id:targetBranchId};
-      const duplicate = await col.findOne({license,...scope,deleted:{$ne:true},name:{$regex:'^'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\router.put('/workers/:id', updateWorker);
-router.put('/vendors/:id', updateWorker);')+'
-
+      const duplicate = await col.findOne({...duplicateFilter,_id:{$ne:new ObjectId(id)}},{projection:{_id:1},maxTimeMS:1500});
+      if (duplicate) return res.status(409).json({status:false,message:'Un vendeur portant ce nom existe déjà dans cette agence.'});
+      const result = await col.findOneAndUpdate({_id:new ObjectId(id),license,...scope,deleted:{$ne:true}},{$set:set},{returnDocument:'after',maxTimeMS:2500});
+      const updated = result && Object.prototype.hasOwnProperty.call(result,'value') ? result.value : result;
+      if (!updated) return res.status(404).json({status:false,message:'Vendeur introuvable.'});
+      return res.json({status:true,data:{...updated,_id:String(updated._id)},message:'Vendeur modifié.'});
+    }
+    const duplicate = await col.findOne(duplicateFilter,{projection:{_id:1},maxTimeMS:1500});
+    if (duplicate || (Array.isArray(branch.cashier_names) && branch.cashier_names.some(value=>key(value)===key(name)))) return res.status(409).json({status:false,message:'Un vendeur portant ce nom existe déjà dans cette agence.'});
+    const now = new Date();
+    const worker = {...set,monthly_salary:0,hourly_rate:0,notes:'',license,branch_id:targetBranchId,created_at:now,created_by:userId,created_by_name:username};
+    const inserted = await col.insertOne(worker,{maxTimeMS:2500});
+    return res.status(201).json({status:true,data:{...worker,_id:String(inserted.insertedId),branch_id:String(targetBranchId)},message:'Vendeur enregistré.'});
+  } catch (e) { sendError(res,e); }
+});
+router.put('/workers/:id', updateWorker);
+router.put('/vendors/:id', updateWorker);
 router.post('/workers/:id/delete', async (req,res) => {
   try {
     if (!ObjectId.isValid(req.params.id)) return res.status(400).json({status:false,message:'Invalid worker ID.'});
