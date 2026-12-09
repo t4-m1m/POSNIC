@@ -1862,6 +1862,8 @@ class SalesController extends BaseController {
           if (existingEvent) {
             existingEvent.payment_breakdown = existingEvent.payment_breakdown || history.payment_breakdown || history.payments || {};
             existingEvent.credit_amount = existingEvent.credit_amount ?? history.credit_amount ?? 0;
+            existingEvent.is_payment_repartition_only = existingEvent.is_payment_repartition_only === true || history.is_payment_repartition_only === true;
+            existingEvent.receivable_adjustment = existingEvent.receivable_adjustment ?? history.receivable_adjustment ?? 0;
             existingEvent.sale_date = existingEvent.sale_date || history.sale_date || originalDate;
             continue;
           }
@@ -1879,6 +1881,8 @@ class SalesController extends BaseController {
             event_type: history.event_type || history.direction || 'balance_adjustment',
             is_refund: history.is_refund === true,
             is_same_day_edit: history.is_same_day_edit === true,
+            is_payment_repartition_only: history.is_payment_repartition_only === true,
+            receivable_adjustment: Number(history.receivable_adjustment) || 0,
             tender_deltas_signed: history.tender_deltas_signed === true,
             created_at: historyDate,
             sale_date: history.sale_date || originalDate,
@@ -2834,7 +2838,9 @@ class SalesController extends BaseController {
         const method = String(row.payment_mode || '').trim();
         return sum + (accountingEngine.isCashTender(method) ? auditNumber(row.sale_payment) : 0);
       }, 0));
-      const editCashMovements = editAdjustmentRows.map(row => {
+      // A payment-only repartition rewrites the original-day snapshot. It is
+      // not a cash movement on the day the cashier performed the repartition.
+      const editCashMovements = editAdjustmentRows.filter(row => row.is_payment_repartition_only !== true).map(row => {
         const storedPayment = Number(row.payment_amount);
         const breakdown = row.payment_breakdown || row.payments;
         const hasBreakdown = breakdown && typeof breakdown === 'object' && !Array.isArray(breakdown);

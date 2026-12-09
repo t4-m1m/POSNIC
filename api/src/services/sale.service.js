@@ -1458,6 +1458,23 @@ const processSale = async (
     const rawCreditDelta = Number(data.edit_adjustment_credit_amount ?? editAdjustmentPayments.Credit ?? editAdjustmentPayments.Crédit ?? 0);
     const editAdjustmentCreditAmount = Number.isFinite(rawCreditDelta) ? round2(rawCreditDelta, 2) : 0;
     const hasTenderAdjustment = Object.values(editAdjustmentPayments).some(amount => Math.abs(amount) > 0.009);
+    // Keep an explicit, signed tender-delta snapshot for a later-day, same-total
+    // repartition. The invoice value is unchanged, but the original sale-day
+    // payment split and receivable must be reconstructible on every synced till.
+    const repartitionOldPayments = existingSale?.sale_original_snapshot?.multi_payment ||
+      existingSale?.multi_payment || existingSale?.payment_details || existingSale?.payment_breakdown || {};
+    const repartitionNewPayments = data.multi_payment && typeof data.multi_payment === 'object'
+      ? data.multi_payment : {};
+    const repartitionPaymentDelta = {};
+    if (id !== '' && isEarlierDatePaymentRepartition) {
+      const tenderNames = new Set([...Object.keys(repartitionOldPayments || {}), ...Object.keys(repartitionNewPayments || {})]);
+      for (const tenderName of tenderNames) {
+        const delta = round2(
+          (Number(repartitionNewPayments[tenderName]) || 0) - (Number(repartitionOldPayments[tenderName]) || 0), 2
+        );
+        if (Math.abs(delta) >= 0.01) repartitionPaymentDelta[tenderName] = delta;
+      }
+    }
     if (id !== '' && data.preserve_existing_payment === true && (hasTenderAdjustment || Math.abs(editAdjustmentPaymentAmount) >= 0.01 || Math.abs(editAdjustmentCreditAmount) > 0.009)) {
       const oldStatus = String(existingSale?.payment_status || '').trim().toLowerCase();
       const oldPending = Math.max(0, Number(existingSale?.payment_pending ?? existingSale?.balance) || 0);
@@ -1537,6 +1554,42 @@ const processSale = async (
             created_at: editRecordedAt,
             sale_date: originalSaleDateForEdit,
           }] : []),
+        ],
+      } : {}),
+      ...(id !== '' && isEarlierDatePaymentRepartition ? {
+        // Preserve this zero-value event in the append-only history. Without it,
+        // the next edit overwrites last_edit_adjustment and synced tills lose the
+        // tender reallocation that changed the original sale-day ticket.
+        edit_adjustment_history: [
+          ...(Array.isArray(existingSale?.edit_adjustment_history) ? existingSale.edit_adjustment_history : []),
+          ...((existingSale?.last_edit_adjustment &&
+            !(Array.isArray(existingSale?.edit_adjustment_history) ? existingSale.edit_adjustment_history : []).some(event =>
+              Math.abs(new Date(event.created_at ?? event.date ?? 0).getTime() - new Date(existingSale.last_edit_adjustment.date || 0).getTime()) < 1000
+            )) ? [{
+              ...existingSale.last_edit_adjustment,
+              created_at: existingSale.last_edit_adjustment.date || existingSale.last_edit_adjustment.created_at,
+              sale_date: existingSale.sale_original_snapshot?.date || existingSale.sale_original_snapshot?.created_date || existingSale.date || existingSale.created_date || null,
+            }] : []),
+          {
+            amount: 0,
+            signed_amount: 0,
+            old_total: editPreviousTotal,
+            new_total: Number(salesTotalForDoc) || 0,
+            payment_mode: 'Payment repartition',
+            payment_amount: 0,
+            payment_breakdown: repartitionPaymentDelta,
+            payments: repartitionPaymentDelta,
+            tender_deltas_signed: true,
+            credit_amount: 0,
+            receivable_adjustment: 0,
+            event_type: 'payment_repartition',
+            is_payment_repartition_only: true,
+            is_same_day_edit: false,
+            old_payment_details: repartitionOldPayments,
+            new_payment_details: repartitionNewPayments,
+            created_at: editRecordedAt,
+            sale_date: originalSaleDateForEdit,
+          },
         ],
       } : {}),
       ...(id !== '' && isEarlierDatePaymentRepartition ? {

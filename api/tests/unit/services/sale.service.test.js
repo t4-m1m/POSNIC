@@ -2012,6 +2012,18 @@ describe('SalesService', () => {
         new_payment_details: { Cash: 100, TPE: 100 },
       });
       expect(saved.sale_original_snapshot.date).toEqual(originalDate);
+      expect(saved.edit_adjustment_history).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          amount: 0,
+          signed_amount: 0,
+          is_payment_repartition_only: true,
+          is_same_day_edit: false,
+          receivable_adjustment: 0,
+          payment_breakdown: { Cash: -100, TPE: 100 },
+          old_payment_details: { Cash: 200 },
+          new_payment_details: { Cash: 100, TPE: 100 },
+        }),
+      ]));
       expect(mockRegisterRepositoryInstance.updateSaleRegisterEntry).toHaveBeenCalledWith(
         expect.objectContaining({
           saleId: SALE_ID,
