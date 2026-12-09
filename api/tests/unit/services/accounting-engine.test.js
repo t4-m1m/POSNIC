@@ -451,6 +451,20 @@ describe('sale payment event classification', () => {
     expect(result.details.reduce((sum, row) => sum + row.sale_payment, 0)).toBe(4500);
   });
 
+  test('recovers a malformed legacy payment ledger from the sale saved multi-payment split', () => {
+    const result = aggregateSalePaymentEvents([{
+      date: start,
+      payments: [{ amount: 300, method: '' }, { amount: null, method: 'cash' }],
+      multi_payment: { Cash: 100, TPE: 200 },
+    }], start, end);
+    expect(result.complete).toBe(true);
+    expect(result.details).toEqual(expect.arrayContaining([
+      expect.objectContaining({ payment_mode: 'CASH', sale_payment: 100 }),
+      expect.objectContaining({ payment_mode: 'TPE', sale_payment: 200 }),
+    ]));
+    expect(result.details.reduce((sum, row) => sum + row.sale_payment, 0)).toBe(300);
+  });
+
   test('falls back to saved legacy multi-payment data only when no event ledger exists', () => {
     const result = aggregateSalePaymentEvents([{
       date: start,

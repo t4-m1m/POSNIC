@@ -149,6 +149,8 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
   for (const sale of sales) {
     const events = Array.isArray(sale.payments) && sale._replace_payment_events !== true ? sale.payments : null;
     if (events && events.length) {
+      const reliableEvents = [];
+      let malformedEventLedger = false;
       for (const event of events) {
         const origin = event.origin && typeof event.origin === 'object' ? event.origin : {};
         const eventSource = [
@@ -157,11 +159,8 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
           event.source, event.origin_type, event.origin_model, event.source_type,
           event.transaction_type, event.payment_type, event.kind, event.description,
           event.label, event.title, event.reason,
-        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-          .toLowerCase().replace(/[\s-]+/g, '_');
-        // A credit/debt collection is a separate receivable settlement, not
-        // a second payment for the original sale. Legacy records use several
-        // origin labels and ID field names, so classify the whole event.
+        ].filter(Boolean).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+          .toLowerCase().replace(/[\\s-]+/g, '_');
         if (
           /(?:credit|debt).{0,32}(?:settlement|collection|payment|encaissement)|(?:settlement|collection|payment|encaissement).{0,32}(?:credit|debt)/.test(eventSource) ||
           event.is_credit_collection === true || event.is_debt_collection === true ||
@@ -172,16 +171,30 @@ function aggregateSalePaymentEvents(sales = [], start, end) {
         ) continue;
         const eventDate = event.date || event.created_at || event.createdAt || event.paid_at || event.received_at || sale.date || sale.created_date || sale.created_at;
         const time = eventDate ? new Date(eventDate).getTime() : NaN;
-        if (!Number.isFinite(time)) { complete = false; continue; }
-        if (time < startTime || time >= endTime) continue;
         const method = event.payment_mode || event.method || event.type || event.name ||
           sale.payment_mode || sale.payment_method;
-        if (String(method || '').trim().toLowerCase() === 'credit') continue;
-        const amount = event.amount ?? event.sale_payment ?? event.paid_amount ??
+        const normalizedMethod = normalizeTenderName(method);
+        if (normalizedMethod === 'Crédit') continue;
+        const rawAmount = event.amount ?? event.sale_payment ?? event.paid_amount ??
           event.payment_amount ?? event.total ?? event.value;
-        add(method, amount);
+        const value = parseAmount(rawAmount);
+        const supported = ['CASH', 'TPE', 'BaridiMob', 'Crédit', 'Autre', 'Livraison / COD', 'LIVRAISON_ZR'];
+        if (!Number.isFinite(time) || !supported.includes(normalizedMethod) ||
+            value === null || value < 0) {
+          malformedEventLedger = true;
+          continue;
+        }
+        reliableEvents.push({ time, method, amount: value });
       }
-      continue;
+      if (!malformedEventLedger && reliableEvents.length) {
+        for (const event of reliableEvents) {
+          if (event.time < startTime || event.time >= endTime) continue;
+          add(event.method, event.amount);
+        }
+        continue;
+      }
+      // An incomplete legacy event ledger must not mask the sale's valid saved
+      // multi_payment split. Fall through and use that persisted source instead.
     }
     const multi = sale.multi_payment ?? sale.multiPayment ?? sale.payment_details;
     const entries = [];

@@ -4,14 +4,16 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
   const handler = (event) => {
     const typing = event.target?.matches?.('input,textarea,select,[contenteditable=true]');
     if (event.key === 'Escape') {
-      if (state.drawer) { state.drawer = null; render(); focusSearch(); }
+      if (state.drawer) { state.drawer = null; render(); focusSearch(); return; }
+      const overlayClose = document.querySelector('.drawer-backdrop .modal-close, .drawer-backdrop [data-hr-action="cancel-worker"], .drawer-backdrop [data-hr-action="cancel-tx"]');
+      if (overlayClose) { event.preventDefault(); overlayClose.click(); }
       return;
     }
     const shortcut=localStorage.getItem('samarina-copilot-shortcut')||'ctrl+k';
     const hotkey=(shortcut==='ctrl+k'&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k')||(shortcut==='ctrl+space'&&event.ctrlKey&&event.code==='Space')||(shortcut==='alt+a'&&event.altKey&&event.key.toLowerCase()==='a');
     if(hotkey&&localStorage.getItem('samarina-copilot-enabled')!=='false'){event.preventDefault();event.stopPropagation();if(typeof onOpenCopilot==='function')onOpenCopilot();return;}
     // The barcode field owns its complete keyboard editing lifecycle. Do not let global POS shortcuts, arrows, Delete or character routing mutate it.
-    if (event.target?.id === 'barcode-search' && !(/^F[1-8]$/.test(event.key) || event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'Tab'))) return;
+    if (event.target?.id === 'barcode-search' && !(/^F[1-8]$/.test(event.key) || ['ArrowUp','ArrowDown','Delete','+','-','Escape'].includes(event.key) || (event.ctrlKey && event.key === 'Tab'))) return;
     if (event.ctrlKey && event.key === 'Tab') {
       event.preventDefault();
       const index = state.baskets.findIndex((entry) => entry.id === state.activeBasket);
@@ -39,34 +41,6 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       return;
     }
     if (state.drawer) return;
-    // Restore full cashier product-grid keyboard navigation. Arrow keys move
-    // between visible products; Enter activates the focused product tile.
-    if (state.view === 'caisse' && state.tab === 0) {
-      const productGrid = document.querySelector('#product-results');
-      const productTiles = productGrid ? [...productGrid.querySelectorAll('button.quick-item[data-add-item],button.quick-item[data-open-variant-selector]')].filter(node => !node.disabled && node.offsetParent !== null) : [];
-      const activeTile = productTiles.indexOf(document.activeElement);
-      if (productTiles.length && (activeTile >= 0 || (event.target?.id === 'barcode-search' && event.key === 'ArrowDown'))) {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
-          event.preventDefault();
-          const columns = Math.max(1, (getComputedStyle(productGrid).gridTemplateColumns || '').split(' ').filter(Boolean).length);
-          let next = activeTile < 0 ? 0 : activeTile;
-          if (event.key === 'ArrowRight') next = Math.min(productTiles.length - 1, next + 1);
-          if (event.key === 'ArrowLeft') next = Math.max(0, next - 1);
-          if (event.key === 'ArrowDown') next = Math.min(productTiles.length - 1, next + columns);
-          if (event.key === 'ArrowUp') next = Math.max(0, next - columns);
-          if (event.key === 'Home') next = 0;
-          if (event.key === 'End') next = productTiles.length - 1;
-          productTiles[next]?.focus({ preventScroll: true });
-          productTiles[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          return;
-        }
-        if (event.key === 'Enter' && activeTile >= 0) {
-          event.preventDefault();
-          productTiles[activeTile].click();
-          return;
-        }
-      }
-    }
     if ((event.altKey || event.ctrlKey) && event.shiftKey && /^[1-5]$/.test(event.key)) { const target = ['caisse','catalogue','achats','clients','zr-express'][Number(event.key)-1]; if (target) { event.preventDefault(); state.view=target; state.tab=0; location.hash=target; render(); } return; }
     const actions = { F1: 'F1', F2: 'F2', F3: 'F3', F4: 'F4', F5: 'F5', F6: 'F6', F7: 'F7', F8: 'F8' };
     if (actions[event.key]) {
@@ -77,11 +51,12 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
     const scanInput = event.target?.id === 'barcode-search';
     if (event.key === '/' && !typing) { event.preventDefault(); focusSearch(); return; }
     if (typing && !scanInput) return;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const cashierActive = state.view === 'caisse' && state.tab === 0;
+    if (cashierActive && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       const rows = [...document.querySelectorAll('.cart-workspace [data-cart-line]')];
       if (!rows.length) return;
       event.preventDefault();
-      const index = rows.findIndex((row) => row.classList.contains('selected'));
+      const index = rows.findIndex((row) => row.classList.contains('selected') || String(row.dataset.cartLine) === String(state.selectedLineId));
       rows.forEach((row) => row.classList.remove('selected'));
       const next = rows[Math.max(0, Math.min(rows.length - 1, (index < 0 ? 0 : index) + (event.key === 'ArrowDown' ? 1 : -1)))];
       rows.forEach((row) => row.classList.remove('selected'));
@@ -89,7 +64,7 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       state.selectedLineId = next.dataset.cartLine;
       return;
     }
-    if ((event.key === '+' || event.key === '-') && basket().items.length) {
+    if (cashierActive && (event.key === '+' || event.key === '-') && basket().items.length) {
       event.preventDefault();
       const rows = [...document.querySelectorAll('.cart-workspace [data-cart-line]')];
       const index = rows.findIndex((row) => row.classList.contains('selected'));
@@ -104,7 +79,7 @@ export function installKeyboard({ render, focusSearch, onFunctionKey, onOpenCopi
       }
       return;
     }
-    if (event.key === 'Delete' && basket().items.length) {
+    if (cashierActive && event.key === 'Delete' && basket().items.length) {
       const index = [...document.querySelectorAll('.cart-workspace [data-cart-line]')].findIndex((row) => row.classList.contains('selected'));
       basket().items.splice(index < 0 ? basket().items.length - 1 : index, 1);
       state.selectedLineId = basket().items[0] ? String(basket().items[0]._id) : null;

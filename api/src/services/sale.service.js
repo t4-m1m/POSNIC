@@ -3250,7 +3250,7 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
     salesRepository.aggregate(paymentPipeline, { SaleModel: Model }),
     salesRepository.find(
       match,
-      'dine_type table_id table_number person_count extra_discount sale_extra_discount extra_discount_type items total sales_total total_companyprice sales_total_company_price payment_pending sale_original_snapshot sale_original_total last_edit_adjustment multi_payment payment_mode payment_method delivery_provider delivery_fee payment_status partial_check partial_balance paid_amount payments versement_checkout date created_date items_total discount tax',
+      'dine_type table_id table_number person_count extra_discount sale_extra_discount extra_discount_type items total sales_total total_companyprice sales_total_company_price total_company_price historical_total_companyprice payment_pending sale_original_snapshot sale_original_total last_edit_adjustment multi_payment payment_mode payment_method delivery_provider delivery_fee payment_status partial_check partial_balance paid_amount payments versement_checkout date created_date items_total discount tax',
       { SaleModel: Model }
     ),
     salesRepository.aggregate(taxPipeline, { SaleModel: Model }),
@@ -3293,8 +3293,8 @@ const getDailySalesReportAggregates = async ({ match, cancellationMatch }, { Sal
       total_companyprice: useSnapshot ? (snapshot.total_companyprice ?? null) : plain.total_companyprice,
       sales_total_company_price: useSnapshot ? (snapshot.sales_total_company_price ?? null) : plain.sales_total_company_price,
       historical_total_companyprice: useSnapshot
-        ? (snapshot.total_companyprice ?? snapshot.sales_total_company_price ?? null)
-        : (plain.total_companyprice ?? plain.sales_total_company_price ?? null),
+        ? (snapshot.historical_total_companyprice ?? snapshot.total_companyprice ?? snapshot.sales_total_company_price ?? snapshot.total_company_price ?? null)
+        : (plain.historical_total_companyprice ?? plain.total_companyprice ?? plain.sales_total_company_price ?? plain.total_company_price ?? null),
     };
   });
   return { productAgg, paymentAgg, salesPayments, taxAgg, cancellationAgg };

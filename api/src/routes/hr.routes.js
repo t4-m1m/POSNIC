@@ -216,7 +216,7 @@ const createWorker = async (req,res) => {
     res.status(201).json({status:true,data:{...worker,_id:String(result.insertedId)},message:'Worker saved.'});
   } catch(e) { sendError(res,e); }
 };
-router.post('/workers', createWorker);
+router.post('/workers/create', createWorker);
 
 // Vendors are branch-owned records. Resolve a missing session branch only when
 // the shop has exactly one branch; never create an invisible unscoped vendor.
