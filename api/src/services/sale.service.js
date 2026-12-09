@@ -419,7 +419,7 @@ const processSale = async (
         // breakdown. Preserve the original payment snapshot only for edits
         // made on a later day, where the difference is a separate event.
         if (data.preserve_existing_payment === true) {
-          const zone = context.branchSettings?.time_zone || process.env.DEFAULT_TIMEZONE || 'UTC';
+          const zone = context.branchSettings?.time_zone || globalThis.process.env.DEFAULT_TIMEZONE || 'UTC';
           const originalDate = existingSale.date || existingSale.created_date;
           const validDate = value => value && Number.isFinite(new Date(value).getTime());
           const sameDay = validDate(originalDate) &&
@@ -1430,7 +1430,7 @@ const processSale = async (
     )) : 0;
     const editAdjustmentAmount = id !== '' ? round2(Number(salesTotalForDoc || 0) - editPreviousTotal, 2) : 0;
     const editRecordedAt = id !== '' ? new Date() : mongo_date;
-    const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || process.env.DEFAULT_TIMEZONE || 'UTC';
+    const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || globalThis.process.env.DEFAULT_TIMEZONE || 'UTC';
     const originalSaleDateForEdit = existingSale?.sale_original_snapshot?.date || existingSale?.sale_original_snapshot?.created_date || existingSale?.date || existingSale?.created_date || null;
     const editIsSameCalendarDay = id !== '' && originalSaleDateForEdit &&
       Number.isFinite(new Date(originalSaleDateForEdit).getTime()) &&
@@ -3510,7 +3510,7 @@ const getDailyReportPdfAggregates = async ({ match }, { SaleModel } = {}) => {
  */
 const getSalesGraphicalReportData = async ({ match, validBranchIds }, { SaleModel } = {}) => {
   const Model = getModel(SaleModel);
-  let timezone = process.env.DEFAULT_TIMEZONE || 'UTC';
+  let timezone = globalThis.process.env.DEFAULT_TIMEZONE || 'UTC';
   if (Array.isArray(validBranchIds) && validBranchIds.length === 1) {
     try {
       const branchDoc = await branchesRepository.findById(validBranchIds[0], {
