@@ -338,7 +338,7 @@ router.put('/vendors/:id', updateWorker);
 
 // Single fast-save endpoint used by the V2 vendor editor for both create and edit.
 // It writes directly to the tenant-scoped collection and returns the persisted row.
-router.post('/vendors/save', async (req,res) => {
+router.post('/vendors/commit', async (req,res) => {
   try {
     const { license, branchId, username, userId } = req.hrContext;
     const b = req.body || {};
@@ -346,7 +346,9 @@ router.post('/vendors/save', async (req,res) => {
     const id = String(b.id || '').trim();
     if (!name) return res.status(400).json({status:false,message:'Le nom du vendeur est obligatoire.'});
     const branches = await collection('branches');
-    let targetBranchId = branchId;
+    const requestedBranchId = String(b.branch_id || '').trim();
+    if (requestedBranchId && !ObjectId.isValid(requestedBranchId)) return res.status(400).json({status:false,message:'Identifiant agence invalide.'});
+    let targetBranchId = branchId || (requestedBranchId ? new ObjectId(requestedBranchId) : null);
     let branch = targetBranchId ? await branches.findOne({_id:targetBranchId,license}) : null;
     if (!targetBranchId) {
       const candidates = await branches.find({license}).project({_id:1,cashier_names:1}).limit(2).toArray();
@@ -357,7 +359,7 @@ router.post('/vendors/save', async (req,res) => {
     const col = await collection('hr_workers');
     const key = value => String(value || '').trim().toLocaleLowerCase('fr');
     const set = {name,job_title:String(b.job_title || 'Vendeur').trim().slice(0,80),phone:String(b.phone || '').trim().slice(0,60),badge_color:String(b.badge_color || '#2563eb').slice(0,32),active:b.active !== false,updated_at:new Date(),updated_by_name:username};
-    if (id && id.startsWith('legacy-cashier:')) { req.params.id = id; return updateWorker(req,res); }
+    if (id && id.startsWith('legacy-cashier:')) { req.hrContext.branchId = targetBranchId; req.params.id = id; return updateWorker(req,res); }
     const branchCount = await branches.countDocuments({license});
     const scope = branchCount === 1 ? {$or:[{branch_id:targetBranchId},{branch_id:{$exists:false}}]} : {branch_id:targetBranchId};
     const duplicateFilter = {license,...scope,deleted:{$ne:true},name};

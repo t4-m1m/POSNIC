@@ -37,7 +37,14 @@ jest.mock('../../../src/middleware/users.validation', () => ({
 const router = require('../../../src/routes/users.routes');
 
 describe('users.routes', () => {
-  test('exposes user routes', () => {
+  test('exposes the dedicated V2 create and update save routes', () => {
+    const routes = router.stack.filter((layer) => layer.route).map((layer) => layer.route);
+    expect(routes.some((route) => route.path === '/admin-save' && route.methods.post)).toBe(true);
+    expect(routes.some((route) => route.path === '/admin-save/:id' && route.methods.put)).toBe(true);
+  });
+
+  test('keeps legacy user routes available', () => {
     expect(router.stack.filter((layer) => layer.route).length).toBeGreaterThan(0);
+    expect(router.stack.some((layer) => layer.route?.path === '/' && layer.route.methods.post)).toBe(true);
   });
 });

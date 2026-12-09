@@ -123,6 +123,10 @@ router.delete('/deactivate-me', demoGuard, (req, res) => {
   return userController.delete(req, res);
 });
 
+// Dedicated V2 admin-user save path. Keeps the legacy PHP-compatible routes available to older screens.
+router.post('/admin-save', bindController(userController.saveAdminRecord));
+router.put('/admin-save/:id', bindController(userController.saveAdminRecord));
+
 // Admin user management routes
 router
   .route('/')

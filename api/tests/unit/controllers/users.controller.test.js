@@ -136,6 +136,7 @@ jest.mock('../../../src/models/base.model', () => {
   BM.license = null;
   BM.loggedUser = null;
   BM.loggedUserName = null;
+  BM.getDb = jest.fn().mockResolvedValue(mockMongoDb);
   BM.deletedDocumentBackup = jest.fn().mockResolvedValue(true);
   BM.changeUserLog = jest.fn().mockResolvedValue({ status: true });
   return BM;
@@ -2485,5 +2486,61 @@ describe('getUserAjaxList', () => {
     const res = mockRes();
     await ctrl.getUserAjaxList(mockReq({ query: { query: 'jo' } }), res);
     expect(res.status).toHaveBeenCalledWith(500);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// V2 dedicated admin-user persistence (bypasses legacy userInsertUpdate)
+// ═══════════════════════════════════════════════════════════════════════════════
+describe('saveAdminRecord - dedicated V2 persistence', () => {
+  const usersColl = { findOne: jest.fn(), insertOne: jest.fn(), updateOne: jest.fn() };
+  const branchesColl = {
+    find: jest.fn(), updateMany: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
+    updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
+  };
+  const { ObjectId } = require('mongodb');
+  const licenseId = '64f9a1c2e3b4d5e6f7000099';
+  const branchId = '64f9a1c2e3b4d5e6f7000098';
+  const userId = '64f9a1c2e3b4d5e6f7000097';
+  const branchDoc = { _id: new ObjectId(branchId), branch_name: 'Boutique', logo: 'store.png' };
+  const savedDoc = { _id: new ObjectId(userId), username: 'cashier01', name: 'Sara Amrani', firstname: 'Sara', lastname: 'Amrani', email: 'sara@example.com', role: 'cashier', usertype: 'cashier', activate: true, isActive: true, branch_id: branchDoc._id, branch: branchDoc._id, branch_access: [{ branch_id: branchDoc._id, branch_name: 'Boutique', branch_image: 'store.png' }] };
+  const BaseModel = require('../../../src/models/base.model');
+
+  beforeEach(() => {
+    mockMongoDb.collection.mockImplementation((name) => name === 'users' ? usersColl : name === 'branches' ? branchesColl : {});
+    BaseModel.getDb.mockResolvedValue(mockMongoDb);
+    branchesColl.find.mockReturnValue({ toArray: jest.fn().mockResolvedValue([branchDoc]) });
+    branchesColl.updateMany.mockResolvedValue({ modifiedCount: 1 });
+    branchesColl.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    usersColl.findOne.mockReset(); usersColl.insertOne.mockReset(); usersColl.updateOne.mockReset();
+    mockBcrypt.hash.mockResolvedValue('bcrypt-hash');
+  });
+
+  test('creates a user through the new path and returns the persisted record', async () => {
+    usersColl.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(savedDoc);
+    usersColl.insertOne.mockResolvedValue({ insertedId: new ObjectId(userId) });
+    const req = scopedReq({ body: { username: 'cashier01', firstname: 'Sara', lastname: 'Amrani', email: 'sara@example.com', role: 'cashier', usertype: 'cashier', password: 'secret123', branch_id: branchId } });
+    const res = mockRes();
+    await ctrl.saveAdminRecord(req, res);
+    expect(usersColl.insertOne).toHaveBeenCalledTimes(1);
+    const inserted = usersColl.insertOne.mock.calls[0][0];
+    expect(inserted).toMatchObject({ username: 'cashier01', email: 'sara@example.com', usertype: 'cashier', role: 'cashier', activate: true, license: expect.any(Object) });
+    expect(inserted.password).toBe('bcrypt-hash');
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json.mock.calls[0][0].data._id).toBe(userId);
+  });
+
+  test('updates an existing user without requiring or overwriting its password', async () => {
+    const current = { ...savedDoc, password: 'existing-hash', userkey: 'existing-key' };
+    usersColl.findOne.mockResolvedValueOnce(current).mockResolvedValueOnce(null).mockResolvedValueOnce(savedDoc);
+    usersColl.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    const req = scopedReq({ params: { id: userId }, body: { username: 'cashier01', firstname: 'Sara', lastname: 'Amrani', email: 'sara@example.com', role: 'cashier', activate: false, branch_id: branchId } });
+    const res = mockRes();
+    await ctrl.saveAdminRecord(req, res);
+    const update = usersColl.updateOne.mock.calls[0][1].$set;
+    expect(update).toMatchObject({ username: 'cashier01', activate: false, isActive: false });
+    expect(update.password).toBeUndefined();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].data._id).toBe(userId);
   });
 });
