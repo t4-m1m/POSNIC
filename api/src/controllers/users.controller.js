@@ -224,7 +224,7 @@ class UsersController extends BaseController {
       if (!/^[a-zA-Z0-9_-]{3,30}$/.test(username)) return this.error(res, 'Identifiant invalide : 3 à 30 lettres, chiffres, tirets ou underscores.', 400);
       if (firstname.length < 3 || firstname.length > 20) return this.error(res, 'Le prénom doit contenir entre 3 et 20 caractères.', 400);
       if (lastname.length > 20) return this.error(res, 'Le nom de famille ne peut pas dépasser 20 caractères.', 400);
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return this.error(res, 'Adresse e-mail invalide.', 400);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return this.error(res, 'Adresse e-mail invalide.', 400);
       if (!id && (rawPassword.length < 6 || rawPassword.length > 20)) return this.error(res, 'Le mot de passe doit contenir entre 6 et 20 caractères.', 400);
       if (rawPassword && (rawPassword.length < 6 || rawPassword.length > 20)) return this.error(res, 'Le mot de passe doit contenir entre 6 et 20 caractères.', 400);
 
