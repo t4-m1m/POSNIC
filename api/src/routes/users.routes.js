@@ -131,7 +131,6 @@ router
   .delete(bindController(userController.delete));
 
 // Legacy route aliases for frontend compatibility
-router.put('/:id', bindController(userController.edit));
 router.get('/listAll', bindController(userController.getAll));
 router.delete('/delete', demoGuard, bindController(userController.delete));
 

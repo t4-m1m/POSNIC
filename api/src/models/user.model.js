@@ -1126,17 +1126,25 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
     // PHP:                      'branch_name' => $branchdocument['branch_name'],
     // PHP:                      'branch_image' => $branchdocument['branch_image']];
     const inheritedBranchId = data.branch_id || context.user.branch_id || context.user.default_branch_id || context.user.branch?._id || context.user.branch_access?.[0]?.branch_id;
-    const branchValue = Array.isArray(data.branch_data) && data.branch_data.length
+    let branchValue = Array.isArray(data.branch_data) && data.branch_data.length
       ? data.branch_data
       : inheritedBranchId ? [{ branch_id: inheritedBranchId, branch_name: context.user.branch_name || context.user.branch?.branch_name || context.user.branch?.name || 'Boutique', branch_image: context.user.branch?.logo || 'store.png' }] : [];
 
-    // Resolve an omitted branch assignment from the authenticated administrator's
-    // active/default branch. Never invent an ObjectId or create an unscoped user.
-    if (!branchValue || branchValue.length === 0) {
+    // Some legacy super-admin sessions do not expose an active branch in /auth/me.
+    // Resolve it from the tenant database when there is exactly one branch; never
+    // guess between multiple stores or write an unscoped user.
+    if (!branchValue.length) {
+      const availableBranches = await Branch.find({ license: context.license }).limit(2).lean();
+      if (availableBranches.length === 1) {
+        const branch = availableBranches[0];
+        branchValue = [{ branch_id: branch._id, branch_name: branch.branch_name || 'Boutique', branch_image: branch.logo || 'store.png' }];
+      }
+    }
+    if (!branchValue.length) {
       return {
         status: false,
         data: null,
-        message: 'At least one branch must be selected',
+        message: 'Aucune branche active n’est associée à votre session. Sélectionnez une branche avant de créer ou modifier cet utilisateur.',
       };
     }
 
@@ -1423,13 +1431,16 @@ userSchema.statics.userInsertUpdate = async function (data, id, context) {
         { _id: objectId, license: context.license },
         { $set: updateData }
       );
+      if (!updateResult.matchedCount) {
+        return { status: false, data: null, message: 'Utilisateur introuvable ou hors de votre boutique.' };
+      }
 
       // Change log
       await baseModel.changeLog('users', context.user._id, objectId, 'update');
 
-      // Pull old user access from branches
+      // Remove stale branch links across this tenant, then add the requested links.
       await Branch.updateMany(
-        { _id: { $in: branchIds }, license: context.license },
+        { license: context.license },
         { $pull: { user_access: { user_id: objectId } } }
       );
 
