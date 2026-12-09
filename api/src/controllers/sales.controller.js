@@ -2489,10 +2489,13 @@ class SalesController extends BaseController {
             { received_at: { $exists: false }, created_at: { $exists: false }, date: { $gte: reportEnd } },
           ],
         }).project({ amount: 1, received_at: 1, created_at: 1, date: 1, allocations: 1 }).toArray(),
-        db.collection('sale_edit_adjustments').find({
-          license: { $in: licenseValues }, branch_id: { $in: branchValues },
-          created_at: { $gte: reportEnd },
-        }).project({ sale_id: 1, sales_id: 1, amount: 1, receivable_adjustment: 1, created_at: 1 }).toArray(),
+        // Reuse the already tenant-scoped full edit ledger. A Mongo date
+        // predicate on created_at drops legacy ISO-string timestamps, which
+        // would leave historical receivables unreconstructed after an F2 edit.
+        Promise.resolve(editAdjustmentLedgerRows.map(row => ({
+          ...row,
+          created_at: row.created_at ?? row.date ?? row.updated_at,
+        }))),
         db.collection('sale_versements').find({ branch_id: { $in: branchValues } }).toArray(),
         db.collection('sales').find({
           license: { $in: licenseValues }, branch_id: { $in: branchValues },
