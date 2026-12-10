@@ -42,6 +42,7 @@ function makeDb() {
         const cursor = {
           limit(n) { found = found.slice(0, n); return this; },
           project() { return this; },
+          maxTimeMS() { return this; },
           toArray: async () => found,
         };
         return cursor;
@@ -146,6 +147,8 @@ describe('independent admin-save-v2 direct persistence path', () => {
     expect(updated.statusCode).toBe(200);
     expect(updated.payload.data._id).toBe(id);
     expect(updated.payload.data.name).toBe('Employé B');
+    expect(updated.payload.data.monthly_salary).toBe(45000);
+    expect(updated.payload.data.hourly_rate).toBe(210);
     expect(db.stores.hr_workers).toHaveLength(1);
   });
   test('falls back to the tenant BaseModel database when request middleware has no req.db', async () => {
