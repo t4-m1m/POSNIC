@@ -28,7 +28,7 @@ export async function persistAdminRecord(kind,id,body){
  const payload={...(body||{})};
  delete payload.id;
  const path='admin-record-crud/'+resource+(recordId?'/'+encodeURIComponent(recordId):'');
- const result=await api(path,{method:recordId?'PUT':'POST',body:payload,timeout:20000});
+ const result=await api(path,{method:recordId?'PUT':'POST',body:payload,timeout:12000});
  const record=result?.record||result?.data||result;
  const savedId=String(record?._id||record?.id||result?.id||'').trim();
  if(!savedId)throw new Error(result?.message||'Le serveur n’a pas confirmé la sauvegarde en base.');
