@@ -189,6 +189,18 @@ describe('independent admin-save-v2 direct persistence path', () => {
     expect(db.stores.users[0].access).toEqual(access);
     expect(db.stores.users[0].branch_access).toEqual(branchAccess);
   });
+
+  test('rebuilds permission grants when an existing user role changes', async () => {
+    const id = new ObjectId();
+    db.stores.users.push({ _id:id, license, username:'cashier2', email:'cashier2@example.com', role:'cashier', usertype:'cashier', access:{sales:{read:true,write:true,delete:false}} });
+    const res=response();
+    await handler()(request(db,'user',{id:String(id),username:'cashier2',firstname:'Sara',lastname:'Ali',email:'cashier2@example.com',role:'admin',activate:true}),res);
+    expect(res.statusCode).toBe(200);
+    expect(db.stores.users[0].role).toBe('admin');
+    expect(db.stores.users[0].access.dashboard).toEqual({read:true,write:true,delete:true});
+    expect(db.stores.users[0].access.user).toEqual({read:true,write:true,delete:true});
+    expect(db.stores.users[0].access_overrides).toEqual({});
+  });
   test('rejects unauthorized saves before touching collections', async () => {
     userController.checkPermission.mockReturnValue(false);
     const res = response();
