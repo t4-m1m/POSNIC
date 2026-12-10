@@ -110,3 +110,10 @@ export async function handleHRSubmit(form,fd,api,toast){
 }
 
 export function cleanupHRState(){state.txWorker='';state.txAmount='';state.edit=null;state.workerEditorOpen=false;}
+
+// Close the employee editor from the shared admin drawer without leaving stale HR form state.
+export function closeHRWorkerEditor(){
+ state.edit=null;
+ state.workerEditorOpen=false;
+ state.skipNextLoad=true;
+}
