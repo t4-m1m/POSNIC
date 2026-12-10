@@ -10,11 +10,10 @@ const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const checks = [
   ['frontend-v2/core/app.js', 'saveAdminRecord(kind,id,body)'],
   ['frontend-v2/core/app.js', "form.id==='admin-record-form'"],
-  ['frontend-v2/core/hr.js', "form.id==='hr-create-worker-form'"],
-  ['frontend-v2/core/hr.js', "form.id==='hr-edit-worker-form'"],
+  ['frontend-v2/core/hr.js', "adminRecordEditorHtml('employee',selected)"],
   ['frontend-v2/core/hr.js', 'export function closeHRWorkerEditor()'],
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
-  ['frontend-v2/core/app.js', "hr.js?v=hr-editor-close-20261210b"],
+  ['frontend-v2/core/app.js', "hr.js?v=hr-unified-admin-editor-20261210c"],
   ['frontend-v2/core/admin-record-editor.js', 'admin-record-form'],
   ['frontend-v2/core/api.js', "api('admin-save-v2/'+resource"],
   ['frontend-v2/core/app.js', "form.id==='checkout-form'"],
@@ -30,6 +29,8 @@ const checks = [
   ['frontend-v2/styles/app.css', '.topbar-shortcuts button{min-height:44px'],
   ['api/src/routes/index.js', "router.use('/admin-save-v2', require('./admin-save-v2.routes'))"],
   ['api/src/routes/admin-save-v2.routes.js', "router.post('/:kind'"],
+  ['api/src/routes/admin-save-v2.routes.js', "async function withTimeout"],
+  ['api/src/routes/admin-save-v2.routes.js', "10000, 'Enregistrement trop lent"],
   ['api/src/routes/admin-save-v2.routes.js', "async function saveWorker"],
   ['api/src/routes/admin-save-v2.routes.js', "await saveWorker(ctx, kind, body, req.user || {})"],
   ['api/src/routes/admin-save-v2.routes.js', '.maxTimeMS(5000).toArray()'],
@@ -37,6 +38,13 @@ const checks = [
   ['api/src/routes/admin-save-v2.routes.js', "Un vendeur portant ce nom existe déjà dans cette agence."],
   ['api/src/routes/admin-save-v2.routes.js', "async function saveUser"],
   ['api/src/routes/admin-save-v2.routes.js', "ctx.db.collection('hr_workers')"],
+  ['api/src/controllers/versements.controller.js', 'exports.adjustInitial = async (req,res) => {'],
+  ['api/src/routes/versements.routes.js', "router.post('/:id/adjust-initial', controller.adjustInitial)"],
+  ['frontend-v2/core/app.js', "action==='versement-adjust-initial'"],
+  ['frontend-v2/core/app.js', "form.id==='versement-initial-adjust-form'"],
+  ['frontend-v2/core/app.js', 'data-adjust-remaining'],
+  ['api/tests/unit/controllers/versements.controller.test.js', 'increases an under-recorded initial deposit'],
+  ['api/tests/unit/controllers/versements.controller.test.js', 'decreases an over-recorded initial deposit'],
 ];
 for (const [file, marker] of checks) {
   if (!read(file).includes(marker)) throw new Error('Required admin-records implementation missing: ' + file + ' :: ' + marker);
