@@ -8,13 +8,14 @@ const assetStamp = `${version}-build-${run}-admin-records-v2`;
 const expected = `SamarinaPOS v${assetStamp}`;
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const checks = [
-  ['frontend-v2/core/app.js', 'saveAdminRecord(kind,id,body)'],
+  ['frontend-v2/core/app.js', 'persistAdminRecord(kind,id,body)'],
   ['frontend-v2/core/app.js', "form.id==='admin-record-form'"],
-  ['frontend-v2/core/hr.js', "adminRecordEditorHtml('employee',selected)"],
+  ['frontend-v2/core/hr.js', "adminRecordCrudEditorHtml('employee',selected)"],
   ['frontend-v2/core/hr.js', 'export function closeHRWorkerEditor()'],
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
   ['frontend-v2/core/app.js', "hr.js?v=hr-unified-admin-editor-20261210c"],
-  ['frontend-v2/core/admin-record-editor.js', 'admin-record-form'],
+  ['frontend-v2/core/admin-record-crud-editor.js', 'admin-record-form'],
+  ['frontend-v2/core/app.js', './admin-record-crud-editor.js'],
   ['frontend-v2/core/api.js', "admin-record-crud/'+resource"],
   ['frontend-v2/core/api.js', "method:recordId?'PUT':'POST'"],
   ['api/src/routes/index.js', "router.use('/admin-record-crud', adminRecordCrudRoutes)"],
@@ -63,6 +64,7 @@ const app = read('frontend-v2/core/app.js');
 if (app.includes("form.id==='vendor-form'") || app.includes("form.id==='admin-user-form'")) {
   throw new Error('Obsolete vendor/user form submit handlers are still active.');
 }
+if (fs.existsSync(path.join(root, 'frontend-v2/core/admin-record-editor.js'))) throw new Error('Superseded admin editor is still packaged.');
 const index = read('frontend-v2/index.html');
 if (!index.includes(expected)) throw new Error('Packaged frontend build stamp mismatch; expected ' + expected);
 if (!index.includes('./core/app.js?v=' + assetStamp)) throw new Error('V2 app.js cache token does not match this build.');
