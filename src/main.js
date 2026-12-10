@@ -2637,7 +2637,10 @@ async function redirectToLogin() {
     // the previous login cookie is still valid. Preserve local app data; clear
     // only authentication cookies before opening the login screen.
     await clearStaleLogin(session.defaultSession.cookies, origin, console);
-    const targetUrl = `${origin}/v2/`;
+    // Open the concrete login document directly. The /v2/ directory URL can be
+    // redirected by legacy root/auth middleware to `/`, which is not an accepted
+    // desktop startup route and leaves the cashier on the recovery screen.
+    const targetUrl = `${origin}/v2/login.html`;
     try {
       await loadPageAndReveal(targetUrl);
     } catch (error) {
