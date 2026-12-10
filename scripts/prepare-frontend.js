@@ -21,8 +21,11 @@ for (const relative of required) {
 const indexPath = path.join(root, 'frontend-v2/index.html');
 const run = process.env.GITHUB_RUN_NUMBER || 'local';
 const version = require(path.join(root, 'package.json')).version;
-const buildStamp = `SamarinaPOS v${version}-build-${run}-instant-admin-save`;
+const assetStamp = `${version}-build-${run}-instant-admin-save`;
+const buildStamp = `SamarinaPOS v${assetStamp}`;
 let html = fs.readFileSync(indexPath, 'utf8');
+const previousAssetStamp = html.match(/\.\/core\/app\.js\\?v=([^"' ]+)/)?.[1];
 html = html.replace(/SamarinaPOS v[0-9.]+-build-[^"' ]+/g, buildStamp);
+if (previousAssetStamp) html = html.split(previousAssetStamp).join(assetStamp);
 fs.writeFileSync(indexPath, html, 'utf8');
 console.log('[frontend] POSNIC Next renderer and Companion assets ready; stamped ' + buildStamp);
