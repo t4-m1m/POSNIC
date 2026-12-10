@@ -14,7 +14,7 @@ const checks = [
   ['frontend-v2/core/app.js', 'admin-record-editor-20261210c'],
   ['frontend-v2/core/admin-record-crud-controller.js', 'root.addEventListener(\'submit\''],
   ['frontend-v2/core/admin-record-crud-controller.js', 'event.stopImmediatePropagation()'],
-  ['frontend-v2/core/admin-record-crud-controller.js', 'await persist(kind, id, body)'],
+  ['frontend-v2/core/admin-record-crud-controller.js', 'Promise.resolve().then(() => persist(kind, id, body))'],
   ['frontend-v2/core/admin-record-crud-controller.js', 'button?.dataset.saveTask'],
   ['frontend-v2/core/admin-record-crud-controller.js', 'after 15 seconds'],
   ['frontend-v2/core/hr.js', "adminRecordCrudEditorHtml('employee',selected)"],
