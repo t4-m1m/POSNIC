@@ -9,6 +9,10 @@ const userController = require('../controllers/users.controller');
 const router = express.Router();
 router.use(protect);
 
+function withTimeout(promise, ms, message) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => { const error = new Error(message); error.status = 504; reject(error); }, ms); })]).finally(() => clearTimeout(timer));
+}
 function fail(message, status = 400) {
   const error = new Error(message);
   error.status = status;
@@ -42,7 +46,7 @@ async function context(req, kind) {
   if (!licenseId) fail('Boutique introuvable dans la session. Reconnectez-vous.', 400);
   let database = req.db;
   if (!database || typeof database.collection !== 'function') {
-    try { database = await BaseModel.getDb(); } catch (_) { database = null; }
+    try { database = await withTimeout(BaseModel.getDb(), 3000, 'Connexion à la base trop lente. Réessayez.'); } catch (_) { database = null; }
   }
   if (!database || typeof database.collection !== 'function') fail('Connexion à la base indisponible. Réessayez.', 503);
   let branchId = objectId(req.tenantContext?.branchId || req.session?.selectedBranchId ||
@@ -275,11 +279,13 @@ router.post('/:kind', async (req, res) => {
   try {
     if (!['vendor','employee','user'].includes(kind)) fail('Cette sauvegarde indépendante est réservée aux vendeurs, employés et utilisateurs.', 404);
     if (!canWrite(req.user, kind)) fail('Accès refusé pour gérer cette fiche.', 403);
-    const ctx = await context(req, kind);
     const body = req.body || {};
-    const record = kind === 'user'
-      ? await saveUser(ctx, body, req.user || {})
-      : await saveWorker(ctx, kind, body, req.user || {});
+    const record = await withTimeout((async () => {
+      const ctx = await context(req, kind);
+      return kind === 'user'
+        ? saveUser(ctx, body, req.user || {})
+        : saveWorker(ctx, kind, body, req.user || {});
+    })(), 10000, 'Enregistrement trop lent : le serveur n’a pas confirmé la modification. Actualisez la liste avant de réessayer.');
     return res.status(body.id ? 200 : 201).json({
       success: true, status: true, id: record._id, data: record,
       message: 'Enregistrement confirmé.', elapsed_ms: Date.now() - started,
