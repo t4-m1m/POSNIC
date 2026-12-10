@@ -8,20 +8,21 @@ const assetStamp = `${version}-build-${run}-admin-records-v2`;
 const expected = `SamarinaPOS v${assetStamp}`;
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const checks = [
-  ['frontend-v2/core/app.js', 'hr/admin-records/vendors'],
-  ['frontend-v2/core/app.js', 'users/admin-records'],
-  ['frontend-v2/core/hr.js', 'hr/admin-records/employees'],
-  ['api/src/routes/hr.routes.js', "router.post('/admin-records/vendors'"],
-  ['api/src/routes/hr.routes.js', "router.post('/admin-records/employees'"],
-  ['api/src/routes/users.routes.js', "router.post('/admin-records'"],
-  ['api/src/services/admin-records.service.js', 'function saveAdminVendor'],
-  ['api/src/services/admin-records.service.js', 'function saveAdminEmployee'],
-  ['api/src/services/admin-records.service.js', 'function saveAdminUser'],
-];;
+  ['frontend-v2/core/app.js', "saveAdminRecord('vendor'"],
+  ['frontend-v2/core/app.js', "saveAdminRecord('user'"],
+  ['frontend-v2/core/app.js', "form.id==='admin-record-form'"],
+  ['frontend-v2/core/hr.js', "adminRecordEditorHtml('employee'"],
+  ['frontend-v2/core/admin-record-editor.js', 'id="admin-record-form"'],
+  ['frontend-v2/core/api.js', 'export async function saveAdminRecord'],
+  ['api/src/routes/index.js', "router.use('/admin-records', adminRecordsRoutes)"],
+  ['api/src/routes/admin-records.routes.js', "router.post('/:kind'"],
+  ['api/src/routes/admin-records.routes.js', "router.put('/:kind/:id'"],
+  ['api/src/services/admin-records.service.js', 'async function saveAdminRecord'],
+];
 for (const [file, marker] of checks) {
   if (!read(file).includes(marker)) throw new Error('Required admin-records implementation missing: ' + file + ' :: ' + marker);
 }
 const index = read('frontend-v2/index.html');
 if (!index.includes(expected)) throw new Error('Packaged frontend build stamp mismatch; expected ' + expected);
 if (!index.includes('./core/app.js?v=' + assetStamp)) throw new Error('V2 app.js cache token does not match this build.');
-console.log('Verified V2 resource-specific admin-record APIs, HR employee form, API persistence routes and unique frontend build stamp: ' + expected);
+console.log('Verified shared V2 admin record editor, unified acknowledged API, direct database persistence and unique frontend build stamp: ' + expected);
