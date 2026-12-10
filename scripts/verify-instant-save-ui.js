@@ -9,12 +9,12 @@ const expected = `SamarinaPOS v${assetStamp}`;
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const checks = [
   ['frontend-v2/core/app.js', 'persistAdminRecord(kind,id,body)'],
-  ['frontend-v2/core/app.js', "form.id==='admin-record-form'"],
+  ['frontend-v2/core/app.js', "form.id==='admin-record-crud-form'"],
   ['frontend-v2/core/hr.js', "adminRecordCrudEditorHtml('employee',selected)"],
   ['frontend-v2/core/hr.js', 'export function closeHRWorkerEditor()'],
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
   ['frontend-v2/core/app.js', "hr.js?v=hr-unified-admin-editor-20261210c"],
-  ['frontend-v2/core/admin-record-crud-editor.js', 'admin-record-form'],
+  ['frontend-v2/core/admin-record-crud-editor.js', 'admin-record-crud-form'],
   ['frontend-v2/core/app.js', './admin-record-crud-editor.js'],
   ['frontend-v2/core/api.js', "admin-record-crud/'+resource"],
   ['frontend-v2/core/api.js', "method:recordId?'PUT':'POST'"],
