@@ -1,5 +1,5 @@
 import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.62';
-import{api,get,post,put,patch,saveAdminRecord}from'./api.js?v=admin-records-unified-20261210a';
+import{api,get,post,put,patch,saveAdminRecord}from'./api.js?v=admin-records-bounded-unified-20261210b';
 import{state,basket,money,total,subtotal}from'./store.js';
 import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=admin-shortcuts-20261210';
 import{installKeyboard}from'./keyboard.js';
