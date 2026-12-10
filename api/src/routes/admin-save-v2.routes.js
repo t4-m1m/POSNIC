@@ -294,8 +294,8 @@ router.post('/:kind', async (req, res) => {
     const record = await withTimeout((async () => {
       const ctx = await context(req, kind);
       return kind === 'user'
-        ? saveUser(ctx, body, req.user || {})
-        : saveWorker(ctx, kind, body, req.user || {});
+        ? await saveUser(ctx, body, req.user || {})
+        : await saveWorker(ctx, kind, body, req.user || {});
     })(), 10000, 'Enregistrement trop lent : le serveur n’a pas confirmé la modification. Actualisez la liste avant de réessayer.');
     return res.status(body.id ? 200 : 201).json({
       success: true, status: true, id: record._id, data: record,
