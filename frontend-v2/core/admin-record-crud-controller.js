@@ -90,11 +90,11 @@ export function installAdminRecordCrudController(root, { persist, getState, onSa
     button.setAttribute('aria-busy', 'true');
     button.textContent = 'Enregistrement…';
 
+    let watchdog;
     try {
       const { id, body } = payloadFor(form, kind, getState);
       // The API layer aborts at 12 seconds; this outer guard guarantees the UI
       // can never remain in a permanent pending state if a promise regresses.
-      let watchdog;
       const saved = await Promise.race([
         Promise.resolve().then(() => persist(kind, id, body)),
         new Promise((_, reject) => {
@@ -124,6 +124,8 @@ export function installAdminRecordCrudController(root, { persist, getState, onSa
       button.removeAttribute('aria-busy');
       button.textContent = idleLabel;
       toast(message, 'error');
+    } finally {
+      if (watchdog) clearTimeout(watchdog);
     }
   }, true);
 }
