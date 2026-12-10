@@ -2932,7 +2932,9 @@ class SalesController extends BaseController {
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
         cash: {
-          cashSales: roundToTwo(cashSalesGross), cashSaleModifications: roundToTwo(editCashDifferenceTotal),
+          // Fold the signed earlier-sale F2 delta into the cash-sales input exactly once.
+          // Negative edits reduce expected cash; positive edits increase it.
+          cashSales: roundToTwo(cashSalesGross + editCashDifferenceTotal), cashSaleModifications: 0,
           cashVersements: versementCashTotal, cashCreditCollections: debtCashCollections,
           cashExpenses, cashAdvances: advanceCash, cashBonuses: primeCash, cashRefunds,
         },
