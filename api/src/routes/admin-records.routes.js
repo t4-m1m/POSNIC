@@ -36,7 +36,8 @@ async function attachTenant(req) {
   let branchId=idOf(req.session?.selectedBranchId||req.session?.branch_id||req.tenantContext?.branchId||
     req.body?.branch_id||user.branch_id||user.default_branch_id||user.branch?._id||user.branch_access?.[0]?.branch_id||BaseModel.currentBranch);
   if(!branchId) {
-    const branches=await (await BaseModel.getDb()).collection('branches').find({license}).project({_id:1}).limit(2).toArray();
+    const database=req.db || await BaseModel.getDb();
+    const branches=await database.collection('branches').find({license}).project({_id:1}).limit(2).toArray();
     if(branches.length===1)branchId=branches[0]._id;
   }
   req.tenantContext={...(req.tenantContext||{}),licenseId:license,branchId};
