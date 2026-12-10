@@ -78,6 +78,16 @@ describe('isolated admin record persistence',()=>{
   expect(database.stores.users[0].access).toEqual(existing.access);
   expect(database.stores.users[0].branch_access).toEqual(existing.branch_access);
  });
+ test('rebuilds permission grants when an existing user changes role',async()=>{
+  const userId=new ObjectId(),existing={_id:userId,license,username:'cashier1',email:'sara@example.com',role:'cashier',usertype:'cashier',access:{sales:{read:true,write:true,delete:false}},access_overrides:{sales:{write:true}}};
+  database.stores.users.push(existing);
+  const req={user:actor,tenantContext:{licenseId:license},body:{username:'cashier1',firstname:'Sara',lastname:'Ali',email:'sara@example.com',role:'admin',activate:true}};
+  const saved=await persistAdminRecord(req,'user',String(userId));
+  expect(saved.role).toBe('admin');
+  expect(database.stores.users[0].access.dashboard.write).toBe(true);
+  expect(database.stores.users[0].access.user.write).toBe(true);
+  expect(database.stores.users[0].access_overrides).toEqual(existing.access_overrides);
+ });
  test('rejects duplicate usernames and emails without inserting',async()=>{
   database.stores.users.push({_id:new ObjectId(),license,username:'taken',email:'taken@example.com'});
   const req={user:actor,tenantContext:{licenseId:license,branchId},body:{username:'taken',firstname:'Sara',lastname:'Ali',email:'new@example.com',password:'secret123'}};
