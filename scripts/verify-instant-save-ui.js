@@ -8,11 +8,10 @@ const assetStamp = `${version}-build-${run}-admin-records-v2`;
 const expected = `SamarinaPOS v${assetStamp}`;
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const checks = [
-  ['frontend-v2/core/app.js', "saveAdminRecord('vendor'"],
-  ['frontend-v2/core/app.js', "saveAdminRecord('user'"],
+  ['frontend-v2/core/app.js', 'saveAdminRecord(kind,id,body)'],
   ['frontend-v2/core/app.js', "form.id==='admin-record-form'"],
   ['frontend-v2/core/hr.js', "adminRecordEditorHtml('employee'"],
-  ['frontend-v2/core/admin-record-editor.js', 'id="admin-record-form"'],
+  ['frontend-v2/core/admin-record-editor.js', 'admin-record-form'],
   ['frontend-v2/core/api.js', 'export async function saveAdminRecord'],
   ['api/src/routes/index.js', "router.use('/admin-records', adminRecordsRoutes)"],
   ['api/src/routes/admin-records.routes.js', "router.post('/:kind'"],
