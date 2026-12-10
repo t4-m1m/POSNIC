@@ -89,6 +89,7 @@ jobs:
         run: npm install --prefer-offline --no-audit --no-fund
 
       - name: Run instant admin record persistence regression tests
+        working-directory: api
         run: npm test -- --runInBand tests/unit/services/instant-admin-save.service.test.js tests/unit/routes/users.routes.test.js -t "instant|legacy user routes"
       - name: Run POS accounting, customer-credit and WhatsApp reconnect regression tests
         working-directory: api
