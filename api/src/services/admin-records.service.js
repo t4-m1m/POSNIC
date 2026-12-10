@@ -71,7 +71,9 @@ async function saveWorker(req,kind,database,license){
  }
  const inserted=await workers.insertOne(record,{maxTimeMS:4000});
  if(!inserted.insertedId)fail('La base n’a pas confirmé la création de la fiche.',503);
- return {...record,_id:String(inserted.insertedId),...(branchId?{branch_id:String(branchId)}:{})};
+ const saved=await workers.findOne({_id:inserted.insertedId,license,...scope},{maxTimeMS:4000});
+ if(!saved)fail('La fiche a été envoyée mais sa relecture de confirmation a échoué. Réessayez sans créer de doublon.',503);
+ return {...saved,_id:String(saved._id),...(saved.branch_id?{branch_id:String(saved.branch_id)}:{})};
 }
 async function saveUser(req,database,license){
  const body=req.body||{},id=text(body.id,80),user=req.user||{};
@@ -115,7 +117,8 @@ async function saveUser(req,database,license){
   const record={...fields,license,access,access_overrides:{},role_id:null,registers:[],plan:user.plan||{name:'premium',max_sales:'unlimited'},image:'',phone:'',apikey:'',register_status:'Closed',created_date:now,created_by:actor,userkey:await bcrypt.hash(crypto.randomBytes(32).toString('hex'),10)};
   const inserted=await users.insertOne(record,{maxTimeMS:4000});
   if(!inserted.insertedId)fail('La base n’a pas confirmé la création du compte.',503);
-  saved={...record,_id:inserted.insertedId};
+  saved=await users.findOne({_id:inserted.insertedId,license},{projection:{password:0,userkey:0,apikey:0},maxTimeMS:4000});
+  if(!saved)fail('Le compte a été envoyé mais sa relecture de confirmation a échoué. Réessayez sans créer de doublon.',503);
  }
  if(branchDocs.length&&saved?._id){Promise.all(branchDocs.map(branch=>branches.updateOne({_id:branch._id,license},{$addToSet:{user_access:{user_id:saved._id,user_name:username,user_image:saved.image||''}}},{maxTimeMS:1500}))).catch(error=>console.warn('[admin-records] branch mirror:',error.message));}
  const output={...saved,_id:String(saved._id),...(saved.branch_id?{branch_id:String(saved.branch_id)}:{}),...(saved.branch?{branch:String(saved.branch)}:{})};
