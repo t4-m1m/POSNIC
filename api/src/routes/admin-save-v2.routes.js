@@ -52,7 +52,7 @@ async function context(req, kind) {
   }
   let branchCount = 0;
   if (branchId) {
-    const branch = await branches.findOne({ _id: branchId, license }, { maxTimeMS: 3000 });
+    const branch = await branches.findOne({ _id: branchId, license: licenseId }, { maxTimeMS: 3000 });
     if (!branch) fail('Agence active introuvable dans cette boutique.', 404);
     branchCount = await branches.countDocuments({ license: licenseId }, { maxTimeMS: 3000 });
   }
@@ -113,7 +113,7 @@ async function saveWorker(ctx, kind, body, user) {
     return publicDoc(saved);
   }
   const record = {
-    ...fields, license, ...(ctx.branchId ? { branch_id: ctx.branchId } : {}),
+    ...fields, license: ctx.license, ...(ctx.branchId ? { branch_id: ctx.branchId } : {}),
     ...(isVendor ? { monthly_salary: 0, hourly_rate: 0, notes: '', start_date: now } : {}),
     created_at: now, created_by: ctx.actorId, created_by_name: ctx.actor,
   };
