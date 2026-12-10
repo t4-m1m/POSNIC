@@ -16,7 +16,7 @@ const checks = [
   ['frontend-v2/core/admin-record-crud-controller.js', 'event.stopImmediatePropagation()'],
   ['frontend-v2/core/admin-record-crud-controller.js', 'Promise.resolve().then(() => persist(kind, id, body))'],
   ['frontend-v2/core/admin-record-crud-controller.js', 'button?.dataset.saveTask'],
-  ['frontend-v2/core/admin-record-crud-controller.js', 'after 15 seconds'],
+  ['frontend-v2/core/admin-record-crud-controller.js', 'après 15 secondes'],
   ['frontend-v2/core/hr.js', "adminRecordCrudEditorHtml('employee',selected)"],
   ['frontend-v2/core/hr.js', 'export function closeHRWorkerEditor()'],
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
