@@ -38,7 +38,7 @@ const license=new ObjectId(),branchId=new ObjectId(),actorId=new ObjectId();
 const admin={_id:actorId,license,role:'admin',username:'owner'};
 const branch={_id:branchId,license,branch_name:'Boutique test',logo:'store.png'};
 function hrReq(body={}){return {body,user:admin,hrContext:{license,branchId,userId:actorId,username:'owner'}};}
-describe('admin-records direct persistence service',()=>{
+describe('admin record direct persistence service',()=>{
  let database;
  beforeEach(()=>{database=makeDb({branches:[{...branch}]});BaseModel.getDb.mockResolvedValue(database);});
  test('creates and updates a vendor using acknowledged Mongo writes',async()=>{
