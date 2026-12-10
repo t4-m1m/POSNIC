@@ -21,7 +21,7 @@ for (const relative of required) {
 const indexPath = path.join(root, 'frontend-v2/index.html');
 const run = process.env.GITHUB_RUN_NUMBER || 'local';
 const version = require(path.join(root, 'package.json')).version;
-const assetStamp = `${version}-build-${run}-instant-admin-save`;
+const assetStamp = `${version}-build-${run}-admin-records-v2`;
 const buildStamp = `SamarinaPOS v${assetStamp}`;
 let html = fs.readFileSync(indexPath, 'utf8');
 const previousAssetStamp = html.match(/\.\/core\/app\.js\?v=([^"' ]+)/)?.[1];
