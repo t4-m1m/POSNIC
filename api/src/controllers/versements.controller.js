@@ -314,7 +314,10 @@ exports.adjustInitial = async (req,res) => {
   const saleFilter = current.sale_object_id ? {_id:current.sale_object_id} : {$or:[{sales_id:current.sale_key},{sale_id:current.sale_key}]};
   const sale = await db.collection('sales').findOne(saleFilter);
   if (!sale) return fail(res,409,'The linked sale is missing; initial deposit was not changed.');
-  const claimed = await collection.updateOne({_id:id,status:'pending',remaining:current.remaining,initial_recorded_amount:current.initial_recorded_amount ?? current.initial_amount}, {
+  const claimFilter={_id:id,status:'pending',remaining:current.remaining};
+  if (current.initial_recorded_amount !== undefined) claimFilter.initial_recorded_amount=current.initial_recorded_amount;
+  else claimFilter.initial_amount=current.initial_amount;
+  const claimed = await collection.updateOne(claimFilter, {
     $set:{status:'adjusting_initial'}
   });
   if (!claimed.modifiedCount) return fail(res,409,'This versement changed in another session. Refresh and retry.');
@@ -337,6 +340,15 @@ exports.adjustInitial = async (req,res) => {
     if (!saved.modifiedCount) throw new Error('Versement register could not be finalized.');
     return res.json({type:'success',message:'Initial deposit corrected and remaining balance recalculated.',data:{id:String(id),previous_initial_amount:oldInitial,initial_amount:nextInitial,adjustment:delta,remaining:nextRemaining}});
   } catch(error) {
+    await db.collection('sales').updateOne({_id:sale._id,versement_checkout:{$exists:true}},{$set:{
+      ...(sale.paid_amount!==undefined?{paid_amount:sale.paid_amount}:{}),
+      ...(sale.payment_pending!==undefined?{payment_pending:sale.payment_pending}:{}),
+      ...(sale.partial_balance!==undefined?{partial_balance:sale.partial_balance}:{}),
+      ...(sale.payment_status!==undefined?{payment_status:sale.payment_status}:{}),
+      ...(sale.partial_check!==undefined?{partial_check:sale.partial_check}:{}),
+      ...(sale.versement_initial_amount!==undefined?{versement_initial_amount:sale.versement_initial_amount}:{}),
+      ...(sale.versement_initial_adjusted_at!==undefined?{versement_initial_adjusted_at:sale.versement_initial_adjusted_at}:{})
+    }}).catch(rollbackError=>console.error('[versements] sale rollback',rollbackError));
     await collection.updateOne({_id:id,status:'adjusting_initial'},{$set:{status:'pending'}});
     console.error('[versements] adjust initial',error);
     return fail(res,500,'Initial deposit correction failed. Refresh the register before retrying.');
