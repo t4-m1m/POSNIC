@@ -294,6 +294,55 @@ exports.create = async (req,res) => {
   }
 };
 
+
+exports.adjustInitial = async (req,res) => {
+  const db = await shopDb(req).catch(() => null);
+  if (!db) return fail(res,503,'Shop database is unavailable.');
+  if (!ObjectId.isValid(String(req.params.id))) return fail(res,400,'Invalid versement reference.');
+  const collection = db.collection(COLLECTION), id = new ObjectId(req.params.id);
+  const current = await collection.findOne({_id:id});
+  if (!current) return fail(res,404,'Versement not found.');
+  if (current.status !== 'pending') return fail(res,409,'Only pending versements can have their initial deposit corrected.');
+  const saleTotal = money(current.sale_total ?? current.total ?? 0);
+  const oldInitial = money(current.initial_recorded_amount ?? current.initial_amount ?? 0);
+  const nextInitial = money(req.body?.initial_amount);
+  if (!Number.isFinite(Number(req.body?.initial_amount)) || nextInitial < 0 || nextInitial > saleTotal)
+    return fail(res,400,'Initial deposit must be between 0 and the sale total.');
+  const delta = money(nextInitial - oldInitial);
+  if (Math.abs(delta) < 0.005) return res.json({type:'success',message:'No change to the initial deposit.',data:{id:String(id),initial_amount:oldInitial,remaining:money(saleTotal-oldInitial),changed:false}});
+  const nextRemaining = money(saleTotal - nextInitial), at = new Date();
+  const saleFilter = current.sale_object_id ? {_id:current.sale_object_id} : {$or:[{sales_id:current.sale_key},{sale_id:current.sale_key}]};
+  const sale = await db.collection('sales').findOne(saleFilter);
+  if (!sale) return fail(res,409,'The linked sale is missing; initial deposit was not changed.');
+  const claimed = await collection.updateOne({_id:id,status:'pending',remaining:current.remaining,initial_recorded_amount:current.initial_recorded_amount ?? current.initial_amount}, {
+    $set:{status:'adjusting_initial'}
+  });
+  if (!claimed.modifiedCount) return fail(res,409,'This versement changed in another session. Refresh and retry.');
+  try {
+    const saleResult = await db.collection('sales').updateOne({_id:sale._id,versement_checkout:{$exists:true}},{$set:{
+      versement_initial_amount:nextInitial,
+      paid_amount:nextInitial,
+      payment_pending:nextRemaining,
+      partial_balance:nextRemaining,
+      payment_status:nextRemaining > 0 ? 'Partial' : 'Paid',
+      partial_check:nextRemaining > 0 ? 'true' : 'false',
+      versement_initial_adjusted_at:at
+    }});
+    if (!saleResult.matchedCount) throw new Error('Linked sale could not be updated.');
+    const event={type:'initial_adjustment',amount:delta,previous_amount:oldInitial,new_amount:nextInitial,remaining:nextRemaining,method:String(current.initial_method||'cash'),at,by:actor(req)};
+    const saved=await collection.updateOne({_id:id,status:'adjusting_initial'},{
+      $set:{status:'pending',initial_amount:nextInitial,initial_recorded_amount:nextInitial,remaining:nextRemaining,initial_adjusted_at:at,updated_at:at},
+      $push:{history:event}
+    });
+    if (!saved.modifiedCount) throw new Error('Versement register could not be finalized.');
+    return res.json({type:'success',message:'Initial deposit corrected and remaining balance recalculated.',data:{id:String(id),previous_initial_amount:oldInitial,initial_amount:nextInitial,adjustment:delta,remaining:nextRemaining}});
+  } catch(error) {
+    await collection.updateOne({_id:id,status:'adjusting_initial'},{$set:{status:'pending'}});
+    console.error('[versements] adjust initial',error);
+    return fail(res,500,'Initial deposit correction failed. Refresh the register before retrying.');
+  }
+};
+
 exports.settle = async (req,res) => {
   try {
     const db = await shopDb(req);
