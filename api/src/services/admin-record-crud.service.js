@@ -139,7 +139,8 @@ async function writeWorker(ctx, kind, body, recordId) {
     const saved = await collection.findOne({ _id: inserted.insertedId, license: ctx.license }, { maxTimeMS: 5000 });
     if (!saved) fail('Le vendeur a été créé mais la confirmation manque. Actualisez avant de réessayer.', 503);
     names.splice(index, 1);
-    await branches.updateOne({ _id: branchId, license: ctx.license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 4000 });
+    await branches.updateOne({ _id: branchId, license: ctx.license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 4000 })
+      .catch(error => console.warn('[admin-record-crud] legacy cashier mirror update failed:', error.message));
     return publicRecord(saved);
   }
 
@@ -283,18 +284,17 @@ async function writeUser(ctx, body, recordId) {
       : [];
     const removedBranchIds = [...new Map(previousBranchIds.map(value => [String(value), value])).values()]
       .filter(value => !nextBranchIds.has(String(value)));
-    await Promise.all(removedBranchIds.map(branchId => branches.updateOne(
+    await Promise.all([...removedBranchIds.map(branchId => branches.updateOne(
       { _id: branchId, license: ctx.license },
       { $pull: { user_access: { user_id: saved._id } } },
       { maxTimeMS: 3000 }
-    )));
-    await Promise.all(branchDocs.map(async branch => {
+    )), ...branchDocs.map(async branch => {
       const filter = { _id: branch._id, license: ctx.license };
       await branches.updateOne(filter, { $pull: { user_access: { user_id: saved._id } } }, { maxTimeMS: 3000 });
       await branches.updateOne(filter, {
         $addToSet: { user_access: { user_id: saved._id, user_name: username, user_image: saved.image || '' } },
       }, { maxTimeMS: 3000 });
-    }));
+    })]).catch(error => console.warn('[admin-record-crud] branch membership mirror update failed:', error.message));
   }
   return publicRecord(saved);
 }
