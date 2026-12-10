@@ -77,6 +77,8 @@ export async function handleHRSubmit(form,fd,api,toast){
    throw new Error(saved?.message||'La base n’a pas confirmé la sauvegarde de l’employé.');
   state.edit=null;
   state.workerEditorOpen=false;
+  const saveButton=form.querySelector('[data-save-task]');
+  if(saveButton){saveButton.disabled=false;saveButton.removeAttribute('aria-busy');saveButton.textContent='Enregistré';saveButton.dataset.idleLabel='Enregistré';}
   toast(id?'Fiche employé mise à jour.':'Nouvel employé créé avec succès.','success');
   await api.render?.();
   return true;

@@ -2932,7 +2932,7 @@ class SalesController extends BaseController {
         salesTotal: salesNetTotal, costOfGoodsTotal, costDataComplete, expensesTotal,
         salaryPaymentsTotal, salaryAdvancesTotal, salaryPrimesTotal, cashDataComplete,
         cash: {
-          cashSales: roundToTwo(cashSalesGross + editCashDifferenceTotal), cashSaleModifications: 0,
+          cashSales: roundToTwo(cashSalesGross), cashSaleModifications: roundToTwo(editCashDifferenceTotal),
           cashVersements: versementCashTotal, cashCreditCollections: debtCashCollections,
           cashExpenses, cashAdvances: advanceCash, cashBonuses: primeCash, cashRefunds,
         },
