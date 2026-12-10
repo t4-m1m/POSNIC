@@ -2,6 +2,7 @@ const express = require('express');
 const { ObjectId } = require('mongodb');
 const { protect } = require('../middleware/auth');
 const BaseModel = require('../models/base.model');
+const { saveHrRecord } = require('../services/instant-admin-save.service');
 
 const router = express.Router();
 router.use(protect);
@@ -42,7 +43,7 @@ async function context(req) {
     error.status = 400;
     throw error;
   }
-  let branchRaw = req.session?.selectedBranchId || req.session?.branch_id || req.tenantContext?.branchId || user.branch_id || user.default_branch_id || user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch;
+  let branchRaw = req.session?.selectedBranchId || req.session?.branch_id || req.tenantContext?.branchId || req.body?.branch_id || user.branch_id || user.default_branch_id || user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch;
   if (!branchRaw || !ObjectId.isValid(String(branchRaw))) {
     // Some legacy desktop sessions omit selectedBranchId despite having one
     // unambiguous shop branch. Resolve it so HR create/list work consistently.
@@ -206,131 +207,25 @@ router.get('/workers', async (req,res) => {
     res.json({status:true,data:rows.map(w=>({...w,_id:String(w._id)}))});
   } catch(e) { sendError(res,e); }
 });
-const createWorker = async (req,res) => {
+// One low-latency save endpoint for Vendors and RH Employees.
+router.post('/admin-records/instant-save', async (req, res) => {
   try {
-    const {license,branchId,username,userId}=req.hrContext, b=req.body||{};
-    const name=String(b.name||'').trim();
-    if (!name) return res.status(400).json({status:false,message:'Worker name is required.'});
-    const now=new Date(), worker={name,job_title:String(b.job_title||'').trim(),phone:String(b.phone||'').trim(),badge_color:String(b.badge_color||'#2563eb').slice(0,32),start_date:dateValue(b.start_date,'start date'),monthly_salary:amount(b.monthly_salary,'Monthly salary'),hourly_rate:amount(b.hourly_rate||0,'Hourly rate'),active:b.active!==false,notes:String(b.notes||'').trim(),license,...(branchId?{branch_id:branchId}:{}),created_at:now,updated_at:now,created_by:userId,created_by_name:username};
-    const workers=await collection('hr_workers');
-    const result=await workers.insertOne(worker,{maxTimeMS:5000});
-    if(!result?.insertedId)throw new Error('La base de données n’a pas confirmé la création de l’employé.');
-    const saved=await workers.findOne({_id:result.insertedId,license},{maxTimeMS:5000});
-    if(!saved)throw new Error('Employé créé mais lecture de confirmation impossible. Actualisez la liste avant de réessayer.');
-    res.status(201).json({status:true,data:{...saved,_id:String(saved._id),...(saved.branch_id?{branch_id:String(saved.branch_id)}:{})},message:'Employé enregistré.'});
-  } catch(e) { sendError(res,e); }
-};
-router.post('/workers/create', createWorker);
-
-// Vendors are branch-owned records. Resolve a missing session branch only when
-// the shop has exactly one branch; never create an invisible unscoped vendor.
-
-
-const updateWorker = async (req,res) => {
-  try {
-    const requestedId=String(req.params.id||'');
-    if(requestedId.startsWith('legacy-cashier:')){
-      let oldName='';try{oldName=decodeURIComponent(requestedId.slice('legacy-cashier:'.length)).trim();}catch(_){return res.status(400).json({status:false,message:'Invalid legacy vendor ID.'});}
-      const b=req.body||{},newName=String(b.name||'').trim();if(!newName)return res.status(400).json({status:false,message:'Worker name is required.'});
-      const {license,username,userId}=req.hrContext,branches=await collection('branches'),branchId=req.hrContext.branchId;let branch=null;
-      if(branchId)branch=await branches.findOne({_id:branchId,license});else if(await branches.countDocuments({license})===1)branch=await branches.findOne({license});
-      if(!branch)return res.status(404).json({status:false,message:'Legacy vendor branch not found.'});
-      const names=Array.isArray(branch.cashier_names)?branch.cashier_names.map(value=>String(value||'').trim()).filter(Boolean):[];
-      const index=names.findIndex(value=>value.toLocaleLowerCase('fr')===oldName.toLocaleLowerCase('fr'));
-      if(index<0)return res.status(404).json({status:false,message:'Legacy vendor not found.'});
-      if(names.some((value,i)=>i!==index&&value.toLocaleLowerCase('fr')===newName.toLocaleLowerCase('fr')))return res.status(409).json({status:false,message:'A vendor with this name already exists.'});
-      const workerCol=await collection('hr_workers'),existing=await workerCol.find({license,...(branchId?{$or:[{branch_id:branchId},{branch_id:{$exists:false}}]}:{branch_id:{$exists:false}}),deleted:{$ne:true}}).project({name:1}).toArray();
-      if(existing.some(worker=>String(worker.name||'').trim().toLocaleLowerCase('fr')===newName.toLocaleLowerCase('fr')))return res.status(409).json({status:false,message:'A vendor with this name already exists.'});
-      names[index]=newName;await branches.updateOne({_id:branch._id,license},{$set:{cashier_names:names,updated_at:new Date()}});
-      const now=new Date(),worker={name:newName,job_title:String(b.job_title||'Vendeur').trim(),phone:String(b.phone||'').trim(),badge_color:String(b.badge_color||'#2563eb').slice(0,32),start_date:dateValue(b.start_date||now,'start date'),monthly_salary:amount(b.monthly_salary??0,'Monthly salary'),hourly_rate:amount(b.hourly_rate||0,'Hourly rate'),active:b.active!==false,notes:String(b.notes||'').trim(),license,branch_id:branch._id,created_at:now,updated_at:now,created_by:userId,created_by_name:username};
-      const inserted=await workerCol.insertOne(worker);
-      return res.json({status:true,data:{...worker,_id:String(inserted.insertedId)},message:'Legacy vendor converted to an editable V2 vendor. Sales history was not changed.'});
-    }
-    if (!ObjectId.isValid(requestedId)) return res.status(400).json({status:false,message:'Invalid worker ID.'});
-    const {license,username}=req.hrContext,b=req.body||{},set={updated_at:new Date(),updated_by_name:username};
-    if (b.name!==undefined) {set.name=String(b.name).trim();if(!set.name)return res.status(400).json({status:false,message:'Worker name is required.'});}
-    if (b.job_title!==undefined)set.job_title=String(b.job_title).trim();
-    if (b.phone!==undefined)set.phone=String(b.phone).trim();
-    if (b.badge_color!==undefined)set.badge_color=String(b.badge_color||'#2563eb').slice(0,32);
-    if (b.notes!==undefined)set.notes=String(b.notes).trim();
-    if (b.monthly_salary!==undefined)set.monthly_salary=amount(b.monthly_salary,'Monthly salary');
-    if (b.hourly_rate!==undefined)set.hourly_rate=amount(b.hourly_rate,'Hourly rate');
-    if (b.start_date!==undefined)set.start_date=dateValue(b.start_date,'start date');
-    if (b.active!==undefined)set.active=!!b.active;
-    const col=await collection('hr_workers');
-    let scope;
-    if (req.path.startsWith('/vendors/')) {
-      const branches=await collection('branches');
-      let targetBranchId=req.hrContext.branchId;
-      if (targetBranchId) {
-        const branch=await branches.findOne({_id:targetBranchId,license});
-        if(!branch)return res.status(400).json({status:false,message:'La branche active du vendeur est introuvable.'});
-      } else {
-        const candidates=await branches.find({license}).project({_id:1}).limit(2).toArray();
-        if(candidates.length!==1)return res.status(400).json({status:false,message:'Sélectionnez une branche avant de modifier ce vendeur.'});
-        targetBranchId=candidates[0]._id;
-      }
-      const branchCount=await branches.countDocuments({license});
-      scope=branchCount===1?{$or:[{branch_id:targetBranchId},{branch_id:{$exists:false}}]}:{branch_id:targetBranchId};
-    } else {
-      scope=await branchScope(req);
-    }
-    const result=await col.findOneAndUpdate({_id:new ObjectId(req.params.id),license,...scope,deleted:{$ne:true}},{$set:set},{returnDocument:'after'});
-    const updated = result && Object.prototype.hasOwnProperty.call(result, 'value') ? result.value : result;
-    if(!updated)return res.status(404).json({status:false,message:'Worker not found.'});
-    res.json({status:true,data:{...updated,_id:String(updated._id)},message:'Worker updated.'});
-  } catch(e) { sendError(res,e); }
-};
-router.put('/workers/:id', updateWorker);
-
-// Single fast-save endpoint used by the V2 vendor editor for both create and edit.
-// It writes directly to the tenant-scoped collection and returns the persisted row.
-router.post('/vendors/commit', async (req,res) => {
-  try {
-    const { license, branchId, username, userId } = req.hrContext;
-    const b = req.body || {};
-    const name = String(b.name || '').trim().slice(0,160);
-    const id = String(b.id || '').trim();
-    if (!name) return res.status(400).json({status:false,message:'Le nom du vendeur est obligatoire.'});
-    const branches = await collection('branches');
-    const requestedBranchId = String(b.branch_id || '').trim();
-    if (requestedBranchId && !ObjectId.isValid(requestedBranchId)) return res.status(400).json({status:false,message:'Identifiant agence invalide.'});
-    let targetBranchId = branchId || (requestedBranchId ? new ObjectId(requestedBranchId) : null);
-    let branch = targetBranchId ? await branches.findOne({_id:targetBranchId,license}) : null;
-    if (!targetBranchId) {
-      const candidates = await branches.find({license}).project({_id:1,cashier_names:1}).limit(2).toArray();
-      if (candidates.length !== 1) return res.status(400).json({status:false,message:candidates.length ? 'Sélectionnez une agence avant d’enregistrer le vendeur.' : 'Aucune agence active trouvée.'});
-      branch = candidates[0]; targetBranchId = branch._id;
-    }
-    if (!branch) return res.status(400).json({status:false,message:'Agence active introuvable.'});
-    const col = await collection('hr_workers');
-    const key = value => String(value || '').trim().toLocaleLowerCase('fr');
-    const set = {name,job_title:String(b.job_title || 'Vendeur').trim().slice(0,80),phone:String(b.phone || '').trim().slice(0,60),badge_color:String(b.badge_color || '#2563eb').slice(0,32),active:b.active !== false,updated_at:new Date(),updated_by_name:username};
-    if (id && id.startsWith('legacy-cashier:')) { req.hrContext.branchId = targetBranchId; req.params.id = id; return updateWorker(req,res); }
-    const branchCount = await branches.countDocuments({license});
-    const scope = branchCount === 1 ? {$or:[{branch_id:targetBranchId},{branch_id:{$exists:false}}]} : {branch_id:targetBranchId};
-    const duplicateFilter = {license,...scope,deleted:{$ne:true},name};
-    if (id) {
-      if (!ObjectId.isValid(id)) return res.status(400).json({status:false,message:'Identifiant vendeur invalide.'});
-      const duplicate = await col.findOne({...duplicateFilter,_id:{$ne:new ObjectId(id)}},{projection:{_id:1},maxTimeMS:1500});
-      if (duplicate) return res.status(409).json({status:false,message:'Un vendeur portant ce nom existe déjà dans cette agence.'});
-      const result = await col.findOneAndUpdate({_id:new ObjectId(id),license,...scope,deleted:{$ne:true}},{$set:set},{returnDocument:'after',maxTimeMS:2500});
-      const updated = result && Object.prototype.hasOwnProperty.call(result,'value') ? result.value : result;
-      if (!updated) return res.status(404).json({status:false,message:'Vendeur introuvable.'});
-      return res.json({status:true,data:{...updated,_id:String(updated._id)},message:'Vendeur modifié.'});
-    }
-    const duplicate = await col.findOne(duplicateFilter,{projection:{_id:1},maxTimeMS:1500});
-    if (duplicate || (Array.isArray(branch.cashier_names) && branch.cashier_names.some(value=>key(value)===key(name)))) return res.status(409).json({status:false,message:'Un vendeur portant ce nom existe déjà dans cette agence.'});
-    const now = new Date();
-    const worker = {...set,monthly_salary:0,hourly_rate:0,notes:'',license,branch_id:targetBranchId,created_at:now,created_by:userId,created_by_name:username};
-    const inserted = await col.insertOne(worker,{maxTimeMS:5000});
-    if(!inserted?.insertedId)throw new Error('La base de données n’a pas confirmé la création du vendeur.');
-    const saved = await col.findOne({_id:inserted.insertedId,license,branch_id:targetBranchId},{maxTimeMS:5000});
-    if(!saved)throw new Error('Vendeur créé mais lecture de confirmation impossible. Actualisez la liste avant de réessayer.');
-    return res.status(201).json({status:true,data:{...saved,_id:String(saved._id),branch_id:String(saved.branch_id)},message:'Vendeur enregistré.'});
-  } catch (e) { sendError(res,e); }
+    const body = req.body || {};
+    const record = await saveHrRecord(req);
+    const isUpdate = !!body.id && !String(body.id).startsWith('legacy-cashier:');
+    return res.status(isUpdate ? 200 : 201).json({
+      status: true,
+      data: record,
+      message: body.kind === 'vendor'
+        ? (isUpdate ? 'Vendeur modifié.' : 'Vendeur créé.')
+        : (isUpdate ? 'Employé modifié.' : 'Employé créé.'),
+    });
+  } catch (error) {
+    console.error('[instant HR save] failed:', error);
+    return res.status(error.status || 500).json({ status: false, message: error.message || 'Échec de sauvegarde RH.' });
+  }
 });
-router.put('/workers/:id', updateWorker);
+
 router.post('/workers/:id/delete', async (req,res) => {
   try {
     if (!ObjectId.isValid(req.params.id)) return res.status(400).json({status:false,message:'Invalid worker ID.'});

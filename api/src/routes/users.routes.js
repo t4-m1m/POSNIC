@@ -3,6 +3,7 @@ const express = require('express');
 const { demoGuard } = require('../config/demo-mode');
 const router = express.Router();
 const userController = require('../controllers/users.controller');
+const { saveUserRecord } = require('../services/instant-admin-save.service');
 const { protect } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const { ObjectId } = require('mongodb');
@@ -94,6 +95,18 @@ router.get('/verify-token', protect, (req, res) => {
 // Protected routes (require authentication)
 router.use(protect);
 
+// One V2 save contract for both creating and editing user records.
+router.post('/instant-save', async (req, res) => {
+  try {
+    if (!userController.checkPermission('user', 'write', req.user)) return res.status(403).json({ status: false, message: 'Accès refusé pour gérer les utilisateurs.' });
+    const record = await saveUserRecord(req);
+    return res.status(200).json({ status: true, data: record, message: req.body?.id ? 'Compte utilisateur modifié.' : 'Compte utilisateur créé.' });
+  } catch (error) {
+    console.error('[instant user save] failed:', error);
+    return res.status(error.status || 500).json({ status: false, message: error.message || 'Échec de sauvegarde utilisateur.' });
+  }
+});
+
 // Legacy branch selection endpoints (require auth but not admin)
 router.get('/userBranchSelection', bindController(userController.userBranchSelection));
 router.get('/userDefaultBranchSet', bindController(userController.userDefaultBranchSet));
@@ -124,8 +137,6 @@ router.delete('/deactivate-me', demoGuard, (req, res) => {
 });
 
 // Dedicated V2 admin-user save path. Keeps the legacy PHP-compatible routes available to older screens.
-router.post('/admin-save', bindController(userController.saveAdminRecord));
-router.put('/admin-save/:id', bindController(userController.saveAdminRecord));
 
 // Admin user management routes
 router
