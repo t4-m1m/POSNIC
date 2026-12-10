@@ -37,16 +37,16 @@ function canWrite(user, kind) {
 }
 async function context(req, kind) {
   const user = req.user || {};
-  const license = objectId(req.tenantContext?.licenseId || req.session?.licenseId ||
+  const licenseId = objectId(req.tenantContext?.licenseId || req.session?.licenseId ||
     req.session?.license || user.license || user.license_id || BaseModel.license);
-  if (!license) fail('Boutique introuvable dans la session. Reconnectez-vous.', 400);
+  if (!licenseId) fail('Boutique introuvable dans la session. Reconnectez-vous.', 400);
   if (!req.db || typeof req.db.collection !== 'function') fail('Connexion à la base indisponible. Réessayez.', 503);
   let branchId = objectId(req.tenantContext?.branchId || req.session?.selectedBranchId ||
     req.session?.branch_id || user.branch_id || user.default_branch_id ||
     user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch);
   const branches = req.db.collection('branches');
   if (!branchId && kind !== 'user') {
-    const choices = await branches.find({ license }).project({ _id: 1 }).limit(2).toArray();
+    const choices = await branches.find({ license: licenseId }).project({ _id: 1 }).limit(2).toArray();
     if (choices.length === 1) branchId = choices[0]._id;
     else if (choices.length > 1) fail('Sélectionnez une agence active avant d’enregistrer.', 400);
   }
@@ -54,10 +54,10 @@ async function context(req, kind) {
   if (branchId) {
     const branch = await branches.findOne({ _id: branchId, license }, { maxTimeMS: 3000 });
     if (!branch) fail('Agence active introuvable dans cette boutique.', 404);
-    branchCount = await branches.countDocuments({ license }, { maxTimeMS: 3000 });
+    branchCount = await branches.countDocuments({ license: licenseId }, { maxTimeMS: 3000 });
   }
   return {
-    db: req.db, license, branchId, branchCount,
+    db: req.db, license: licenseId, branchId, branchCount,
     actor: clean(user.username || user.name || user.email || 'system', 100),
     actorId: objectId(user._id || user.id),
   };
