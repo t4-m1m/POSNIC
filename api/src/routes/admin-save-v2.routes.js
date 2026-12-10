@@ -122,7 +122,9 @@ async function saveWorker(ctx, kind, body, user) {
     const inserted = await col.insertOne(record, { maxTimeMS: 5000 });
     if (!inserted.insertedId) fail('La base n’a pas confirmé la création.', 503);
     names.splice(index, 1);
-    await branches.updateOne({ _id: ctx.branchId, license: ctx.license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 3000 });
+    // The durable worker row is primary. A legacy branch mirror is cleanup only;
+    // it must never turn a successful insert into a reported failed save.
+    await branches.updateOne({ _id: ctx.branchId, license: ctx.license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 3000 }).catch(error => console.warn('[admin-save-v2] legacy vendor mirror:', error.message));
     const saved = await col.findOne({ _id: inserted.insertedId, license: ctx.license }, { maxTimeMS: 5000 });
     if (!saved) fail('La création a été reçue mais sa confirmation manque. Actualisez avant de réessayer.', 503);
     return publicDoc(saved);
@@ -239,11 +241,11 @@ async function saveUser(ctx, body, user) {
     if (!saved) fail('La création du compte a été reçue mais sa confirmation manque. Actualisez avant de réessayer.', 503);
   }
   if (branchDocs.length && saved?._id) {
-    await Promise.all(branchDocs.map(branch => ctx.db.collection('branches').updateOne(
+    Promise.all(branchDocs.map(branch => ctx.db.collection('branches').updateOne(
       { _id: branch._id, license: ctx.license },
       { $addToSet: { user_access: { user_id: saved._id, user_name: username, user_image: saved.image || '' } } },
       { maxTimeMS: 3000 }
-    )));
+    ))).catch(error => console.warn('[admin-save-v2] branch access mirror:', error.message));
   }
   return publicDoc(saved);
 }
