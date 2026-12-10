@@ -174,18 +174,3 @@
   outline:2px solid #8FC2F0!important;
   outline-offset:2px!important;
 }
-
-/* Keep the Companion shortcut centered in the collapsed rail; its device count floats as a badge. */
-.shell:not(.expanded):not(:has(.rail:hover)) .rail-bottom>button[data-action="companion"]{
- position:relative!important;justify-content:center!important;padding:4px 0!important;overflow:visible!important;
-}
-.shell:not(.expanded):not(:has(.rail:hover)) .rail-bottom>button[data-action="companion"] .ico{
- flex:0 0 38px!important;margin:0 auto!important;
-}
-.shell:not(.expanded):not(:has(.rail:hover)) .rail-bottom>button[data-action="companion"] .companion-badge{
- position:absolute!important;top:0!important;right:1px!important;margin:0!important;z-index:4!important;
- min-width:16px!important;width:auto!important;height:16px!important;padding:0 4px!important;
- display:inline-flex!important;align-items:center!important;justify-content:center!important;
- border:1px solid #FFFFFF!important;border-radius:999px!important;font-size:9px!important;line-height:1!important;
- box-shadow:0 1px 3px rgba(15,23,42,.16)!important;pointer-events:none!important;
-}
