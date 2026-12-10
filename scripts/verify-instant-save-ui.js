@@ -17,7 +17,7 @@ const checks = [
   ['api/src/routes/admin-save-v2.routes.js', "router.post('/:kind'"],
   ['api/src/routes/admin-save-v2.routes.js', "async function saveWorker"],
   ['api/src/routes/admin-save-v2.routes.js', "async function saveUser"],
-  ['api/src/routes/admin-save-v2.routes.js', "req.db.collection('hr_workers')"],
+  ['api/src/routes/admin-save-v2.routes.js', "ctx.db.collection('hr_workers')"],
 ];
 for (const [file, marker] of checks) {
   if (!read(file).includes(marker)) throw new Error('Required admin-records implementation missing: ' + file + ' :: ' + marker);
