@@ -15,32 +15,29 @@ const checks = [
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
   ['frontend-v2/core/app.js', "hr.js?v=hr-unified-admin-editor-20261210c"],
   ['frontend-v2/core/admin-record-editor.js', 'admin-record-form'],
-  ['frontend-v2/core/api.js', "api('admin-save-v2/'+resource"],
+  ['frontend-v2/core/api.js', "admin-record-crud/'+resource"],
+  ['frontend-v2/core/api.js', "method:recordId?'PUT':'POST'"],
+  ['api/src/routes/index.js', "router.use('/admin-record-crud', adminRecordCrudRoutes)"],
+  ['api/src/routes/admin-record-crud.routes.js', "router.post('/:kind'"],
+  ['api/src/routes/admin-record-crud.routes.js', "router.put('/:kind/:id'"],
+  ['api/src/routes/admin-record-crud.routes.js', 'persistAdminRecord(req, kind, id)'],
+  ['api/src/services/admin-record-crud.service.js', 'async function writeWorker'],
+  ['api/src/services/admin-record-crud.service.js', 'async function writeUser'],
+  ['api/src/services/admin-record-crud.service.js', 'async function persistAdminRecord'],
+  ['api/src/services/admin-record-crud.service.js', 'await users.updateOne(filter, { $set: fields }'],
+  ['api/tests/unit/routes/admin-record-crud.routes.test.js', "creates %s with a server-confirmed ID"],
+  ['api/tests/unit/services/admin-record-crud.service.test.js', 'creates then edits a vendor in place'],
+  ['api/tests/unit/services/admin-record-crud.service.test.js', 'creates then edits an employee'],
+  ['api/tests/unit/services/admin-record-crud.service.test.js', 'creates user with branch membership'],
+  ['api/tests/unit/services/admin-record-crud.service.test.js', 'rebuilds permission grants when an existing user changes role'],
   ['frontend-v2/core/app.js', "form.id==='checkout-form'"],
   ['frontend-v2/core/app.js', "form.id==='bulk-stock-form'"],
   ['frontend-v2/core/app.js', "form.id==='bulk-price-form'"],
   ['frontend-v2/core/app.js', "form.id==='return-form'"],
-  ['frontend-v2/core/hr.js', "api.saveAdminRecord('employee',id,body)"],
-  ['api/src/routes/hr.routes.js', "router.post('/workers/create', createWorker)"],
-  ['api/src/routes/hr.routes.js', "router.put('/workers/:id', updateWorker)"],
   ['frontend-v2/core/app.js', "form.id==='versement-form'"],
   ['frontend-v2/core/app.js', "form.id==='zr-quick-form'"],
   ['frontend-v2/core/app.js', 'saleObjectId:String(saleObjectId)'],
   ['frontend-v2/styles/app.css', '.topbar-shortcuts button{min-height:44px'],
-  ['api/src/routes/index.js', "router.use('/admin-save-v2', require('./admin-save-v2.routes'))"],
-  ['api/src/routes/admin-save-v2.routes.js', "router.post('/:kind'"],
-  ['api/src/routes/admin-save-v2.routes.js', "function withTimeout"],
-  ['api/src/routes/admin-save-v2.routes.js', "10000, 'Enregistrement trop lent"],
-  ['api/src/routes/admin-save-v2.routes.js', "async function saveWorker"],
-  ['api/src/routes/admin-save-v2.routes.js', "await saveWorker(ctx, kind, body, req.user || {})"],
-  ['api/src/routes/admin-save-v2.routes.js', '.maxTimeMS(5000).toArray()'],
-  ['api/tests/unit/routes/admin-save-v2.routes.test.js', "expect(updated.payload.data.monthly_salary).toBe(45000)"],
-  ['api/src/routes/admin-save-v2.routes.js', "Un vendeur portant ce nom existe déjà dans cette agence."],
-  ['api/src/routes/admin-save-v2.routes.js', "async function saveUser"],
-  ['api/src/routes/admin-save-v2.routes.js', 'function defaultAccess(role)'],
-  ['api/src/routes/admin-save-v2.routes.js', 'if (previousRole !== role)'],
-  ['api/tests/unit/routes/admin-save-v2.routes.test.js', 'rebuilds permission grants when an existing user role changes'],
-  ['api/src/routes/admin-save-v2.routes.js', "ctx.db.collection('hr_workers')"],
   ['api/src/controllers/versements.controller.js', 'exports.adjustInitial = async (req,res) => {'],
   ['api/src/controllers/versements.controller.js', "reason:String(req.body?.reason||'').trim().slice(0,300)"],
   ['api/src/routes/versements.routes.js', "router.post('/:id/adjust-initial', controller.adjustInitial)"],
@@ -51,9 +48,22 @@ const checks = [
   ['api/tests/unit/controllers/versements.controller.test.js', 'decreases an over-recorded initial deposit'],
 ];
 for (const [file, marker] of checks) {
-  if (!read(file).includes(marker)) throw new Error('Required admin-records implementation missing: ' + file + ' :: ' + marker);
+  if (!read(file).includes(marker)) throw new Error('Required V2 implementation missing: ' + file + ' :: ' + marker);
+}
+const routeIndex = read('api/src/routes/index.js');
+if (routeIndex.includes('admin-save-v2') || routeIndex.includes('admin-records.routes')) {
+  throw new Error('Obsolete administrative save routes are still mounted.');
+}
+const hrRoutes = read('api/src/routes/hr.routes.js');
+if (hrRoutes.includes("router.post('/workers/create'") || hrRoutes.includes("router.post('/vendors/save'") ||
+    hrRoutes.includes("router.put('/workers/:id'") || hrRoutes.includes("router.put('/vendors/:id'")) {
+  throw new Error('Legacy HR create/edit persistence endpoints are still active.');
+}
+const app = read('frontend-v2/core/app.js');
+if (app.includes("form.id==='vendor-form'") || app.includes("form.id==='admin-user-form'")) {
+  throw new Error('Obsolete vendor/user form submit handlers are still active.');
 }
 const index = read('frontend-v2/index.html');
 if (!index.includes(expected)) throw new Error('Packaged frontend build stamp mismatch; expected ' + expected);
 if (!index.includes('./core/app.js?v=' + assetStamp)) throw new Error('V2 app.js cache token does not match this build.');
-console.log('Verified unified V2 vendor/user/employee persistence, versement initial-deposit correction, larger top shortcuts and unique frontend build stamp: ' + expected);
+console.log('Verified isolated V2 vendor/employee/user CRUD, legacy write-path removal, versement correction, and unique frontend build stamp: ' + expected);
