@@ -18,13 +18,13 @@ const checks = [
   ['frontend-v2/core/app.js', "form.id==='bulk-stock-form'"],
   ['frontend-v2/core/app.js', "form.id==='bulk-price-form'"],
   ['frontend-v2/core/app.js', "form.id==='return-form'"],
-  ['frontend-v2/core/hr.js', "api.post('hr/workers/create'"],
+  ['frontend-v2/core/hr.js', "api.saveAdminRecord('employee',id,body)"],
   ['api/src/routes/hr.routes.js', "router.post('/workers/create', createWorker)"],
   ['api/src/routes/hr.routes.js', "router.put('/workers/:id', updateWorker)"],
   ['frontend-v2/core/app.js', "form.id==='versement-form'"],
   ['frontend-v2/core/app.js', "form.id==='zr-quick-form'"],
   ['frontend-v2/core/app.js', 'saleObjectId:String(saleObjectId)'],
-  ['frontend-v2/styles/app.css', '.topbar-shortcuts>button{min-height:34px'],
+  ['frontend-v2/styles/app.css', '.topbar-shortcuts button{min-height:44px'],
   ['api/src/routes/index.js', "router.use('/admin-save-v2', require('./admin-save-v2.routes'))"],
   ['api/src/routes/admin-save-v2.routes.js', "router.post('/:kind'"],
   ['api/src/routes/admin-save-v2.routes.js', "async function saveWorker"],
@@ -38,4 +38,4 @@ for (const [file, marker] of checks) {
 const index = read('frontend-v2/index.html');
 if (!index.includes(expected)) throw new Error('Packaged frontend build stamp mismatch; expected ' + expected);
 if (!index.includes('./core/app.js?v=' + assetStamp)) throw new Error('V2 app.js cache token does not match this build.');
-console.log('Verified restored V2 form-submit coverage, settings-only vendor/user persistence, preserved HR employee CRUD and unique frontend build stamp: ' + expected);
+console.log('Verified unified V2 vendor/user/employee persistence, versement initial-deposit correction, larger top shortcuts and unique frontend build stamp: ' + expected);
