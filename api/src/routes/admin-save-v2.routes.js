@@ -44,12 +44,15 @@ async function context(req) {
   let branchId = objectId(req.tenantContext?.branchId || req.session?.selectedBranchId ||
     req.session?.branch_id || user.branch_id || user.default_branch_id ||
     user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch);
+  let branchCount = 0;
   if (branchId) {
-    const branch = await req.db.collection('branches').findOne({ _id: branchId, license }, { maxTimeMS: 3000 });
+    const branches = req.db.collection('branches');
+    const branch = await branches.findOne({ _id: branchId, license }, { maxTimeMS: 3000 });
     if (!branch) fail('Agence active introuvable dans cette boutique.', 404);
+    branchCount = await branches.countDocuments({ license }, { maxTimeMS: 3000 });
   }
   return {
-    db: req.db, license, branchId,
+    db: req.db, license, branchId, branchCount,
     actor: clean(user.username || user.name || user.email || 'system', 100),
     actorId: objectId(user._id || user.id),
   };
@@ -93,7 +96,7 @@ async function saveWorker(ctx, kind, body, user) {
     notes: clean(body.notes, 2000), updated_at: now, updated_by_name: ctx.actor,
   };
   const scope = ctx.branchId
-    ? { $or: [{ branch_id: ctx.branchId }, { branch_id: { $exists: false } }] }
+    ? (ctx.branchCount === 1 ? { $or: [{ branch_id: ctx.branchId }, { branch_id: { $exists: false } }] } : { branch_id: ctx.branchId })
     : { branch_id: { $exists: false } };
   if (id && !id.startsWith('legacy-cashier:')) {
     if (!ObjectId.isValid(id)) fail('Identifiant de fiche invalide.');
