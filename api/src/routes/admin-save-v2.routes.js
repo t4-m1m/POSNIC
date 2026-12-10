@@ -50,7 +50,7 @@ async function context(req, kind) {
     user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch);
   const branches = database.collection('branches');
   if (!branchId && kind !== 'user') {
-    const choices = await branches.find({ license: licenseId }).project({ _id: 1 }).limit(2).toArray();
+    const choices = await branches.find({ license: licenseId }, { maxTimeMS: 3000 }).project({ _id: 1 }).limit(2).maxTimeMS(3000).toArray();
     if (choices.length === 1) branchId = choices[0]._id;
     else if (choices.length > 1) fail('Sélectionnez une agence active avant d’enregistrer.', 400);
   }
@@ -109,8 +109,8 @@ async function saveWorker(ctx, kind, body, user) {
     : { branch_id: { $exists: false } };
   if (isVendor) {
     if (id && !id.startsWith('legacy-cashier:') && !ObjectId.isValid(id)) fail('Identifiant vendeur invalide.');
-    const existing = await col.find({ license: ctx.license, ...scope, deleted: { $ne: true } })
-      .project({ _id: 1, name: 1 }).toArray();
+    const existing = await col.find({ license: ctx.license, ...scope, deleted: { $ne: true } }, { maxTimeMS: 5000 })
+      .project({ _id: 1, name: 1 }).maxTimeMS(5000).toArray();
     const normalizeName = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr');
     const duplicate = existing.find(row => normalizeName(row.name) === normalizeName(name) && String(row._id) !== id);
     if (duplicate) fail('Un vendeur portant ce nom existe déjà dans cette agence.', 409);
@@ -279,7 +279,7 @@ router.post('/:kind', async (req, res) => {
     const body = req.body || {};
     const record = kind === 'user'
       ? await saveUser(ctx, body, req.user || {})
-      : await saveWorker(ctx, 'vendor', body, req.user || {});
+      : await saveWorker(ctx, kind, body, req.user || {});
     return res.status(body.id ? 200 : 201).json({
       success: true, status: true, id: record._id, data: record,
       message: 'Enregistrement confirmé.', elapsed_ms: Date.now() - started,
