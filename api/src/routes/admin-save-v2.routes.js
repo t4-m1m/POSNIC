@@ -42,7 +42,7 @@ async function context(req, kind) {
   if (!licenseId) fail('Boutique introuvable dans la session. Reconnectez-vous.', 400);
   if (!req.db || typeof req.db.collection !== 'function') fail('Connexion à la base indisponible. Réessayez.', 503);
   let branchId = objectId(req.tenantContext?.branchId || req.session?.selectedBranchId ||
-    req.session?.branch_id || user.branch_id || user.default_branch_id ||
+    req.session?.branch_id || req.body?.branch_id || user.branch_id || user.default_branch_id ||
     user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch);
   const branches = req.db.collection('branches');
   if (!branchId && kind !== 'user') {
@@ -261,13 +261,13 @@ router.post('/:kind', async (req, res) => {
   const started = Date.now();
   const kind = String(req.params.kind || '').toLowerCase();
   try {
-    if (!['vendor','employee','user'].includes(kind)) fail('Type de fiche administrative inconnu.', 404);
+    if (!['vendor','user'].includes(kind)) fail('Cette sauvegarde indépendante est réservée aux vendeurs et utilisateurs des Paramètres.', 404);
     if (!canWrite(req.user, kind)) fail('Accès refusé pour gérer cette fiche.', 403);
     const ctx = await context(req, kind);
     const body = req.body || {};
     const record = kind === 'user'
       ? await saveUser(ctx, body, req.user || {})
-      : await saveWorker(ctx, kind, body, req.user || {});
+      : await saveWorker(ctx, 'vendor', body, req.user || {});
     return res.status(body.id ? 200 : 201).json({
       success: true, status: true, id: record._id, data: record,
       message: 'Enregistrement confirmé.', elapsed_ms: Date.now() - started,

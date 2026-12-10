@@ -84,7 +84,8 @@ describe('independent admin-save-v2 direct persistence path', () => {
     db = makeDb();
     db.stores.branches.push({ _id: branchId, license, branch_name: 'Boutique test' });
   });
-  test.each(['vendor', 'employee'])('creates and updates %s without replacing its Mongo identity', async kind => {
+  test('creates and updates vendors without replacing their Mongo identity', async () => {
+    const kind = 'vendor';
     const run = handler();
     const createBody = kind === 'vendor'
       ? { name: 'Vendeur A', phone: '0550', active: true }
@@ -104,6 +105,19 @@ describe('independent admin-save-v2 direct persistence path', () => {
     expect(updatedResponse.payload.data._id).toBe(id);
     expect(updatedResponse.payload.data.name).toBe(kind === 'vendor' ? 'Vendeur B' : 'Employé B');
     expect(db.stores.hr_workers).toHaveLength(1);
+  });
+  test('uses the branch supplied by the settings form when session context is absent', async () => {
+    const res = response();
+    const req = { params:{kind:'vendor'}, body:{name:'Vendeur agence',active:true,branch_id:String(branchId)}, user:admin, db, tenantContext:{licenseId:license} };
+    await handler()(req,res);
+    expect(res.statusCode).toBe(201);
+    expect(String(db.stores.hr_workers[0].branch_id)).toBe(String(branchId));
+  });
+  test('rejects employee writes on the settings-only independent endpoint', async () => {
+    const res = response();
+    await handler()(request(db,'employee',{name:'Employé hors périmètre'}),res);
+    expect(res.statusCode).toBe(404);
+    expect(db.stores.hr_workers).toHaveLength(0);
   });
   test('creates a user with a hashed password and branch membership', async () => {
     const res = response();
