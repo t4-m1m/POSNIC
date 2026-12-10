@@ -10,7 +10,12 @@ function text(value,max=160){return String(value??'').trim().slice(0,max);}
 function amount(value,label){const n=Number(value??0);if(!Number.isFinite(n)||n<0||n>1e12)fail(label+' invalide.');return Math.round((n+Number.EPSILON)*100)/100;}
 function date(value,label){const d=value?new Date(value):new Date();if(!Number.isFinite(d.getTime()))fail(label+' invalide.');return d;}
 function active(value){return ![false,'false',0,'0'].includes(value);}
-async function db(){return BaseModel.getDb();}
+async function db(req){
+ // The authenticated request already carries the tenant-selected Mongo Db.
+ // Re-initializing BaseModel here can open a second connection and lose the
+ // request's tenant context; use that exact database for every CRUD operation.
+ return req?.db || BaseModel.getDb();
+}
 async function tenantLicense(req){const user=req.user||{},license=idOf(req.tenantContext?.licenseId||req.hrContext?.license||req.session?.licenseId||user.license||user.license_id||BaseModel.license);if(!license)fail('Contexte boutique introuvable. Reconnectez-vous puis réessayez.',400);return license;}
 async function branchContext(req,license,database){
  const user=req.user||{},body=req.body||{};
@@ -120,7 +125,7 @@ async function saveUser(req,database,license){
 async function saveAdminRecord(req,kind){
  const resource=String(kind||'').toLowerCase();
  if(!['vendor','employee','user'].includes(resource))fail('Type de fiche administrative invalide.',404);
- const database=await db(),license=await tenantLicense(req);
+ const database=await db(req),license=await tenantLicense(req);
  return resource==='user'?saveUser(req,database,license):saveWorker(req,resource,database,license);
 }
 module.exports={saveAdminRecord};
