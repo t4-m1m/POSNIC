@@ -58,30 +58,6 @@ export async function handleHRAction(el,api){
  return false;
 }
 export async function handleHRSubmit(form,fd,api,toast){
- if(form.id==='hr-create-worker-form'||form.id==='hr-edit-worker-form'){
-  const id=String(fd.get('id')||'');
-  const body={
-   name:String(fd.get('name')||'').trim(),
-   job_title:String(fd.get('job_title')||'').trim(),
-   phone:String(fd.get('phone')||'').trim(),
-   monthly_salary:Number(fd.get('monthly_salary')||0),
-   hourly_rate:Number(fd.get('hourly_rate')||0),
-   start_date:String(fd.get('start_date')||'').trim()||new Date().toISOString().slice(0,10),
-   active:fd.get('active')==='on',
-   notes:String(fd.get('notes')||'').trim()
-  };
-  if(!body.name)throw new Error('Le nom complet est obligatoire.');
-  if(!Number.isFinite(body.monthly_salary)||body.monthly_salary<0)throw new Error('Le salaire mensuel doit être un montant positif ou nul.');
-  if(!Number.isFinite(body.hourly_rate)||body.hourly_rate<0)throw new Error('Le taux horaire doit être un montant positif ou nul.');
-  const saved=await api.saveAdminRecord('employee',id,body);
-  if(!saved||!(saved._id||saved.id))
-   throw new Error(saved?.message||'Le serveur n’a pas confirmé l’enregistrement de l’employé.');
-  state.edit=null;
-  state.workerEditorOpen=false;
-  toast(id?'Fiche employé mise à jour.':'Nouvel employé créé avec succès.','success');
-  await api.render?.();
-  return true;
- }
  if(form.id==='hr-tx-form'){
   const type=String(fd.get('type_select')||fd.get('type')||'advance');
   const body={
