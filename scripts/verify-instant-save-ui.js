@@ -13,7 +13,7 @@ const checks = [
   ['frontend-v2/core/hr.js', "adminRecordCrudEditorHtml('employee',selected)"],
   ['frontend-v2/core/hr.js', 'export function closeHRWorkerEditor()'],
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
-  ['frontend-v2/core/app.js', "hr.js?v=hr-unified-admin-editor-20261210c"],
+  ['frontend-v2/core/app.js', "hr.js?v=hr-admin-record-crud-20261210a"],
   ['frontend-v2/core/admin-record-crud-editor.js', 'admin-record-crud-form'],
   ['frontend-v2/core/app.js', './admin-record-crud-editor.js'],
   ['frontend-v2/core/api.js', "admin-record-crud/'+resource"],
