@@ -3,7 +3,6 @@ const express = require('express');
 const { demoGuard } = require('../config/demo-mode');
 const router = express.Router();
 const userController = require('../controllers/users.controller');
-const { saveAdminUser } = require('../services/admin-records.service');
 const { protect } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const { ObjectId } = require('mongodb');
@@ -131,8 +130,8 @@ router.delete('/deactivate-me', demoGuard, (req, res) => {
 router
   .route('/')
   .get(bindController(userController.getAll))
-  // Admin creation uses the dedicated persistence service, never the legacy model pipeline.
-  .post(persistAdminUser)
+  // Legacy create alias remains available; the V2 UI uses /admin-records/:kind.
+  .post(bindController(userController.add))
   .delete(bindController(userController.delete));
 
 // Legacy route aliases for frontend compatibility
@@ -218,9 +217,9 @@ const ensureValidUserId = (req, res, next) => {
 router
   .route('/:id')
   .get(ensureValidUserId, bindController(userController.getOne))
-  // Admin updates are immutable-ID writes through the same new persistence contract.
-  .put(ensureValidUserId, persistAdminUser)
-  .patch(ensureValidUserId, persistAdminUser)
+  // Legacy ID-based routes remain compatible with older clients.
+  .put(ensureValidUserId, bindController(userController.edit))
+  .patch(ensureValidUserId, bindController(userController.edit))
   .delete(ensureValidUserId, bindController(userController.delete));
 
 module.exports = router;
