@@ -159,6 +159,22 @@ async function saveWorker(ctx, kind, body, user) {
   if (!saved) fail('La création a été reçue mais sa confirmation manque. Actualisez avant de réessayer.', 503);
   return publicDoc(saved);
 }
+function defaultAccess(role) {
+  const access = {};
+  for (const key of ['dashboard','sales','receiving','customer','supplier','category','item','expense','branch','report','user']) {
+    const allow = role === 'admin' || (role === 'manager' && !['branch','user'].includes(key));
+    access[key] = { read: allow, write: allow, delete: allow };
+  }
+  if (role === 'cashier' || role === 'staff') {
+    access.dashboard = { read: true, write: false, delete: false };
+    access.sales = { read: true, write: true, delete: false };
+    access.customer = { read: true, write: true, delete: false };
+    access.item = { read: true, write: false, delete: false };
+  }
+  access.extensions = { read: false, write: false, manage: false };
+  access.pos = {};
+  return access;
+}
 async function saveUser(ctx, body, user) {
   const col = ctx.db.collection('users');
   const id = clean(body.id, 80);
@@ -235,24 +251,19 @@ async function saveUser(ctx, body, user) {
   }
   let saved;
   if (userId) {
+    const existingUser = await col.findOne({ _id: userId, license: ctx.license }, { projection: { role: 1, usertype: 1 }, maxTimeMS: 3000 });
+    if (!existingUser) fail('Utilisateur introuvable dans cette boutique. Actualisez la liste.', 404);
+    const previousRole = clean(existingUser.role || existingUser.usertype || 'cashier', 40).toLowerCase();
+    if (previousRole !== role) {
+      fields.access = defaultAccess(role);
+      fields.access_overrides = {};
+    }
     const result = await col.updateOne({ _id: userId, license: ctx.license }, { $set: fields }, { maxTimeMS: 5000 });
     if (!result.matchedCount) fail('Utilisateur introuvable dans cette boutique. Actualisez la liste.', 404);
     saved = await col.findOne({ _id: userId, license: ctx.license }, { projection: { password: 0, userkey: 0, apikey: 0 }, maxTimeMS: 5000 });
     if (!saved) fail('La mise à jour utilisateur n’a pas pu être relue. Actualisez avant de réessayer.', 503);
   } else {
-    const access = {};
-    for (const key of ['dashboard','sales','receiving','customer','supplier','category','item','expense','branch','report','user']) {
-      const allow = role === 'admin' || (role === 'manager' && !['branch','user'].includes(key));
-      access[key] = { read: allow, write: allow, delete: allow };
-    }
-    if (role === 'cashier' || role === 'staff') {
-      access.dashboard = { read: true, write: false, delete: false };
-      access.sales = { read: true, write: true, delete: false };
-      access.customer = { read: true, write: true, delete: false };
-      access.item = { read: true, write: false, delete: false };
-    }
-    access.extensions = { read: false, write: false, manage: false };
-    access.pos = {};
+    const access = defaultAccess(role);
     const record = {
       ...fields, license: ctx.license, access, access_overrides: {}, role_id: null,
       registers: [], plan: user.plan || { name: 'premium', max_sales: 'unlimited' },
