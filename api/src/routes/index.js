@@ -102,6 +102,8 @@ router.use('/install', installRoutes);
 router.use('/invoices', invoicesRoutes);
 router.use('/inventory-counts', inventoryCountsRoutes);
 router.use('/admin-records', adminRecordsRoutes);
+// Independent direct-write path for SamarinaPOS V2 vendor, employee and user forms.
+router.use('/admin-save-v2', require('./admin-save-v2.routes'));
 router.use('/hr', hrRoutes);
 router.use('/items', itemsRoutes);
 router.use('/online-ordering', onlineOrderingRoutes);
