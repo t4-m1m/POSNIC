@@ -29,7 +29,7 @@ const checks = [
   ['frontend-v2/styles/app.css', '.topbar-shortcuts button{min-height:44px'],
   ['api/src/routes/index.js', "router.use('/admin-save-v2', require('./admin-save-v2.routes'))"],
   ['api/src/routes/admin-save-v2.routes.js', "router.post('/:kind'"],
-  ['api/src/routes/admin-save-v2.routes.js', "async function withTimeout"],
+  ['api/src/routes/admin-save-v2.routes.js', "function withTimeout"],
   ['api/src/routes/admin-save-v2.routes.js', "10000, 'Enregistrement trop lent"],
   ['api/src/routes/admin-save-v2.routes.js', "async function saveWorker"],
   ['api/src/routes/admin-save-v2.routes.js', "await saveWorker(ctx, kind, body, req.user || {})"],
