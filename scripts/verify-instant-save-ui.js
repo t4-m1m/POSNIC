@@ -8,8 +8,11 @@ const assetStamp = `${version}-build-${run}-admin-records-v2`;
 const expected = `SamarinaPOS v${assetStamp}`;
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const checks = [
-  ['frontend-v2/core/app.js', 'persistAdminRecord(kind,id,body)'],
-  ['frontend-v2/core/app.js', "form.id==='admin-record-crud-form'"],
+  ['frontend-v2/core/app.js', 'installAdminRecordCrudController(root'],
+  ['frontend-v2/core/app.js', './admin-record-crud-controller.js'],
+  ['frontend-v2/core/admin-record-crud-controller.js', 'root.addEventListener(\'submit\''],
+  ['frontend-v2/core/admin-record-crud-controller.js', 'event.stopImmediatePropagation()'],
+  ['frontend-v2/core/admin-record-crud-controller.js', 'await persist(kind, id, body)'],
   ['frontend-v2/core/hr.js', "adminRecordCrudEditorHtml('employee',selected)"],
   ['frontend-v2/core/hr.js', 'export function closeHRWorkerEditor()'],
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
@@ -19,6 +22,7 @@ const checks = [
   ['frontend-v2/core/app.js', './admin-record-crud-editor.js'],
   ['frontend-v2/core/api.js', "admin-record-crud/'+resource"],
   ['frontend-v2/core/api.js', "method:recordId?'PUT':'POST'"],
+  ['frontend-v2/core/api.js', 'timeout:12000'],
   ['api/src/routes/index.js', "router.use('/admin-record-crud', adminRecordCrudRoutes)"],
   ['api/src/routes/admin-record-crud.routes.js', "router.post('/:kind'"],
   ['api/src/routes/admin-record-crud.routes.js', "router.put('/:kind/:id'"],
@@ -62,6 +66,9 @@ if (hrRoutes.includes("router.post('/workers/create'") || hrRoutes.includes("rou
   throw new Error('Legacy HR create/edit persistence endpoints are still active.');
 }
 const app = read('frontend-v2/core/app.js');
+if (app.includes("form.id==='admin-record-crud-form'")) {
+  throw new Error('Administrative CRUD is still handled by the legacy global submit dispatcher.');
+}
 if (app.includes("form.id==='vendor-form'") || app.includes("form.id==='admin-user-form'")) {
   throw new Error('Obsolete vendor/user form submit handlers are still active.');
 }
@@ -69,4 +76,4 @@ if (fs.existsSync(path.join(root, 'frontend-v2/core/admin-record-editor.js'))) t
 const index = read('frontend-v2/index.html');
 if (!index.includes(expected)) throw new Error('Packaged frontend build stamp mismatch; expected ' + expected);
 if (!index.includes('./core/app.js?v=' + assetStamp)) throw new Error('V2 app.js cache token does not match this build.');
-console.log('Verified isolated V2 vendor/employee/user CRUD, legacy write-path removal, versement correction, and unique frontend build stamp: ' + expected);
+console.log('Verified dedicated V2 vendor/employee/user submit controller, legacy write-path removal, versement correction, and unique frontend build stamp: ' + expected);
