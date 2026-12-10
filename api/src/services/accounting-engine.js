@@ -357,6 +357,23 @@ function summarizeHistoricalSaleCosts(sales = []) {
   return { amount: round2(amount), complete, unresolvedLines, salesWithoutItemLines, estimatedSales };
 }
 
+function signedCashModificationAmount({ paymentAmount, cashBreakdownAmount, priceDelta, tenderDeltasSigned = false, isRefund = false, eventType = '' } = {}) {
+  const payment = Number(paymentAmount), breakdown = Number(cashBreakdownAmount);
+  const hasPayment = Number.isFinite(payment) && Math.abs(payment) >= 0.01;
+  const hasBreakdown = Number.isFinite(breakdown) && Math.abs(breakdown) >= 0.01;
+  const magnitude = hasBreakdown ? Math.abs(breakdown) : hasPayment ? Math.abs(payment) : 0;
+  if (!magnitude) return 0;
+  const event = String(eventType || '').trim().toLowerCase();
+  if (isRefund || event === 'refund') return round2(-magnitude);
+  if (event === 'collection') return round2(magnitude);
+  if (tenderDeltasSigned && hasBreakdown) return round2(breakdown);
+  if (hasBreakdown && breakdown < -0.009) return round2(breakdown);
+  if (hasPayment && payment < -0.009) return round2(-magnitude);
+  const delta = Number(priceDelta);
+  if (Number.isFinite(delta) && Math.abs(delta) >= 0.01) return round2(Math.sign(delta) * magnitude);
+  return round2(hasPayment ? payment : breakdown);
+}
+
 function calculateDailyClose(input = {}) {
   const salesTotal = asAmount(input.salesTotal);
   const cost = asAmount(input.costOfGoodsTotal);
@@ -733,4 +750,4 @@ function aggregateVersementPaymentEvents(versements = [], start, end) {
   };
 }
 
-module.exports = { parseAmount, round2, normalizeTenderName, isCashTender, classifyRefundTender, aggregateSalePaymentEvents, aggregateVersementPaymentEvents, summarizeCashRegisterSessions, summarizeSaleReturns, summarizeHistoricalSaleCosts, calculateDailyClose, reconstructOutstandingAsOf };
+module.exports = { signedCashModificationAmount, parseAmount, round2, normalizeTenderName, isCashTender, classifyRefundTender, aggregateSalePaymentEvents, aggregateVersementPaymentEvents, summarizeCashRegisterSessions, summarizeSaleReturns, summarizeHistoricalSaleCosts, calculateDailyClose, reconstructOutstandingAsOf };

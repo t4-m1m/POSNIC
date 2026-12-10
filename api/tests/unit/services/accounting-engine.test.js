@@ -7,6 +7,22 @@ const {
   aggregateVersementPaymentEvents,
 } = require('../../../src/services/accounting-engine');
 
+describe('signed F2 cash modification normalization', () => {
+  const { signedCashModificationAmount } = require('../../../src/services/accounting-engine');
+  test('negative explicit payment remains a cash reduction despite conflicting total metadata', () => {
+    expect(signedCashModificationAmount({ paymentAmount: -4000, cashBreakdownAmount: 4000, priceDelta: 4000 })).toBe(-4000);
+  });
+  test('negative price delta reverses a legacy positive tender amount', () => {
+    expect(signedCashModificationAmount({ paymentAmount: 4000, priceDelta: -4000 })).toBe(-4000);
+  });
+  test('signed breakdown, positive change, zero change and refunds retain direction', () => {
+    expect(signedCashModificationAmount({ paymentAmount: -4000, cashBreakdownAmount: -4000, priceDelta: -4000, tenderDeltasSigned: true })).toBe(-4000);
+    expect(signedCashModificationAmount({ paymentAmount: 4000, priceDelta: 4000 })).toBe(4000);
+    expect(signedCashModificationAmount({ paymentAmount: 0, priceDelta: 0 })).toBe(0);
+    expect(signedCashModificationAmount({ paymentAmount: 4000, priceDelta: 4000, isRefund: true })).toBe(-4000);
+  });
+});
+
 describe('accounting engine daily close', () => {
   test('uses the required gross and net profit equations', () => {
     const result = calculateDailyClose({

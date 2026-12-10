@@ -2873,7 +2873,11 @@ class SalesController extends BaseController {
           const directionSign = Number.isFinite(priceDelta) && Math.abs(priceDelta) >= 0.01
             ? Math.sign(priceDelta)
             : (row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund' ? -1 : 1);
-          signedAmount = row.tender_deltas_signed === true || hasSignedCashDelta ? cashAmount : directionSign * cashAmount;
+          signedAmount = accountingEngine.signedCashModificationAmount({
+            paymentAmount: storedPayment, cashBreakdownAmount: cashAmount, priceDelta,
+            tenderDeltasSigned: row.tender_deltas_signed === true || hasSignedCashDelta,
+            isRefund: row.is_refund === true, eventType: row.event_type,
+          });
         } else if (isExplicitCreditOnly) {
           signedAmount = 0;
         } else if (hasExplicitPayment) {
@@ -2882,7 +2886,10 @@ class SalesController extends BaseController {
             ? Math.sign(priceDelta)
             : (row.is_refund === true || String(row.event_type || '').toLowerCase() === 'refund'
               ? -1 : String(row.event_type || '').toLowerCase() === 'collection' ? 1 : Math.sign(storedPayment));
-          signedAmount = directionSign * Math.abs(storedPayment);
+          signedAmount = accountingEngine.signedCashModificationAmount({
+            paymentAmount: storedPayment, priceDelta,
+            isRefund: row.is_refund === true, eventType: row.event_type,
+          });
         } else {
           const originalPaidAmount = Number(row.original_paid_amount);
           const originalPending = Number(row.original_payment_pending);
