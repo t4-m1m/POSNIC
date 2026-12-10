@@ -41,7 +41,15 @@ async function resolveHrScope(req) {
     if (choices.length > 1) fail('Sélectionnez une agence avant d’enregistrer cette fiche.', 400);
     if (choices.length === 1) { branch = choices[0]; branchId = branch._id; }
   }
-  return { license, username: String(username || 'system'), userId, db, workers, branches, branchId, branch };
+  // In a single-branch installation, keep supporting older records that were
+  // created before branch_id was populated. Multi-branch writes stay isolated.
+  const branchCount = branchId && typeof branches.countDocuments === 'function'
+    ? await branches.countDocuments({ license }, { maxTimeMS: 2000 })
+    : (branchId ? 2 : 0);
+  const workerBranchFilter = branchId
+    ? (branchCount === 1 ? { $or: [{ branch_id: branchId }, { branch_id: { $exists: false } }] } : { branch_id: branchId })
+    : { branch_id: { $exists: false } };
+  return { license, username: String(username || 'system'), userId, db, workers, branches, branchId, branch, workerBranchFilter };
 }
 
 function recordActive(value) {
@@ -69,7 +77,7 @@ async function saveAdminVendor(req) {
   if (id && !id.startsWith('legacy-cashier:')) {
     if (!ObjectId.isValid(id)) fail('Identifiant vendeur invalide.');
     const saved = after(await workers.findOneAndUpdate(
-      { _id: new ObjectId(id), license, deleted: { $ne: true } },
+      { _id: new ObjectId(id), license, ...workerBranchFilter, deleted: { $ne: true } },
       { $set: fields },
       { returnDocument: 'after', maxTimeMS: 4000 }
     ));
@@ -106,7 +114,7 @@ async function saveAdminVendor(req) {
 
 async function saveAdminEmployee(req) {
   const body = req.body || {};
-  const { license, username, userId, workers, branchId } = await resolveHrScope(req);
+  const { license, username, userId, workers, branchId, workerBranchFilter } = await resolveHrScope(req);
   const id = String(body.id || '').trim();
   const name = String(body.name || '').trim();
   if (!name) fail('Le nom complet est obligatoire.');
@@ -130,7 +138,7 @@ async function saveAdminEmployee(req) {
   if (id) {
     if (!ObjectId.isValid(id)) fail('Identifiant employé invalide.');
     const saved = after(await workers.findOneAndUpdate(
-      { _id: new ObjectId(id), license, ...(branchId ? { branch_id: branchId } : {}), deleted: { $ne: true } },
+      { _id: new ObjectId(id), license, ...workerBranchFilter, deleted: { $ne: true } },
       { $set: fields },
       { returnDocument: 'after', maxTimeMS: 4000 }
     ));
