@@ -208,19 +208,6 @@ router.get('/workers', async (req,res) => {
   } catch(e) { sendError(res,e); }
 });
 // Dedicated resource APIs: POST creates and PUT updates by immutable record ID.
-async function persistHrResource(req, res, kind) {
-  try {
-    const body = { ...(req.body || {}), ...(req.params.id ? { id: req.params.id } : {}) };
-    req.body = body;
-    const record = kind === 'vendor' ? await saveAdminVendor(req) : await saveAdminEmployee(req);
-    return res.status(req.params.id ? 200 : 201).json({ status: true, data: record,
-      message: kind === 'vendor' ? (req.params.id ? 'Vendeur modifié.' : 'Vendeur créé.') : (req.params.id ? 'Employé modifié.' : 'Employé créé.') });
-  } catch (error) {
-    console.error('[admin records] HR persistence failed:', error);
-    return res.status(error.status || 500).json({ status: false, message: error.message || 'Échec de sauvegarde RH.' });
-  }
-}
-
 router.post('/workers/:id/delete', async (req,res) => {
   try {
     if (!ObjectId.isValid(req.params.id)) return res.status(400).json({status:false,message:'Invalid worker ID.'});
