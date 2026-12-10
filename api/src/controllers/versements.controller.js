@@ -329,7 +329,7 @@ exports.adjustInitial = async (req,res) => {
       versement_initial_adjusted_at:at
     }});
     if (!saleResult.matchedCount) throw new Error('Linked sale could not be updated.');
-    const event={type:'initial_adjustment',amount:delta,previous_amount:oldInitial,new_amount:nextInitial,remaining:nextRemaining,method:String(current.initial_method||'cash'),at,by:actor(req)};
+    const event={type:'initial_adjustment',amount:delta,previous_amount:oldInitial,new_amount:nextInitial,remaining:nextRemaining,reason:String(req.body?.reason||'').trim().slice(0,300),method:String(current.initial_method||'cash'),at,by:actor(req)};
     const saved=await collection.updateOne({_id:id,status:'adjusting_initial'},{
       $set:{status:'pending',initial_amount:nextInitial,initial_recorded_amount:nextInitial,remaining:nextRemaining,initial_adjusted_at:at,updated_at:at},
       $push:{history:event}
