@@ -9,10 +9,14 @@ const expected = `SamarinaPOS v${assetStamp}`;
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const checks = [
   ['frontend-v2/core/app.js', 'installAdminRecordCrudController(root'],
-  ['frontend-v2/core/app.js', './admin-record-crud-controller.js'],
+  ['frontend-v2/core/app.js', './admin-record-crud-controller.js?v=independent-submit-20261210c'],
+  ['frontend-v2/core/app.js', './api.js?v=admin-record-crud-independent-20261210c'],
+  ['frontend-v2/core/app.js', 'admin-record-editor-20261210c'],
   ['frontend-v2/core/admin-record-crud-controller.js', 'root.addEventListener(\'submit\''],
   ['frontend-v2/core/admin-record-crud-controller.js', 'event.stopImmediatePropagation()'],
   ['frontend-v2/core/admin-record-crud-controller.js', 'await persist(kind, id, body)'],
+  ['frontend-v2/core/admin-record-crud-controller.js', 'button?.dataset.saveTask'],
+  ['frontend-v2/core/admin-record-crud-controller.js', 'after 15 seconds'],
   ['frontend-v2/core/hr.js', "adminRecordCrudEditorHtml('employee',selected)"],
   ['frontend-v2/core/hr.js', 'export function closeHRWorkerEditor()'],
   ['frontend-v2/core/app.js', 'cleanupHRState,closeHRWorkerEditor'],
