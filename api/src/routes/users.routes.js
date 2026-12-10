@@ -100,7 +100,8 @@ async function persistAdminUser(req, res) {
   try {
     if (!userController.checkPermission('user', 'write', req.user)) return res.status(403).json({ status: false, message: 'Accès refusé pour gérer les utilisateurs.' });
     const body = { ...(req.body || {}), ...(req.params.id ? { id: req.params.id } : {}) };
-    const record = await saveAdminUser({ ...req, body });
+    req.body = body;
+    const record = await saveAdminUser(req);
     return res.status(req.params.id ? 200 : 201).json({ status: true, data: record, message: req.params.id ? 'Compte utilisateur modifié.' : 'Compte utilisateur créé.' });
   } catch (error) {
     console.error('[admin records] user persistence failed:', error);

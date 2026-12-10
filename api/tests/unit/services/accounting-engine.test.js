@@ -827,6 +827,27 @@ describe('selected-day drawer cash and receivable totals', () => {
     });
     expect(result.cashExpected).toBe(215);
   });
+  test('negative F2 cash difference is subtracted from expected cash without absolute-value conversion', () => {
+    const result = calculateDailyClose({
+      cashDataComplete: true,
+      cash: { cashSales: 10000, cashSaleModifications: -4000, cashVersements: 0, cashCreditCollections: 0, cashExpenses: 0, cashAdvances: 0, cashBonuses: 0, cashRefunds: 0 },
+    });
+    expect(result.cashExpected).toBe(6000);
+  });
+
+  test('positive and zero F2 cash differences retain their signed meaning', () => {
+    const positive = calculateDailyClose({
+      cashDataComplete: true,
+      cash: { cashSales: 10000, cashSaleModifications: 4000, cashVersements: 0, cashCreditCollections: 0, cashExpenses: 0, cashAdvances: 0, cashBonuses: 0, cashRefunds: 0 },
+    });
+    const zero = calculateDailyClose({
+      cashDataComplete: true,
+      cash: { cashSales: 10000, cashSaleModifications: 0, cashVersements: 0, cashCreditCollections: 0, cashExpenses: 0, cashAdvances: 0, cashBonuses: 0, cashRefunds: 0 },
+    });
+    expect(positive.cashExpected).toBe(14000);
+    expect(zero.cashExpected).toBe(10000);
+  });
+
 
   test('credit remaining includes only sales and versements created on the selected date', () => {
     const result = reconstructOutstandingAsOf({

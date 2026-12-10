@@ -211,7 +211,8 @@ router.get('/workers', async (req,res) => {
 async function persistHrResource(req, res, kind) {
   try {
     const body = { ...(req.body || {}), ...(req.params.id ? { id: req.params.id } : {}) };
-    const record = kind === 'vendor' ? await saveAdminVendor({ ...req, body }) : await saveAdminEmployee({ ...req, body });
+    req.body = body;
+    const record = kind === 'vendor' ? await saveAdminVendor(req) : await saveAdminEmployee(req);
     return res.status(req.params.id ? 200 : 201).json({ status: true, data: record,
       message: kind === 'vendor' ? (req.params.id ? 'Vendeur modifié.' : 'Vendeur créé.') : (req.params.id ? 'Employé modifié.' : 'Employé créé.') });
   } catch (error) {
