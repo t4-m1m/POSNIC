@@ -58,7 +58,7 @@ function recordActive(value) {
 
 async function saveAdminVendor(req) {
   const body = req.body || {};
-  const { license, username, userId, workers, branches, branchId, branch } = await resolveHrScope(req);
+  const { license, username, userId, workers, branches, branchId, branch, workerBranchFilter } = await resolveHrScope(req);
   const id = String(body.id || '').trim();
   const name = String(body.name || '').trim();
   if (!name) fail('Le nom complet est obligatoire.');
