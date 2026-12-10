@@ -27,94 +27,118 @@ const date = (value, label) => {
 };
 const after = result => result && Object.prototype.hasOwnProperty.call(result, 'value') ? result.value : result;
 
-async function persistWorkerRecord(req) {
-  const body = req.body || {};
-  const kind = String(body.kind || '').toLowerCase();
-  if (!['vendor', 'employee'].includes(kind)) fail('Type de fiche inconnu.');
+async function resolveHrScope(req) {
   const { license, branchId: activeBranch, username, userId } = req.hrContext || {};
   if (!license) fail('Contexte boutique introuvable.', 400);
   const db = await BaseModel.getDb();
   const workers = db.collection('hr_workers');
   const branches = db.collection('branches');
+  let branchId = oid(activeBranch) || oid(req.body?.branch_id);
+  let branch = branchId ? await branches.findOne({ _id: branchId, license }, { maxTimeMS: 2500 }) : null;
+  if (branchId && !branch) fail('Agence active introuvable.', 404);
+  if (!branchId) {
+    const choices = await branches.find({ license }, { maxTimeMS: 2500 }).project({ _id: 1, cashier_names: 1 }).limit(2).toArray();
+    if (choices.length > 1) fail('Sélectionnez une agence avant d’enregistrer cette fiche.', 400);
+    if (choices.length === 1) { branch = choices[0]; branchId = branch._id; }
+  }
+  return { license, username: String(username || 'system'), userId, db, workers, branches, branchId, branch };
+}
+
+function recordActive(value) {
+  return value !== false && ![false, 'false', 0, '0'].includes(value);
+}
+
+async function saveAdminVendor(req) {
+  const body = req.body || {};
+  const { license, username, userId, workers, branches, branchId, branch } = await resolveHrScope(req);
   const id = String(body.id || '').trim();
   const name = String(body.name || '').trim();
   if (!name) fail('Le nom complet est obligatoire.');
   if (name.length > 160) fail('Le nom est trop long.');
-
-  let branchId = oid(activeBranch) || oid(body.branch_id);
-  let branch = branchId ? await branches.findOne({ _id: branchId, license }, { maxTimeMS: 1800 }) : null;
-  if (branchId && !branch) fail('Agence active introuvable.', 404);
-  if (!branchId) {
-    const choices = await branches.find({ license }).project({ _id: 1, cashier_names: 1 }).limit(2).toArray();
-    if (choices.length > 1) fail('Sélectionnez une agence avant d’enregistrer cette fiche.', 400);
-    if (choices.length === 1) { branch = choices[0]; branchId = branch._id; }
-  }
   const now = new Date();
   const fields = {
     name,
-    job_title: String(body.job_title || (kind === 'vendor' ? 'Vendeur' : '')).trim().slice(0, 80),
+    job_title: String(body.job_title || 'Vendeur').trim().slice(0, 80),
     phone: String(body.phone || '').trim().slice(0, 60),
-    active: body.active !== false && ![false, 'false', 0, '0'].includes(body.active),
+    badge_color: String(body.badge_color || '#2563eb').slice(0, 32),
+    active: recordActive(body.active),
     updated_at: now,
-    updated_by_name: String(username || 'system'),
+    updated_by_name: username,
   };
-  if (kind === 'vendor') {
-    fields.badge_color = String(body.badge_color || '#2563eb').slice(0, 32);
-  } else {
-    fields.monthly_salary = amount(body.monthly_salary, 'Salaire mensuel');
-    fields.hourly_rate = amount(body.hourly_rate, 'Taux horaire');
-    fields.start_date = date(body.start_date, 'Date d’embauche');
-    fields.notes = String(body.notes || '').trim().slice(0, 2000);
-  }
 
-  // Existing records are updated in place by their original Mongo ID. Only
-  // fields belonging to this form are changed; payroll history and all other
-  // stored fields remain untouched.
   if (id && !id.startsWith('legacy-cashier:')) {
-    if (!ObjectId.isValid(id)) fail('Identifiant de fiche invalide.');
+    if (!ObjectId.isValid(id)) fail('Identifiant vendeur invalide.');
     const saved = after(await workers.findOneAndUpdate(
       { _id: new ObjectId(id), license, deleted: { $ne: true } },
       { $set: fields },
-      { returnDocument: 'after', maxTimeMS: 3500 }
+      { returnDocument: 'after', maxTimeMS: 4000 }
     ));
-    if (!saved) fail('Fiche introuvable. Rechargez la liste et réessayez.', 404);
+    if (!saved) fail('Vendeur introuvable. Rechargez la liste et réessayez.', 404);
     return { ...saved, _id: String(saved._id), ...(saved.branch_id ? { branch_id: String(saved.branch_id) } : {}) };
   }
 
-  // Legacy cashier-name rows are virtual records in branches.cashier_names.
-  // Convert one into a real editable vendor without deleting historical data.
   if (id.startsWith('legacy-cashier:')) {
-    if (kind !== 'vendor' || !branchId || !branch) fail('Vendeur historique introuvable.', 404);
+    if (!branchId || !branch) fail('Vendeur historique introuvable.', 404);
     let oldName;
     try { oldName = decodeURIComponent(id.slice('legacy-cashier:'.length)).trim(); }
     catch (_) { fail('Identifiant vendeur historique invalide.'); }
     const names = Array.isArray(branch.cashier_names) ? branch.cashier_names.map(v => String(v || '').trim()).filter(Boolean) : [];
     const index = names.findIndex(v => v.toLocaleLowerCase('fr') === oldName.toLocaleLowerCase('fr'));
     if (index < 0) fail('Vendeur historique introuvable.', 404);
-    const record = {
-      ...fields, license, branch_id: branchId,
-      monthly_salary: 0, hourly_rate: 0, notes: '',
-      start_date: now, created_at: now, created_by: userId, created_by_name: String(username || 'system'),
-    };
-    const inserted = await workers.insertOne(record, { maxTimeMS: 3500 });
+    const record = { ...fields, license, branch_id: branchId, monthly_salary: 0, hourly_rate: 0, notes: '', start_date: now,
+      created_at: now, created_by: userId, created_by_name: username };
+    const inserted = await workers.insertOne(record, { maxTimeMS: 4000 });
     if (!inserted.insertedId) fail('La base n’a pas confirmé la création du vendeur.', 500);
     names.splice(index, 1);
-    await branches.updateOne({ _id: branchId, license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 1800 }).catch(error => {
-      // The new vendor record is already safely stored; keep the legacy name
-      // if the compatibility-list update fails rather than undoing the record.
-      console.warn('[instant admin save] legacy cashier mirror sync:', error.message);
-    });
+    await branches.updateOne({ _id: branchId, license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 2500 });
     return { ...record, _id: String(inserted.insertedId), branch_id: String(branchId) };
   }
 
-  const record = {
-    ...fields, license,
-    ...(branchId ? { branch_id: branchId } : {}),
-    created_at: now, created_by: userId, created_by_name: String(username || 'system'),
-    ...(kind === 'vendor' ? { monthly_salary: 0, hourly_rate: 0, notes: '', start_date: now } : {}),
+  const record = { ...fields, license, ...(branchId ? { branch_id: branchId } : {}),
+    monthly_salary: 0, hourly_rate: 0, notes: '', start_date: now,
+    created_at: now, created_by: userId, created_by_name: username };
+  const inserted = await workers.insertOne(record, { maxTimeMS: 4000 });
+  if (!inserted.insertedId) fail('La base n’a pas confirmé la création du vendeur.', 500);
+  return { ...record, _id: String(inserted.insertedId), ...(branchId ? { branch_id: String(branchId) } : {}) };
+}
+
+async function saveAdminEmployee(req) {
+  const body = req.body || {};
+  const { license, username, userId, workers, branchId } = await resolveHrScope(req);
+  const id = String(body.id || '').trim();
+  const name = String(body.name || '').trim();
+  if (!name) fail('Le nom complet est obligatoire.');
+  if (name.length > 160) fail('Le nom est trop long.');
+  const monthlySalary = amount(body.monthly_salary, 'Salaire mensuel');
+  const hourlyRate = amount(body.hourly_rate, 'Taux horaire');
+  const startDate = date(body.start_date, 'Date d’embauche');
+  const now = new Date();
+  const fields = {
+    name,
+    job_title: String(body.job_title || '').trim().slice(0, 80),
+    phone: String(body.phone || '').trim().slice(0, 60),
+    monthly_salary: monthlySalary,
+    hourly_rate: hourlyRate,
+    start_date: startDate,
+    active: recordActive(body.active),
+    notes: String(body.notes || '').trim().slice(0, 2000),
+    updated_at: now,
+    updated_by_name: username,
   };
-  const inserted = await workers.insertOne(record, { maxTimeMS: 3500 });
-  if (!inserted.insertedId) fail('La base n’a pas confirmé la création de la fiche.', 500);
+  if (id) {
+    if (!ObjectId.isValid(id)) fail('Identifiant employé invalide.');
+    const saved = after(await workers.findOneAndUpdate(
+      { _id: new ObjectId(id), license, ...(branchId ? { branch_id: branchId } : {}), deleted: { $ne: true } },
+      { $set: fields },
+      { returnDocument: 'after', maxTimeMS: 4000 }
+    ));
+    if (!saved) fail('Employé introuvable dans cette agence.', 404);
+    return { ...saved, _id: String(saved._id), ...(saved.branch_id ? { branch_id: String(saved.branch_id) } : {}) };
+  }
+  const record = { ...fields, license, ...(branchId ? { branch_id: branchId } : {}),
+    created_at: now, created_by: userId, created_by_name: username };
+  const inserted = await workers.insertOne(record, { maxTimeMS: 4000 });
+  if (!inserted.insertedId) fail('La base n’a pas confirmé la création de l’employé.', 500);
   return { ...record, _id: String(inserted.insertedId), ...(branchId ? { branch_id: String(branchId) } : {}) };
 }
 
@@ -250,8 +274,6 @@ async function persistUserRecord(req) {
 }
 
 
-function saveAdminVendor(req) { req.body = { ...(req.body || {}), kind: 'vendor' }; return persistWorkerRecord(req); }
-function saveAdminEmployee(req) { req.body = { ...(req.body || {}), kind: 'employee' }; return persistWorkerRecord(req); }
 function saveAdminUser(req) { return persistUserRecord(req); }
 module.exports = { saveAdminVendor, saveAdminEmployee, saveAdminUser };
 
