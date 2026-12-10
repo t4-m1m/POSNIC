@@ -2035,6 +2035,80 @@ describe('SalesService', () => {
         })
       );
     });
+    test('later-day same-total F2 Cash-to-Credit resplit applies to the original ticket date', async () => {
+      const originalDate = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const transactionCollection = {
+        findOne: jest.fn().mockResolvedValue({ sale_id: SALE_ID }),
+        updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
+      };
+      BaseModel.getDb.mockResolvedValue({ collection: jest.fn(() => transactionCollection) });
+      const fakeSaleDoc = {
+        _id: SALE_ID, items: [], changes: [], sales_id: 'INV000002',
+        sales_total: 3000, total: 3000, date: originalDate,
+        cashregister_id: 'old-register-session',
+        payment_status: 'Paid', payment_pending: 0, paid_amount: 3000,
+        multi_payment: { Cash: 3000 },
+        sale_original_snapshot: {
+          date: originalDate, sales_total: 3000, total: 3000,
+          multi_payment: { Cash: 3000 }, payment_mode: 'Cash',
+          payment_status: 'Paid', payment_pending: 0, partial_balance: 3000, paid_amount: 3000,
+        },
+        set: jest.fn(),
+      };
+      salesRepository.getById.mockResolvedValue(fakeSaleDoc);
+      salesRepository.save.mockResolvedValue({ _id: SALE_ID });
+      const result = await salesService.processSale(
+        makeSaleData({
+          sales_total: '3000',
+          payment_mode: 'Cash',
+          multi_payment: { Cash: 2000 },
+          payment_status: 'Partialy Paid',
+          payment_pending: '1000',
+          partial_check: 'true',
+          partial_balance: '2000',
+          paid_amount: 2000,
+          unpaid: 'false',
+          register_id: 'old-register-session',
+          preserve_existing_payment: true,
+          edit_payment_repartition_only: true,
+          edit_adjustment_payments: { Cash: -1000, Credit: 1000 },
+          edit_adjustment_credit_amount: 1000,
+        }),
+        SALE_ID, 'Edit', makeContext()
+      );
+      expect(result.status).toBe(true);
+      const saved = fakeSaleDoc.set.mock.calls[0][0];
+      expect(saved.sale_original_snapshot).toMatchObject({
+        date: originalDate,
+        multi_payment: { Cash: 2000, Credit: 1000 },
+        payment_status: 'Partialy Paid',
+        payment_pending: 1000,
+        partial_balance: 2000,
+        paid_amount: 2000,
+      });
+      expect(saved.last_edit_adjustment).toMatchObject({
+        amount: 0, signed_amount: 0, is_payment_repartition_only: true,
+        sale_date: originalDate,
+      });
+      expect(saved.edit_adjustment_history).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          event_type: 'payment_repartition',
+          payment_breakdown: { Cash: -1000, Credit: 1000 },
+          sale_date: originalDate,
+          is_payment_repartition_only: true,
+        }),
+      ]));
+      expect(mockRegisterRepositoryInstance.updateSaleRegisterEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          saleId: SALE_ID,
+          registerData: expect.objectContaining({
+            date: originalDate,
+            register_amount: 2000,
+            multi_payment: { Cash: 2000, Credit: 1000 },
+          }),
+        })
+      );
+    });
   });
 
   // ── processSale – transaction/partial payment ─────────────────────────────

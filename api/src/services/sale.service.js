@@ -1464,7 +1464,20 @@ const processSale = async (
     const repartitionOldPayments = existingSale?.sale_original_snapshot?.multi_payment ||
       existingSale?.multi_payment || existingSale?.payment_details || existingSale?.payment_breakdown || {};
     const repartitionNewPayments = data.multi_payment && typeof data.multi_payment === 'object'
-      ? data.multi_payment : {};
+      ? { ...data.multi_payment } : {};
+    // Older V2 F2 clients omitted Credit from multi_payment and sent it only as
+    // a signed edit delta. Rebuild it from the authoritative receivable, then
+    // persist the complete allocation on the original sale date.
+    if (isEarlierDatePaymentRepartition) {
+      const credit = round2(Math.max(0, Number(paymentPending) || 0), 2);
+      if (credit > 0.009) repartitionNewPayments.Credit = credit;
+      else delete repartitionNewPayments.Credit;
+      data.multi_payment = { ...repartitionNewPayments };
+      const methods = Object.entries(repartitionNewPayments)
+        .filter(([, value]) => Number(value) > 0.009)
+        .map(([method]) => method);
+      if (methods.length) data.payment_mode = methods.join(',');
+    }
     const repartitionPaymentDelta = {};
     if (id !== '' && isEarlierDatePaymentRepartition) {
       const tenderNames = new Set([...Object.keys(repartitionOldPayments || {}), ...Object.keys(repartitionNewPayments || {})]);
