@@ -19,13 +19,16 @@ export const put=(path,body)=>api(path,{method:'PUT',body});
 export const patch=(path,body)=>api(path,{method:'PATCH',body});
 export const del=(path,body)=>api(path,{method:'DELETE',body});
 
-// Unified direct writes are used by vendor, employee and user editors.
+// Independent admin-record CRUD contract: POST creates; PUT updates an existing ID.
+// The editor never falls back to the legacy HR/user save endpoints.
 export async function saveAdminRecord(kind,id,body){
  const resource=String(kind||'').trim().toLowerCase();
  if(!['vendor','employee','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
  const recordId=String(id||body?.id||'').trim();
- const payload={...(body||{}),id:recordId};
- const result=await api('admin-save-v2/'+resource,{method:'POST',body:payload,timeout:15000});
+ const payload={...(body||{})};
+ delete payload.id;
+ const path='admin-records/'+resource+(recordId?'/'+encodeURIComponent(recordId):'');
+ const result=await api(path,{method:recordId?'PUT':'POST',body:payload,timeout:20000});
  const record=result?.record||result?.data||result;
  const savedId=String(record?._id||record?.id||result?.id||'').trim();
  if(!savedId)throw new Error(result?.message||'Le serveur n’a pas confirmé la sauvegarde en base.');
