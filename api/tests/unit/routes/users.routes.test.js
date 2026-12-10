@@ -17,6 +17,12 @@ jest.mock('../../../src/controllers/users.controller', () => {
   return controller;
 });
 
+jest.mock('../../../src/services/admin-records.service', () => ({
+  saveAdminUser: jest.fn(async () => ({ _id: '507f1f77bcf86cd799439011', username: 'test-user' })),
+  saveAdminVendor: jest.fn(),
+  saveAdminEmployee: jest.fn(),
+}));
+
 jest.mock('../../../src/middleware/auth', () => ({
   protect: jest.fn((req, res, next) => next()),
   checkPermission: jest.fn(() => (req, res, next) => next()),
@@ -44,13 +50,33 @@ describe('users.routes', () => {
     expect(routes.some((route) => route.path === '/instant-save' && route.methods.post)).toBe(false);
   });
 
-  test('admin record routes send protected create and update through the new persistence service', () => {
+  test('dedicated admin user resource routes acknowledge create and update through persistence service', async () => {
+    const { saveAdminUser } = require('../../../src/services/admin-records.service');
+    const userController = require('../../../src/controllers/users.controller');
+    userController.checkPermission.mockReturnValue(true);
     const routes = router.stack.filter((layer) => layer.route).map((layer) => layer.route);
-    const createRoute = routes.find((route) => route.path === '/' && route.methods.post);
-    const updateRoute = routes.find((route) => route.path === '/:id' && (route.methods.put || route.methods.patch));
-    expect(createRoute.stack[0].handle.toString()).toContain('saveAdminUser');
-    expect(updateRoute.stack.filter((layer) => layer.method === 'put' || layer.method === 'patch')
-      .every((layer) => layer.handle.toString().includes('saveAdminUser'))).toBe(true);
+    const createRoute = routes.find((route) => route.path === '/admin-records' && route.methods.post);
+    const updateRoute = routes.find((route) => route.path === '/admin-records/:id' && route.methods.put);
+    const makeResponse = () => ({
+      code: null,
+      payload: null,
+      status(code) { this.code = code; return this; },
+      json(payload) { this.payload = payload; return this; },
+    });
+
+    const createResponse = makeResponse();
+    await createRoute.stack[0].handle({ body: { username: 'test-user' }, params: {}, user: {} }, createResponse);
+    expect(saveAdminUser).toHaveBeenCalledTimes(1);
+    expect(createResponse.code).toBe(201);
+    expect(createResponse.payload.status).toBe(true);
+    expect(createResponse.payload.data._id).toBe('507f1f77bcf86cd799439011');
+
+    const updateResponse = makeResponse();
+    await updateRoute.stack[0].handle({ body: { username: 'test-user' }, params: { id: '507f1f77bcf86cd799439011' }, user: {} }, updateResponse);
+    expect(saveAdminUser).toHaveBeenCalledTimes(2);
+    expect(saveAdminUser.mock.calls[1][0].body.id).toBe('507f1f77bcf86cd799439011');
+    expect(updateResponse.code).toBe(200);
+    expect(updateResponse.payload.status).toBe(true);
   });
 
   test('keeps legacy user routes available', () => {

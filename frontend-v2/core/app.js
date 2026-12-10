@@ -1684,14 +1684,11 @@ root.addEventListener('submit',async e=>{const form=e.target;if(!form.matches('f
  state.adminVendors=null;state.adminUsers=null;
  markSaveConfirmed();toast(id?'Vendeur modifié et sauvegardé.':'Vendeur créé et sauvegardé.','success');await render();
 }else if(form.id==='admin-user-form'){
- const id=String(fd.get('id')||'');
  const branchAccess=Array.isArray(state.editUserBranchData)&&state.editUserBranchData.length?state.editUserBranchData.map(branch=>({...branch,branch_id:idString(branch.branch_id||branch.id)})):null;
- const branchId=idString(branchAccess?.[0]?.branch_id||state.editUserBranchId||state.user?.branch_id||state.user?.branch?._id||state.user?.default_branch_id||state.user?.branch_access?.[0]?.branch_id||'');
+ const branchId=idString(state.editUserBranchId||state.user?.branch_id||state.user?.branch?._id||state.user?.default_branch_id||state.user?.branch_access?.[0]?.branch_id||branchAccess?.[0]?.branch_id||'');
  const role=String(fd.get('role')||'cashier').toLowerCase(),active=fd.get('activate')==='on',newPassword=String(fd.get('password')||'');
  const currentBranch=state.user?.branch||{};
- // Existing accounts keep their exact branch associations unless the editor explicitly supplies a replacement.
- const branchAssignment=branchAccess?.length?{branch_id:branchId,branch_data:branchAccess}:(!id&&branchId?{branch_id:branchId,branch_data:[{branch_id:branchId,branch_name:String(state.user?.branch_name||currentBranch.branch_name||currentBranch.name||'Boutique'),branch_image:String(currentBranch.logo||currentBranch.branch_image||'store.png')}]}:{});
- const body={id,username:String(fd.get('username')||'').trim(),firstname:String(fd.get('firstname')||'').trim(),lastname:String(fd.get('lastname')||'').trim(),email:String(fd.get('email')||'').trim(),role,usertype:role,activate:active,user_status:active?'active':'inactive',...branchAssignment};
+ const body={id:String(fd.get('id')||''),username:String(fd.get('username')||'').trim(),firstname:String(fd.get('firstname')||'').trim(),lastname:String(fd.get('lastname')||'').trim(),email:String(fd.get('email')||'').trim(),role,usertype:role,activate:active,user_status:active?'active':'inactive',...(branchId?{branch_id:branchId,branch_data:branchAccess||[{branch_id:branchId,branch_name:String(state.user?.branch_name||currentBranch.branch_name||currentBranch.name||'Boutique'),branch_image:String(currentBranch.logo||currentBranch.branch_image||'store.png')}]}:{})};
  if(newPassword)body.password=newPassword;
  if(!body.username||!body.firstname||!body.email)throw new Error('Identifiant, prénom et e-mail obligatoires.');
  if(!body.id&&!body.password)throw new Error('Un mot de passe est obligatoire pour créer un compte.');
