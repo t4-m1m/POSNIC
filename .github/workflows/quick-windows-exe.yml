@@ -47,7 +47,7 @@ jobs:
             Write-Host "Creating immutable release tag $tag at the current branch commit."
             git tag $tag $env:GITHUB_SHA
             git push origin "refs/tags/$tag"
-            if ($LASTEXITCODE -ne 0) { throw "Could not create the V4.0.5 release tag $tag." }
+            if ($LASTEXITCODE -ne 0) { throw "Could not create the V4.0.6 release tag $tag." }
           } else {
             Write-Host "Using existing protected tag $tag; building current branch commit $env:GITHUB_SHA without moving the tag."
           }
