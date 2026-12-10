@@ -27,7 +27,7 @@ export async function saveAdminRecord(kind,id,body){
  const recordId=String(id||body?.id||'').trim();
  const payload={...(body||{})};
  delete payload.id;
- const path='admin-records/'+resource+(recordId?'/'+encodeURIComponent(recordId):'');
+ const path='admin-record-crud/'+resource+(recordId?'/'+encodeURIComponent(recordId):'');
  const result=await api(path,{method:recordId?'PUT':'POST',body:payload,timeout:20000});
  const record=result?.record||result?.data||result;
  const savedId=String(record?._id||record?.id||result?.id||'').trim();
