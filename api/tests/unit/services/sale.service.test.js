@@ -2059,6 +2059,7 @@ describe('SalesService', () => {
       salesRepository.save.mockResolvedValue({ _id: SALE_ID });
       const result = await salesService.processSale(
         makeSaleData({
+          items: [makeItemPayload({ item_quantity: '30', item_price_total: '100' })],
           sales_total: '3000',
           payment_mode: 'Cash',
           multi_payment: { Cash: 2000 },
