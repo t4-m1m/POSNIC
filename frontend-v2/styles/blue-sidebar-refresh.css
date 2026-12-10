@@ -141,3 +141,36 @@
 }
 #app .products-workspace #product-results .pos-card-visual .smart-product-badge>b{color:#244D70!important}
 #app .products-workspace #product-results .pos-card-visual .smart-product-badge>small{color:#64819A!important}
+
+
+/* SamarinaPOS V2 — cobalt navigation refresh: restore the requested clear blue icon language. */
+.rail .nav .nav-primary .ico,.rail .rail-bottom>button .ico{
+  background:linear-gradient(145deg,#F1F7FF 0%,#E2EFFF 100%)!important;
+  border:1px solid #CFE2F8!important;
+  color:#176BC0!important;
+  box-shadow:0 1px 3px rgba(24,83,139,.07)!important;
+}
+.rail .nav .nav-primary.active .ico,.rail .rail-bottom>button.active .ico{
+  background:linear-gradient(145deg,#2F83D8 0%,#145FAF 100%)!important;
+  border:1px solid #145FAF!important;
+  color:#FFFFFF!important;
+  box-shadow:0 3px 9px rgba(28,105,185,.24)!important;
+}
+.rail .nav .nav-primary.active,.rail .rail-bottom>button.active{
+  background:#EAF4FF!important;
+  border-color:#D4E8FC!important;
+  color:#145B9D!important;
+  box-shadow:inset 3px 0 0 #2879C9!important;
+}
+.rail .nav .nav-primary:hover .ico,.rail .rail-bottom>button:hover .ico{
+  background:#DDEEFF!important;
+  border-color:#BBD8F5!important;
+  color:#155FA9!important;
+}
+.rail .nav .nav-icon,.rail .rail-bottom .nav-icon{
+  stroke-width:2.15!important;
+}
+.rail .nav .nav-primary:focus-visible,.rail .rail-bottom>button:focus-visible{
+  outline:2px solid #8FC2F0!important;
+  outline-offset:2px!important;
+}
