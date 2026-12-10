@@ -1,13 +1,13 @@
 import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.62';
-import{api,get,post,put,patch,persistAdminRecord}from'./api.js?v=admin-record-crud-independent-20261210a';
-import{installAdminRecordCrudController}from'./admin-record-crud-controller.js?v=independent-submit-20261210b';
+import{api,get,post,put,patch,persistAdminRecord}from'./api.js?v=admin-record-crud-independent-20261210c';
+import{installAdminRecordCrudController}from'./admin-record-crud-controller.js?v=independent-submit-20261210c';
 import{state,basket,money,total,subtotal}from'./store.js';
 import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=admin-shortcuts-20261210';
 import{installKeyboard}from'./keyboard.js';
 import{renderHR,handleHRAction,handleHRSubmit,cleanupHRState,closeHRWorkerEditor}from'./hr.js?v=hr-admin-record-crud-20261210a';
 import{toast}from'./toast.js';
 import{receiptSaleDate,receiptSaleNumber,moveReceiptElement,receiptAmountDue,buildVariantCombinations}from'./receipt-designer.mjs?v=2.0.0-rebrand.38';
-async function getAdminRecordCrudEditorHtml(kind,record={}){const module=await import('./admin-record-crud-editor.js');return module.adminRecordCrudEditorHtml(kind,record);}
+async function getAdminRecordCrudEditorHtml(kind,record={}){const module=await import('./admin-record-crud-editor.js?v=admin-record-editor-20261210c');return module.adminRecordCrudEditorHtml(kind,record);}
 // Restore yesterday's compact, non-hovering cashier card presentation.
 (function installLegacyCashierCardStyle(){
  if(document.getElementById('samarina-v2-visual-fixes'))return;
