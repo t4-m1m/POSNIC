@@ -9,7 +9,7 @@ jest.mock('bcryptjs', () => ({ hash: jest.fn().mockResolvedValue('test-hash') })
 
 const { ObjectId } = require('mongodb');
 const BaseModel = require('../../../src/models/base.model');
-const { saveHrRecord, saveUserRecord } = require('../../../src/services/instant-admin-save.service');
+const { saveAdminVendor, saveAdminEmployee, saveAdminUser } = require('../../../src/services/admin-records.service');
 
 const license = new ObjectId('64f9a1c2e3b4d5e6f7000099');
 const branchId = new ObjectId('64f9a1c2e3b4d5e6f7000098');
@@ -44,9 +44,9 @@ describe('instant admin record persistence', () => {
   });
 
   test('creates a vendor with one insert and returns its database ID', async () => {
-    const record = await saveHrRecord({
+    const record = await saveAdminVendor({
       hrContext: { license, branchId, username: 'admin', userId },
-      body: { kind: 'vendor', name: 'Sara', phone: '0550000000', active: true },
+      body: { name: 'Sara', phone: '0550000000', active: true },
     });
     expect(workers.insertOne).toHaveBeenCalledTimes(1);
     expect(record._id).toBe(String(workerId));
@@ -56,9 +56,9 @@ describe('instant admin record persistence', () => {
   test('updates an existing employee in place and leaves unrelated payroll fields untouched', async () => {
     const saved = { _id: workerId, name: 'Sara Updated', monthly_salary: 45000, payroll_history: [{ period: '2026-11', paid: 45000 }] };
     workers.findOneAndUpdate.mockResolvedValue({ value: saved });
-    const record = await saveHrRecord({
+    const record = await saveAdminEmployee({
       hrContext: { license, branchId, username: 'admin', userId },
-      body: { kind: 'employee', id: String(workerId), name: 'Sara Updated', monthly_salary: 45000, hourly_rate: 0, start_date: '2026-12-01', active: true },
+      body: { id: String(workerId), name: 'Sara Updated', monthly_salary: 45000, hourly_rate: 0, start_date: '2026-12-01', active: true },
     });
     const update = workers.findOneAndUpdate.mock.calls[0][1].$set;
     expect(update).not.toHaveProperty('payroll_history');
@@ -67,7 +67,7 @@ describe('instant admin record persistence', () => {
   });
 
   test('creates a user without using the legacy user model pipeline', async () => {
-    const record = await saveUserRecord({
+    const record = await saveAdminUser({
       user: { username: 'admin', plan: { name: 'premium' } },
       tenantContext: { licenseId: license, branchId },
       body: { username: 'cashier01', firstname: 'Sara', lastname: 'Amrani', email: 'sara@example.com', password: 'secret123', role: 'cashier', branch_id: String(branchId) },
@@ -81,7 +81,7 @@ describe('instant admin record persistence', () => {
   test('updates a user in place without requiring or replacing the existing password', async () => {
     const saved = { _id: userId, username: 'cashier01', email: 'sara@example.com', password: 'old-hash' };
     users.findOneAndUpdate.mockResolvedValue({ value: saved });
-    const record = await saveUserRecord({
+    const record = await saveAdminUser({
       user: { username: 'admin' },
       tenantContext: { licenseId: license },
       body: { id: String(userId), username: 'cashier01', firstname: 'Sara', lastname: 'Amrani', email: 'sara@example.com', role: 'cashier', activate: true },

@@ -27,7 +27,7 @@ const date = (value, label) => {
 };
 const after = result => result && Object.prototype.hasOwnProperty.call(result, 'value') ? result.value : result;
 
-async function saveHrRecord(req) {
+async function persistWorkerRecord(req) {
   const body = req.body || {};
   const kind = String(body.kind || '').toLowerCase();
   if (!['vendor', 'employee'].includes(kind)) fail('Type de fiche inconnu.');
@@ -118,7 +118,7 @@ async function saveHrRecord(req) {
   return { ...record, _id: String(inserted.insertedId), ...(branchId ? { branch_id: String(branchId) } : {}) };
 }
 
-async function saveUserRecord(req) {
+async function persistUserRecord(req) {
   const body = req.body || {};
   const id = String(body.id || '').trim();
   if (id && !ObjectId.isValid(id)) fail('Identifiant utilisateur invalide.');
@@ -249,4 +249,9 @@ async function saveUserRecord(req) {
   return output;
 }
 
-module.exports = { saveHrRecord, saveUserRecord };
+
+function saveAdminVendor(req) { req.body = { ...(req.body || {}), kind: 'vendor' }; return persistWorkerRecord(req); }
+function saveAdminEmployee(req) { req.body = { ...(req.body || {}), kind: 'employee' }; return persistWorkerRecord(req); }
+function saveAdminUser(req) { return persistUserRecord(req); }
+module.exports = { saveAdminVendor, saveAdminEmployee, saveAdminUser };
+

@@ -72,7 +72,8 @@ export async function handleHRSubmit(form,fd,api,toast){
   if(!body.name)throw new Error('Le nom complet est obligatoire.');
   if(!Number.isFinite(body.monthly_salary)||body.monthly_salary<0)throw new Error('Le salaire mensuel doit être un montant positif ou nul.');
   if(!Number.isFinite(body.hourly_rate)||body.hourly_rate<0)throw new Error('Le taux horaire doit être un montant positif ou nul.');
-  const saved=await api.request('hr/admin-records/instant-save',{method:'POST',body:{...body,id,kind:'employee'},timeout:8000});
+  const endpoint=id?'hr/admin-records/employees/'+encodeURIComponent(id):'hr/admin-records/employees';
+  const saved=await api.request(endpoint,{method:id?'PUT':'POST',body,timeout:15000});
   if(!saved||!(saved._id||saved.id))
    throw new Error(saved?.message||'La base n’a pas confirmé la sauvegarde de l’employé.');
   state.edit=null;

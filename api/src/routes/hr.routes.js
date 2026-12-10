@@ -2,7 +2,7 @@ const express = require('express');
 const { ObjectId } = require('mongodb');
 const { protect } = require('../middleware/auth');
 const BaseModel = require('../models/base.model');
-const { saveHrRecord } = require('../services/instant-admin-save.service');
+const { saveAdminVendor, saveAdminEmployee } = require('../services/admin-records.service');
 
 const router = express.Router();
 router.use(protect);
@@ -207,24 +207,22 @@ router.get('/workers', async (req,res) => {
     res.json({status:true,data:rows.map(w=>({...w,_id:String(w._id)}))});
   } catch(e) { sendError(res,e); }
 });
-// One low-latency save endpoint for Vendors and RH Employees.
-router.post('/admin-records/instant-save', async (req, res) => {
+// Dedicated resource APIs: POST creates and PUT updates by immutable record ID.
+async function persistHrResource(req, res, kind) {
   try {
-    const body = req.body || {};
-    const record = await saveHrRecord(req);
-    const isUpdate = !!body.id && !String(body.id).startsWith('legacy-cashier:');
-    return res.status(isUpdate ? 200 : 201).json({
-      status: true,
-      data: record,
-      message: body.kind === 'vendor'
-        ? (isUpdate ? 'Vendeur modifié.' : 'Vendeur créé.')
-        : (isUpdate ? 'Employé modifié.' : 'Employé créé.'),
-    });
+    const body = { ...(req.body || {}), ...(req.params.id ? { id: req.params.id } : {}) };
+    const record = kind === 'vendor' ? await saveAdminVendor({ ...req, body }) : await saveAdminEmployee({ ...req, body });
+    return res.status(req.params.id ? 200 : 201).json({ status: true, data: record,
+      message: kind === 'vendor' ? (req.params.id ? 'Vendeur modifié.' : 'Vendeur créé.') : (req.params.id ? 'Employé modifié.' : 'Employé créé.') });
   } catch (error) {
-    console.error('[instant HR save] failed:', error);
+    console.error('[admin records] HR persistence failed:', error);
     return res.status(error.status || 500).json({ status: false, message: error.message || 'Échec de sauvegarde RH.' });
   }
-});
+}
+router.post('/admin-records/vendors', (req,res) => persistHrResource(req,res,'vendor'));
+router.put('/admin-records/vendors/:id', (req,res) => persistHrResource(req,res,'vendor'));
+router.post('/admin-records/employees', (req,res) => persistHrResource(req,res,'employee'));
+router.put('/admin-records/employees/:id', (req,res) => persistHrResource(req,res,'employee'));
 
 router.post('/workers/:id/delete', async (req,res) => {
   try {

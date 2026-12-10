@@ -3,7 +3,7 @@ const express = require('express');
 const { demoGuard } = require('../config/demo-mode');
 const router = express.Router();
 const userController = require('../controllers/users.controller');
-const { saveUserRecord } = require('../services/instant-admin-save.service');
+const { saveAdminUser } = require('../services/admin-records.service');
 const { protect } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const { ObjectId } = require('mongodb');
@@ -95,17 +95,20 @@ router.get('/verify-token', protect, (req, res) => {
 // Protected routes (require authentication)
 router.use(protect);
 
-// One V2 save contract for both creating and editing user records.
-router.post('/instant-save', async (req, res) => {
+// Dedicated account resource API: POST creates and PUT updates by immutable ID.
+async function persistAdminUser(req, res) {
   try {
     if (!userController.checkPermission('user', 'write', req.user)) return res.status(403).json({ status: false, message: 'Accès refusé pour gérer les utilisateurs.' });
-    const record = await saveUserRecord(req);
-    return res.status(200).json({ status: true, data: record, message: req.body?.id ? 'Compte utilisateur modifié.' : 'Compte utilisateur créé.' });
+    const body = { ...(req.body || {}), ...(req.params.id ? { id: req.params.id } : {}) };
+    const record = await saveAdminUser({ ...req, body });
+    return res.status(req.params.id ? 200 : 201).json({ status: true, data: record, message: req.params.id ? 'Compte utilisateur modifié.' : 'Compte utilisateur créé.' });
   } catch (error) {
-    console.error('[instant user save] failed:', error);
+    console.error('[admin records] user persistence failed:', error);
     return res.status(error.status || 500).json({ status: false, message: error.message || 'Échec de sauvegarde utilisateur.' });
   }
-});
+}
+router.post('/admin-records', (req,res) => persistAdminUser(req,res));
+router.put('/admin-records/:id', (req,res) => persistAdminUser(req,res));
 
 // Legacy branch selection endpoints (require auth but not admin)
 router.get('/userBranchSelection', bindController(userController.userBranchSelection));
