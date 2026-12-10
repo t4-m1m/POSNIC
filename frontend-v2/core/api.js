@@ -9,7 +9,7 @@ export async function api(path,{method='GET',body,timeout=DEFAULT_TIMEOUT,header
   const response=await fetch(path.startsWith('/api/')?path:'/api/'+path,{method:requestMethod,credentials:'same-origin',cache:'no-store',headers:requestHeaders,body:body===undefined?undefined:JSON.stringify(body),signal:controller.signal});
   const nextCsrf=response.headers.get('X-CSRF-TOKEN');if(nextCsrf)csrfToken=nextCsrf;
   const type=response.headers.get('content-type')||'';const payload=type.includes('json')?await response.json():await response.text();
-  if(!response.ok||payload?.type==='error'||payload?.success===false)throw new Error(payload?.message||payload?.error?.message||response.statusText||'Erreur API');
+  if(!response.ok||payload?.type==='error'||payload?.success===false||payload?.status===false)throw new Error(payload?.message||payload?.error?.message||response.statusText||'Erreur API');
   return payload?.data!==undefined?payload.data:payload;
  } catch(error){if(error.name==='AbortError')throw new Error('Le serveur ne répond pas après '+Math.round(requestTimeout/1000)+' s.');throw error;}finally{clearTimeout(timer);}
 }
@@ -24,7 +24,7 @@ export async function saveAdminRecord(kind,id,body){
  const resource=String(kind||'').trim().toLowerCase();
  if(!['vendor','employee','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
  const recordId=String(id||'').trim();
- const result=await api('admin-records/'+resource+(recordId?'/'+encodeURIComponent(recordId):''),{method:recordId?'PUT':'POST',body,timeout:12000});
+ const result=await api('admin-records/'+resource+(recordId?'/'+encodeURIComponent(recordId):''),{method:recordId?'PUT':'POST',body,timeout:25000});
  const record=result?.record||result?.data||result;
  const savedId=String(record?._id||record?.id||result?.id||'').trim();
  if(!savedId)throw new Error(result?.message||'Le serveur n’a pas confirmé la sauvegarde en base.');
