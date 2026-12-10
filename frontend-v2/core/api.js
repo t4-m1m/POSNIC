@@ -21,7 +21,7 @@ export const del=(path,body)=>api(path,{method:'DELETE',body});
 
 // Independent admin-record CRUD contract: POST creates; PUT updates an existing ID.
 // The editor never falls back to the legacy HR/user save endpoints.
-export async function saveAdminRecord(kind,id,body){
+export async function persistAdminRecord(kind,id,body){
  const resource=String(kind||'').trim().toLowerCase();
  if(!['vendor','employee','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
  const recordId=String(id||body?.id||'').trim();
