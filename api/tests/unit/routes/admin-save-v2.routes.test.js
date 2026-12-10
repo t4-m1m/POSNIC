@@ -18,6 +18,7 @@ function matches(doc, filter = {}) {
       if ('$exists' in value && (actual !== undefined) !== value.$exists) return false;
       if ('$ne' in value && equal(actual, value.$ne)) return false;
       if ('$in' in value && !value.$in.some(item => equal(actual, item))) return false;
+      if ('$regex' in value && !(new RegExp(value.$regex, value.$options || '')).test(String(actual ?? ''))) return false;
       return true;
     }
     return equal(actual, value);
@@ -105,6 +106,26 @@ describe('independent admin-save-v2 direct persistence path', () => {
     expect(updatedResponse.payload.data._id).toBe(id);
     expect(updatedResponse.payload.data.name).toBe(kind === 'vendor' ? 'Vendeur B' : 'Employé B');
     expect(db.stores.hr_workers).toHaveLength(1);
+  });
+  test('rejects duplicate vendor names without inserting another row', async () => {
+    db.stores.hr_workers.push({ _id:new ObjectId(), license, branch_id:branchId, name:'Vendeur Existant', deleted:false });
+    const res=response();
+    await handler()(request(db,'vendor',{name:'vendeur existant',active:true}),res);
+    expect(res.statusCode).toBe(409);
+    expect(res.payload.success).toBe(false);
+    expect(db.stores.hr_workers).toHaveLength(1);
+  });
+  test('allows a vendor to keep its own name while rejecting a collision on rename', async () => {
+    const first={_id:new ObjectId(),license,branch_id:branchId,name:'Vendeur A',active:true};
+    const second={_id:new ObjectId(),license,branch_id:branchId,name:'Vendeur B',active:true};
+    db.stores.hr_workers.push(first,second);
+    const same=response();
+    await handler()(request(db,'vendor',{id:String(first._id),name:'Vendeur A',active:true}),same);
+    expect(same.statusCode).toBe(200);
+    const collision=response();
+    await handler()(request(db,'vendor',{id:String(first._id),name:'Vendeur B',active:true}),collision);
+    expect(collision.statusCode).toBe(409);
+    expect(db.stores.hr_workers).toHaveLength(2);
   });
   test('uses the branch supplied by the settings form when session context is absent', async () => {
     const res = response();

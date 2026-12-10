@@ -103,6 +103,14 @@ async function saveWorker(ctx, kind, body, user) {
   const scope = ctx.branchId
     ? (ctx.branchCount === 1 ? { $or: [{ branch_id: ctx.branchId }, { branch_id: { $exists: false } }] } : { branch_id: ctx.branchId })
     : { branch_id: { $exists: false } };
+  if (isVendor) {
+    if (id && !id.startsWith('legacy-cashier:') && !ObjectId.isValid(id)) fail('Identifiant vendeur invalide.');
+    const existing = await col.find({ license: ctx.license, ...scope, deleted: { $ne: true } })
+      .project({ _id: 1, name: 1 }).toArray();
+    const normalizeName = value => String(value || '').normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('fr');
+    const duplicate = existing.find(row => normalizeName(row.name) === normalizeName(name) && String(row._id) !== id);
+    if (duplicate) fail('Un vendeur portant ce nom existe déjà dans cette agence.', 409);
+  }
   if (id && !id.startsWith('legacy-cashier:')) {
     if (!ObjectId.isValid(id)) fail('Identifiant de fiche invalide.');
     const filter = { _id: new ObjectId(id), license: ctx.license, ...scope, deleted: { $ne: true } };

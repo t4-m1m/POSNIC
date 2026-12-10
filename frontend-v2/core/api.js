@@ -19,15 +19,13 @@ export const put=(path,body)=>api(path,{method:'PUT',body});
 export const patch=(path,body)=>api(path,{method:'PATCH',body});
 export const del=(path,body)=>api(path,{method:'DELETE',body});
 
-// Independent direct writes are limited to Paramètres > Vendeurs & Utilisateurs.
-// Employee payroll records keep their established HR persistence route.
+// Independent direct writes are used only by Paramètres > Vendeurs & Utilisateurs.
 export async function saveAdminRecord(kind,id,body){
  const resource=String(kind||'').trim().toLowerCase();
- if(!['vendor','employee','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
+ if(!['vendor','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
  const recordId=String(id||body?.id||'').trim();
  const payload={...(body||{}),id:recordId};
- const endpoint=resource==='employee'?'admin-records/employee':'admin-save-v2/'+resource;
- const result=await api(endpoint,{method:'POST',body:payload,timeout:15000});
+ const result=await api('admin-save-v2/'+resource,{method:'POST',body:payload,timeout:15000});
  const record=result?.record||result?.data||result;
  const savedId=String(record?._id||record?.id||result?.id||'').trim();
  if(!savedId)throw new Error(result?.message||'Le serveur n’a pas confirmé la sauvegarde en base.');
