@@ -5,6 +5,7 @@ const controller = require('../controllers/versements.controller');
 router.use(protect);
 router.get('/', controller.list);
 router.post('/', controller.create);
+router.post('/:id/adjust-initial', controller.adjustInitial);
 router.post('/:id/settle', controller.settle);
 router.post('/:id/update', controller.updatePending);
 router.post('/:id/cancel', controller.cancel);
