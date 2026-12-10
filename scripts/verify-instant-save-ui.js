@@ -42,6 +42,7 @@ const checks = [
   ['api/tests/unit/routes/admin-save-v2.routes.test.js', 'rebuilds permission grants when an existing user role changes'],
   ['api/src/routes/admin-save-v2.routes.js', "ctx.db.collection('hr_workers')"],
   ['api/src/controllers/versements.controller.js', 'exports.adjustInitial = async (req,res) => {'],
+  ['api/src/controllers/versements.controller.js', "reason:String(req.body?.reason||'').trim().slice(0,300)"],
   ['api/src/routes/versements.routes.js', "router.post('/:id/adjust-initial', controller.adjustInitial)"],
   ['frontend-v2/core/app.js', "action==='versement-adjust-initial'"],
   ['frontend-v2/core/app.js', "form.id==='versement-initial-adjust-form'"],
