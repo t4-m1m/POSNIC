@@ -3,7 +3,7 @@ import{api,get,post,put,patch,saveAdminRecord}from'./api.js?v=admin-records-unif
 import{state,basket,money,total,subtotal}from'./store.js';
 import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=admin-shortcuts-20261210';
 import{installKeyboard}from'./keyboard.js';
-import{renderHR,handleHRAction,handleHRSubmit,cleanupHRState,closeHRWorkerEditor}from'./hr.js?v=admin-records-unified-20261210a';
+import{renderHR,handleHRAction,handleHRSubmit,cleanupHRState,closeHRWorkerEditor}from'./hr.js?v=hr-editor-close-20261210b';
 import{toast}from'./toast.js';
 import{receiptSaleDate,receiptSaleNumber,moveReceiptElement,receiptAmountDue,buildVariantCombinations}from'./receipt-designer.mjs?v=2.0.0-rebrand.38';
 async function getAdminRecordEditorHtml(kind,record={}){const module=await import('./admin-record-editor.js');return module.adminRecordEditorHtml(kind,record);}
