@@ -19,10 +19,10 @@ export const put=(path,body)=>api(path,{method:'PUT',body});
 export const patch=(path,body)=>api(path,{method:'PATCH',body});
 export const del=(path,body)=>api(path,{method:'DELETE',body});
 
-// Independent direct writes are used only by Paramètres > Vendeurs & Utilisateurs.
+// Unified direct writes are used by vendor, employee and user editors.
 export async function saveAdminRecord(kind,id,body){
  const resource=String(kind||'').trim().toLowerCase();
- if(!['vendor','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
+ if(!['vendor','employee','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
  const recordId=String(id||body?.id||'').trim();
  const payload={...(body||{}),id:recordId};
  const result=await api('admin-save-v2/'+resource,{method:'POST',body:payload,timeout:15000});

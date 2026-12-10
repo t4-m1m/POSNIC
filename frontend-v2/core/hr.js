@@ -72,11 +72,9 @@ export async function handleHRSubmit(form,fd,api,toast){
   if(!body.name)throw new Error('Le nom complet est obligatoire.');
   if(!Number.isFinite(body.monthly_salary)||body.monthly_salary<0)throw new Error('Le salaire mensuel doit être un montant positif ou nul.');
   if(!Number.isFinite(body.hourly_rate)||body.hourly_rate<0)throw new Error('Le taux horaire doit être un montant positif ou nul.');
-  const saved=id
-   ?await api.put('hr/workers/'+encodeURIComponent(id),body)
-   :await api.post('hr/workers/create',body);
-  if(saved?.status===false||saved?.success===false||saved?.data?.status===false||saved?.data?.success===false)
-   throw new Error(saved?.message||saved?.data?.message||'L’employé n’a pas été enregistré.');
+  const saved=await api.saveAdminRecord('employee',id,body);
+  if(!saved||!(saved._id||saved.id))
+   throw new Error(saved?.message||'Le serveur n’a pas confirmé l’enregistrement de l’employé.');
   state.edit=null;
   state.workerEditorOpen=false;
   toast(id?'Fiche employé mise à jour.':'Nouvel employé créé avec succès.','success');

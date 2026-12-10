@@ -40,11 +40,15 @@ async function context(req, kind) {
   const licenseId = objectId(req.tenantContext?.licenseId || req.session?.licenseId ||
     req.session?.license || user.license || user.license_id || BaseModel.license);
   if (!licenseId) fail('Boutique introuvable dans la session. Reconnectez-vous.', 400);
-  if (!req.db || typeof req.db.collection !== 'function') fail('Connexion à la base indisponible. Réessayez.', 503);
+  let database = req.db;
+  if (!database || typeof database.collection !== 'function') {
+    try { database = await BaseModel.getDb(); } catch (_) { database = null; }
+  }
+  if (!database || typeof database.collection !== 'function') fail('Connexion à la base indisponible. Réessayez.', 503);
   let branchId = objectId(req.tenantContext?.branchId || req.session?.selectedBranchId ||
     req.session?.branch_id || req.body?.branch_id || user.branch_id || user.default_branch_id ||
     user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch);
-  const branches = req.db.collection('branches');
+  const branches = database.collection('branches');
   if (!branchId && kind !== 'user') {
     const choices = await branches.find({ license: licenseId }).project({ _id: 1 }).limit(2).toArray();
     if (choices.length === 1) branchId = choices[0]._id;
@@ -57,7 +61,7 @@ async function context(req, kind) {
     branchCount = await branches.countDocuments({ license: licenseId }, { maxTimeMS: 3000 });
   }
   return {
-    db: req.db, license: licenseId, branchId, branchCount,
+    db: database, license: licenseId, branchId, branchCount,
     actor: clean(user.username || user.name || user.email || 'system', 100),
     actorId: objectId(user._id || user.id),
   };
@@ -107,7 +111,7 @@ async function saveWorker(ctx, kind, body, user) {
     if (id && !id.startsWith('legacy-cashier:') && !ObjectId.isValid(id)) fail('Identifiant vendeur invalide.');
     const existing = await col.find({ license: ctx.license, ...scope, deleted: { $ne: true } })
       .project({ _id: 1, name: 1 }).toArray();
-    const normalizeName = value => String(value || '').normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('fr');
+    const normalizeName = value => String(value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr');
     const duplicate = existing.find(row => normalizeName(row.name) === normalizeName(name) && String(row._id) !== id);
     if (duplicate) fail('Un vendeur portant ce nom existe déjà dans cette agence.', 409);
   }
@@ -269,7 +273,7 @@ router.post('/:kind', async (req, res) => {
   const started = Date.now();
   const kind = String(req.params.kind || '').toLowerCase();
   try {
-    if (!['vendor','user'].includes(kind)) fail('Cette sauvegarde indépendante est réservée aux vendeurs et utilisateurs des Paramètres.', 404);
+    if (!['vendor','employee','user'].includes(kind)) fail('Cette sauvegarde indépendante est réservée aux vendeurs, employés et utilisateurs.', 404);
     if (!canWrite(req.user, kind)) fail('Accès refusé pour gérer cette fiche.', 403);
     const ctx = await context(req, kind);
     const body = req.body || {};

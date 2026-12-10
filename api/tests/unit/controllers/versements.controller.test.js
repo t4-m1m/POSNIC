@@ -172,3 +172,53 @@ describe('Versements interrupted settlement recovery', () => {
     expect(h.res.json.mock.calls[0][0].data[0].status).toBe('pending');
   });
 });
+
+
+describe('Versement settlement initial-deposit correction', () => {
+  test('adds an omitted initial deposit before settling only the true remaining balance', async () => {
+    const row = {
+      _id: new ObjectId('507f1f77bcf86cd799439033'), sale_key: 'F6-ADJUST-0001', sale_object_id: SALE_ID,
+      branch_id: new ObjectId(BRANCH), status: 'pending', sale_total: 8000,
+      initial_amount: 3000, initial_recorded_amount: 3000, initial_method: 'cash', remaining: 5000,
+      history: [{ type: 'initial', amount: 3000, method: 'cash' }],
+    };
+    const sale = { _id: SALE_ID, sales_id: 'F6-ADJUST-0001', versement_checkout: {}, items: [] };
+    const versements = {
+      findOne: jest.fn(async () => row),
+      updateOne: jest.fn(async (filter, update) => {
+        Object.assign(row, update.$set || {});
+        if (update.$push?.history) row.history.push(update.$push.history);
+        return { modifiedCount: 1 };
+      }),
+    };
+    const sales = {
+      findOne: jest.fn(async () => sale),
+      updateOne: jest.fn(async (filter, update) => { Object.assign(sale, update.$set || {}); return { matchedCount: 1, modifiedCount: 1 }; }),
+    };
+    const db = { collection: jest.fn(name => name === 'sale_versements' ? versements : sales) };
+    const req = { db, params: { id: String(row._id) }, body: { method: 'cash', additional_initial_amount: 1000 }, tenantContext: { branchId: BRANCH }, user: { username: 'Cashier' } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    await controller.settle(req, res);
+    expect(res.status).not.toHaveBeenCalledWith(400);
+    expect(row.initial_amount).toBe(4000);
+    expect(row.initial_recorded_amount).toBe(4000);
+    expect(row.remaining).toBe(0);
+    expect(row.status).toBe('settled');
+    expect(row.history.map(event => event.type)).toEqual(['initial', 'initial_adjustment', 'settlement']);
+    expect(row.settlement.amount).toBe(4000);
+    expect(sale.versement_initial_amount).toBe(4000);
+    expect(sale.versement_settlement_amount).toBe(4000);
+    expect(sale.paid_amount).toBe(8000);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({additional_initial_amount:1000,initial_amount:4000,amount:4000});
+  });
+  test('rejects an additional initial deposit greater than the unpaid balance', async () => {
+    const row = { _id: new ObjectId('507f1f77bcf86cd799439034'), status: 'pending', remaining: 5000, initial_amount: 3000, initial_recorded_amount: 3000 };
+    const versements = { findOne: jest.fn(async () => row), updateOne: jest.fn() };
+    const db = { collection: jest.fn(() => versements) };
+    const req = { db, params: { id: String(row._id) }, body: { method: 'cash', additional_initial_amount: 6000 }, tenantContext: { branchId: BRANCH }, user: {} };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    await controller.settle(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(versements.updateOne).not.toHaveBeenCalled();
+  });
+});

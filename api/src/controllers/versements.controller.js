@@ -39,7 +39,7 @@ async function recoverSettlingVersement(db, collection, current) {
         settlement: { amount, method, settled_at: settledAt, recorded_by: by, ...(registerId ? { register_id: registerId } : {}) },
       },
       ...(!hasHistory ? { $push: { history: { type: 'settlement', amount, method, at: settledAt, by } } } : {}),
-      $unset: { settlement_started_at: '', settlement_started_by: '', settlement_started_method: '', settlement_started_amount: '', settlement_started_register_id: '' },
+      $unset: { settlement_started_at: '', settlement_started_by: '', settlement_started_method: '', settlement_started_amount: '', settlement_started_register_id: '', settlement_started_additional_initial_amount: '' },
     });
     return true;
   }
@@ -305,13 +305,21 @@ exports.settle = async (req,res) => {
     const current = await collection.findOne({_id:id});
     if (!current) return fail(res,404,'Versement not found.');
     if (current.status !== 'pending') return fail(res,409,'This versement is already settled or cancelled.');
-    const amount = money(current.remaining), settledAt = new Date();
+    const rawAdditionalInitial = Number(req.body?.additional_initial_amount ?? 0);
+    if (!Number.isFinite(rawAdditionalInitial) || rawAdditionalInitial < 0) return fail(res,400,'The additional initial deposit must be a non-negative amount.');
+    const additionalInitialAmount = money(rawAdditionalInitial);
+    if (additionalInitialAmount > money(current.remaining) + 0.009) return fail(res,400,'The additional initial deposit cannot exceed the remaining balance.');
+    const initialAmount = money(Number(current.initial_recorded_amount ?? current.initial_amount ?? 0) + additionalInitialAmount);
+    const remainingAfterInitialAdjustment = money(Math.max(0, Number(current.remaining || 0) - additionalInitialAmount));
+    const amount = remainingAfterInitialAdjustment, settledAt = new Date();
     const registerId = String(req.body?.register_id || req.session?.cashregister_id || req.session?.register_id || req.user?.cashregister_id || '').trim();
     const register = ObjectId.isValid(registerId) ? new ObjectId(registerId) : null;
     const saleFilter = current.sale_object_id ? {_id:current.sale_object_id} : {$or:[{sales_id:current.sale_key},{sale_id:current.sale_key}]};
     const sale = await db.collection('sales').findOne(saleFilter);
     if (!sale) return fail(res,409,'The linked sale is missing; settlement was not recorded.');
-    const claimed = await collection.updateOne({_id:id,status:'pending',remaining:current.remaining},{$set:{status:'settling',settlement_started_at:settledAt,settlement_started_by:actor(req),settlement_started_method:method,settlement_started_amount:amount,...(register?{settlement_started_register_id:register}:{})}});
+    const claimUpdate = {$set:{status:'settling',remaining:remainingAfterInitialAdjustment,initial_amount:initialAmount,initial_recorded_amount:initialAmount,settlement_started_at:settledAt,settlement_started_by:actor(req),settlement_started_method:method,settlement_started_amount:amount,settlement_started_additional_initial_amount:additionalInitialAmount,...(register?{settlement_started_register_id:register}:{})}};
+    if (additionalInitialAmount > 0) claimUpdate.$push = {history:{type:'initial_adjustment',amount:additionalInitialAmount,method:String(current.initial_method||'cash'),at:settledAt,by:actor(req)}};
+    const claimed = await collection.updateOne({_id:id,status:'pending',remaining:current.remaining},claimUpdate);
     if (!claimed.modifiedCount) return fail(res,409,'This versement was already updated. Refresh the register.');
     try {
       const saleUpdate = {
@@ -319,7 +327,7 @@ exports.settle = async (req,res) => {
         payment_mode:method, payment_status:'Paid', payment_pending:0, partial_check:'false',
         partial_balance:0, paid_amount:money(current.sale_total),
         versement_settlement_amount:amount,
-        versement_initial_amount:money(current.initial_recorded_amount ?? current.initial_amount),
+        versement_initial_amount:initialAmount,
         versement_initial_method:current.initial_method
       };
       if (register) saleUpdate.versement_settlement_register_id=register;
@@ -337,7 +345,7 @@ exports.settle = async (req,res) => {
       console.error('[versements] settlement commit',error);
       return fail(res,500,'Settlement is being recovered. Refresh the register and retry.');
     }
-    return res.json({type:'success',message:'Versement settled and linked sale posted to sales history.',data:{id:String(id),sale_id:String(sale._id),sales_id:sale.sales_id,amount,method,settled_at:settledAt}});
+    return res.json({type:'success',message:'Versement settled and linked sale posted to sales history.',data:{id:String(id),sale_id:String(sale._id),sales_id:sale.sales_id,amount,additional_initial_amount:additionalInitialAmount,initial_amount:initialAmount,method,settled_at:settledAt}});
   } catch(e) { console.error('[versements] settle',e); return fail(res,500,'Unable to settle versement.'); }
 };
 

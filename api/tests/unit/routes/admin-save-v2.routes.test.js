@@ -1,12 +1,13 @@
 'use strict';
 jest.mock('../../../src/middleware/auth', () => ({ protect: (req, res, next) => next() }));
-jest.mock('../../../src/models/base.model', () => ({ license: null, currentBranch: null }));
+jest.mock('../../../src/models/base.model', () => ({ license: null, currentBranch: null, getDb: jest.fn() }));
 jest.mock('../../../src/controllers/users.controller', () => ({ checkPermission: jest.fn(() => true) }));
 jest.mock('bcryptjs', () => ({ hash: jest.fn(async value => 'hashed:' + value) }));
 
 const { ObjectId } = require('mongodb');
 const router = require('../../../src/routes/admin-save-v2.routes');
 const userController = require('../../../src/controllers/users.controller');
+const BaseModel = require('../../../src/models/base.model');
 
 function equal(a, b) { return String(a) === String(b); }
 function matches(doc, filter = {}) {
@@ -134,11 +135,28 @@ describe('independent admin-save-v2 direct persistence path', () => {
     expect(res.statusCode).toBe(201);
     expect(String(db.stores.hr_workers[0].branch_id)).toBe(String(branchId));
   });
-  test('rejects employee writes on the settings-only independent endpoint', async () => {
+  test('creates and updates employees through the same confirmed persistence endpoint', async () => {
+    const created = response();
+    await handler()(request(db,'employee',{name:'Employé A',monthly_salary:42000,hourly_rate:200,start_date:'2026-12-01',active:true}),created);
+    expect(created.statusCode).toBe(201);
+    expect(created.payload.success).toBe(true);
+    const id = created.payload.data._id;
+    const updated = response();
+    await handler()(request(db,'employee',{id,name:'Employé B',monthly_salary:45000,hourly_rate:210,start_date:'2026-12-01',active:true}),updated);
+    expect(updated.statusCode).toBe(200);
+    expect(updated.payload.data._id).toBe(id);
+    expect(updated.payload.data.name).toBe('Employé B');
+    expect(db.stores.hr_workers).toHaveLength(1);
+  });
+  test('falls back to the tenant BaseModel database when request middleware has no req.db', async () => {
+    BaseModel.getDb.mockResolvedValue(db);
+    const req = request(db,'vendor',{name:'Vendeur sans req.db',active:true});
+    delete req.db;
     const res = response();
-    await handler()(request(db,'employee',{name:'Employé hors périmètre'}),res);
-    expect(res.statusCode).toBe(404);
-    expect(db.stores.hr_workers).toHaveLength(0);
+    await handler()(req,res);
+    expect(res.statusCode).toBe(201);
+    expect(res.payload.data.name).toBe('Vendeur sans req.db');
+    expect(BaseModel.getDb).toHaveBeenCalledTimes(1);
   });
   test('creates a user with a hashed password and branch membership', async () => {
     const res = response();
