@@ -7,9 +7,7 @@ jest.mock('../../../src/models/base.model',()=>({
 }));
 jest.mock('../../../src/controllers/users.controller',()=>({checkPermission:jest.fn(()=>true)}));
 jest.mock('../../../src/services/admin-records.service',()=>({
-  saveAdminVendor:jest.fn(async()=>({_id:'507f1f77bcf86cd799439021',name:'Vendor'})),
-  saveAdminEmployee:jest.fn(async()=>({_id:'507f1f77bcf86cd799439022',name:'Employee'})),
-  saveAdminUser:jest.fn(async()=>({_id:'507f1f77bcf86cd799439023',username:'user'}))
+  saveAdminRecord:jest.fn(async(_req,kind)=>({_id:kind==='vendor'?'507f1f77bcf86cd799439021':kind==='employee'?'507f1f77bcf86cd799439022':'507f1f77bcf86cd799439023',name:kind}))
 }));
 const router=require('../../../src/routes/admin-records.routes');
 const makeResponse=()=>({statusCode:200,payload:null,status(code){this.statusCode=code;return this;},json(payload){this.payload=payload;return this;}});

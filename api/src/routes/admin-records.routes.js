@@ -4,7 +4,7 @@ const { ObjectId } = require('mongodb');
 const { protect } = require('../middleware/auth');
 const BaseModel = require('../models/base.model');
 const userController = require('../controllers/users.controller');
-const { saveAdminVendor, saveAdminEmployee, saveAdminUser } = require('../services/admin-records.service');
+const { saveAdminRecord } = require('../services/admin-records.service');
 
 const router = express.Router();
 router.use(protect);
@@ -52,8 +52,7 @@ async function persist(req,res,kind,id) {
       if(license)req.tenantContext={...(req.tenantContext||{}),licenseId:license};
     }
     req.body={...(req.body||{}),...(id?{id}: {})};
-    const save=kind==='vendor'?saveAdminVendor:kind==='employee'?saveAdminEmployee:saveAdminUser;
-    const record=await save(req);
+    const record=await saveAdminRecord(req,kind);
     const recordId=String(record?._id||record?.id||'');
     if(!recordId)throw Object.assign(new Error('La base n’a pas retourné l’identifiant du document enregistré.'),{status:500});
     return res.status(id?200:201).json({success:true,status:true,id:recordId,data:record,message:id?'Fiche modifiée et confirmée en base.':'Fiche créée et confirmée en base.'});
