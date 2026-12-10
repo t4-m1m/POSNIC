@@ -220,10 +220,6 @@ async function persistHrResource(req, res, kind) {
     return res.status(error.status || 500).json({ status: false, message: error.message || 'Échec de sauvegarde RH.' });
   }
 }
-router.post('/admin-records/vendors', (req,res) => persistHrResource(req,res,'vendor'));
-router.put('/admin-records/vendors/:id', (req,res) => persistHrResource(req,res,'vendor'));
-router.post('/admin-records/employees', (req,res) => persistHrResource(req,res,'employee'));
-router.put('/admin-records/employees/:id', (req,res) => persistHrResource(req,res,'employee'));
 
 router.post('/workers/:id/delete', async (req,res) => {
   try {

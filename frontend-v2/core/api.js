@@ -18,3 +18,15 @@ export const post=(path,body)=>api(path,{method:'POST',body});
 export const put=(path,body)=>api(path,{method:'PUT',body});
 export const patch=(path,body)=>api(path,{method:'PATCH',body});
 export const del=(path,body)=>api(path,{method:'DELETE',body});
+
+// One acknowledged save contract for all administrative records.
+export async function saveAdminRecord(kind,id,body){
+ const resource=String(kind||'').trim().toLowerCase();
+ if(!['vendor','employee','user'].includes(resource))throw new Error('Type de fiche administrative invalide.');
+ const recordId=String(id||'').trim();
+ const result=await api('admin-records/'+resource+(recordId?'/'+encodeURIComponent(recordId):''),{method:recordId?'PUT':'POST',body,timeout:12000});
+ const record=result?.record||result?.data||result;
+ const savedId=String(record?._id||record?.id||result?.id||'').trim();
+ if(!savedId)throw new Error(result?.message||'Le serveur n’a pas confirmé la sauvegarde en base.');
+ return record;
+}

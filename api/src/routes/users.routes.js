@@ -108,8 +108,6 @@ async function persistAdminUser(req, res) {
     return res.status(error.status || 500).json({ status: false, message: error.message || 'Échec de sauvegarde utilisateur.' });
   }
 }
-router.post('/admin-records', (req,res) => persistAdminUser(req,res));
-router.put('/admin-records/:id', (req,res) => persistAdminUser(req,res));
 
 // Legacy branch selection endpoints (require auth but not admin)
 router.get('/userBranchSelection', bindController(userController.userBranchSelection));
