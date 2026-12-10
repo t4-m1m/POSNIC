@@ -18,4 +18,11 @@ for (const relative of required) {
     throw new Error('[frontend] Required POSNIC Next / Samarina Companion asset is missing: ' + relative);
   }
 }
-console.log('[frontend] POSNIC Next renderer and untouched Samarina Companion assets are ready.');
+const indexPath = path.join(root, 'frontend-v2/index.html');
+const run = process.env.GITHUB_RUN_NUMBER || 'local';
+const version = require(path.join(root, 'package.json')).version;
+const buildStamp = `SamarinaPOS v${version}-build-${run}-instant-admin-save`;
+let html = fs.readFileSync(indexPath, 'utf8');
+html = html.replace(/SamarinaPOS v[0-9.]+-build-[^"' ]+/g, buildStamp);
+fs.writeFileSync(indexPath, html, 'utf8');
+console.log('[frontend] POSNIC Next renderer and Companion assets ready; stamped ' + buildStamp);

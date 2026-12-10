@@ -142,6 +142,9 @@ jobs:
       - name: Prepare bundled app resources
         run: npm run prepare:bundle
 
+      - name: Verify the packaged V2 instant-save UI is this exact build
+        run: node scripts/verify-instant-save-ui.js
+
       - name: Build Windows installer only
         run: npx electron-builder --win nsis --x64 --publish never --config.compression=normal --config.win.verifyUpdateCodeSignature=false
 
