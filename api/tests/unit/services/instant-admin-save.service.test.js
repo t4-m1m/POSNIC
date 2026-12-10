@@ -50,18 +50,18 @@ describe('instant admin record persistence', () => {
     });
     expect(workers.insertOne).toHaveBeenCalledTimes(1);
     expect(record._id).toBe(String(workerId));
-    expect(record).toMatchObject({ name: 'Sara', license, branch_id: branchId, monthly_salary: 0 });
+    expect(record).toMatchObject({ name: 'Sara', license, branch_id: String(branchId), monthly_salary: 0 });
   });
 
   test('updates an existing employee in place and leaves unrelated payroll fields untouched', async () => {
-    const saved = { _id: workerId, name: 'Sara Updated', monthly_salary: 45000, notes: 'keep payroll notes' };
+    const saved = { _id: workerId, name: 'Sara Updated', monthly_salary: 45000, payroll_history: [{ period: '2026-11', paid: 45000 }] };
     workers.findOneAndUpdate.mockResolvedValue({ value: saved });
     const record = await saveHrRecord({
       hrContext: { license, branchId, username: 'admin', userId },
       body: { kind: 'employee', id: String(workerId), name: 'Sara Updated', monthly_salary: 45000, hourly_rate: 0, start_date: '2026-12-01', active: true },
     });
     const update = workers.findOneAndUpdate.mock.calls[0][1].$set;
-    expect(update).not.toHaveProperty('notes');
+    expect(update).not.toHaveProperty('payroll_history');
     expect(workers.insertOne).not.toHaveBeenCalled();
     expect(record._id).toBe(String(workerId));
   });
