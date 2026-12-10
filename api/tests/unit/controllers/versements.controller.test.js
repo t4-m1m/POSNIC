@@ -222,3 +222,41 @@ describe('Versement settlement initial-deposit correction', () => {
     expect(versements.updateOne).not.toHaveBeenCalled();
   });
 });
+
+
+describe('Versement initial deposit adjustment in either direction', () => {
+  async function runAdjustment(nextInitial) {
+    const row={_id:new ObjectId('507f1f77bcf86cd799439045'),sale_key:'F6-ADJUST-BIDIR',sale_object_id:SALE_ID,branch_id:new ObjectId(BRANCH),status:'pending',sale_total:10000,initial_amount:3000,initial_recorded_amount:3000,initial_method:'cash',remaining:7000,history:[{type:'initial',amount:3000,method:'cash'}]};
+    const sale={_id:SALE_ID,sales_id:'F6-ADJUST-BIDIR',versement_checkout:{},paid_amount:3000,payment_pending:7000};
+    const versements={
+      findOne:jest.fn(async()=>row),
+      updateOne:jest.fn(async(filter,update)=>{if(filter.status&&row.status!==filter.status)return {modifiedCount:0};Object.assign(row,update.$set||{});if(update.$push?.history)row.history.push(update.$push.history);return {modifiedCount:1};})
+    };
+    const sales={findOne:jest.fn(async()=>sale),updateOne:jest.fn(async(filter,update)=>{Object.assign(sale,update.$set||{});return {matchedCount:1,modifiedCount:1};})};
+    const db={collection:jest.fn(name=>name==='sale_versements'?versements:sales)};
+    const req={db,params:{id:String(row._id)},body:{initial_amount:nextInitial,reason:'Cashier correction'},tenantContext:{branchId:BRANCH},user:{username:'Cashier'}};
+    const res={status:jest.fn().mockReturnThis(),json:jest.fn()};
+    await controller.adjustInitial(req,res);
+    return {row,sale,res};
+  }
+  test('increases an under-recorded initial deposit and reduces the remaining balance',async()=>{
+    const {row,sale,res}=await runAdjustment(4000);
+    expect(row.initial_amount).toBe(4000);
+    expect(row.initial_recorded_amount).toBe(4000);
+    expect(row.remaining).toBe(6000);
+    expect(row.status).toBe('pending');
+    expect(row.history.at(-1)).toMatchObject({type:'initial_adjustment',amount:1000,previous_amount:3000,new_amount:4000,remaining:6000});
+    expect(sale.paid_amount).toBe(4000);
+    expect(sale.payment_pending).toBe(6000);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({initial_amount:4000,adjustment:1000,remaining:6000});
+  });
+  test('decreases an over-recorded initial deposit and increases the remaining balance',async()=>{
+    const {row,sale,res}=await runAdjustment(2500);
+    expect(row.initial_amount).toBe(2500);
+    expect(row.remaining).toBe(7500);
+    expect(row.history.at(-1)).toMatchObject({type:'initial_adjustment',amount:-500,previous_amount:3000,new_amount:2500,remaining:7500});
+    expect(sale.paid_amount).toBe(2500);
+    expect(sale.payment_pending).toBe(7500);
+    expect(res.json.mock.calls[0][0].data.adjustment).toBe(-500);
+  });
+});
