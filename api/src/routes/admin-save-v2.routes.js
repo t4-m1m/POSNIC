@@ -35,7 +35,7 @@ function canWrite(user, kind) {
       userController.checkPermission('user', 'write', user) === true;
   } catch (_) { return false; }
 }
-async function context(req) {
+async function context(req, kind) {
   const user = req.user || {};
   const license = objectId(req.tenantContext?.licenseId || req.session?.licenseId ||
     req.session?.license || user.license || user.license_id || BaseModel.license);
@@ -44,9 +44,14 @@ async function context(req) {
   let branchId = objectId(req.tenantContext?.branchId || req.session?.selectedBranchId ||
     req.session?.branch_id || user.branch_id || user.default_branch_id ||
     user.branch?._id || user.branch_access?.[0]?.branch_id || BaseModel.currentBranch);
+  const branches = req.db.collection('branches');
+  if (!branchId && kind !== 'user') {
+    const choices = await branches.find({ license }).project({ _id: 1 }).limit(2).toArray();
+    if (choices.length === 1) branchId = choices[0]._id;
+    else if (choices.length > 1) fail('Sélectionnez une agence active avant d’enregistrer.', 400);
+  }
   let branchCount = 0;
   if (branchId) {
-    const branches = req.db.collection('branches');
     const branch = await branches.findOne({ _id: branchId, license }, { maxTimeMS: 3000 });
     if (!branch) fail('Agence active introuvable dans cette boutique.', 404);
     branchCount = await branches.countDocuments({ license }, { maxTimeMS: 3000 });
@@ -258,7 +263,7 @@ router.post('/:kind', async (req, res) => {
   try {
     if (!['vendor','employee','user'].includes(kind)) fail('Type de fiche administrative inconnu.', 404);
     if (!canWrite(req.user, kind)) fail('Accès refusé pour gérer cette fiche.', 403);
-    const ctx = await context(req);
+    const ctx = await context(req, kind);
     const body = req.body || {};
     const record = kind === 'user'
       ? await saveUser(ctx, body, req.user || {})
