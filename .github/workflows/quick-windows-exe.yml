@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = "samarinapos-v4.0.5-build-$env:GITHUB_RUN_NUMBER"
+          $tag = "samarinapos-v4.0.6-build-$env:GITHUB_RUN_NUMBER"
           git fetch --no-tags origin "refs/tags/${tag}:refs/tags/${tag}" 2>$null
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Creating immutable release tag $tag at the current branch commit."
@@ -261,7 +261,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $owner = 't4-m1m'
           $repo = 'POSNIC'
-          $tag = "samarinapos-v4.0.5-build-$env:GITHUB_RUN_NUMBER"
+          $tag = "samarinapos-v4.0.6-build-$env:GITHUB_RUN_NUMBER"
           $installer = Get-Item (Join-Path 'dist' $env:INSTALLER_NAME)
           $headers = @{
             Authorization = "Bearer $env:GH_TOKEN"
@@ -271,7 +271,7 @@ jobs:
           $api = "https://api.github.com/repos/$owner/$repo"
           $mirrorUrl = '${{ steps.gofile_mirror.outputs.download_url }}'
           $mirrorNote = if ($mirrorUrl) { "GoFile mirror: $mirrorUrl" } else { 'GoFile mirror upload was unavailable for this run; use the GitHub release asset.' }
-          $notes = "Automatically published SamarinaPOS V4.0.5 Windows installer from commit $env:GITHUB_SHA.`n`n$mirrorNote`n`nDownload **$($installer.Name)** and verify it with **SHA256SUMS.txt**."
+          $notes = "Automatically published SamarinaPOS V4.0.6 Windows installer from commit $env:GITHUB_SHA.`n`n$mirrorNote`n`nDownload **$($installer.Name)** and verify it with **SHA256SUMS.txt**."
           $payload = @{
             tag_name = $tag
             name = "SamarinaPOS $tag"
