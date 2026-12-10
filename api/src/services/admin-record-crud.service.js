@@ -245,14 +245,15 @@ async function writeUser(ctx, body, recordId) {
   }
 
   let saved;
+  let previousUser = null;
   if (userObjectId) {
     const filter = { _id: userObjectId, license: ctx.license };
-    const before = await users.findOne(filter, { projection: { role: 1, usertype: 1, access: 1, access_overrides: 1 }, maxTimeMS: 4000 });
-    if (!before) fail('Utilisateur introuvable dans cette boutique.', 404);
-    const previousRole = clean(before.role || before.usertype || 'cashier', 40).toLowerCase();
+    previousUser = await users.findOne(filter, { projection: { role: 1, usertype: 1, access: 1, access_overrides: 1, branch_id: 1, branch: 1, branch_access: 1 }, maxTimeMS: 4000 });
+    if (!previousUser) fail('Utilisateur introuvable dans cette boutique.', 404);
+    const previousRole = clean(previousUser.role || previousUser.usertype || 'cashier', 40).toLowerCase();
     if (previousRole !== role) {
       fields.access = permissionsFor(role);
-      fields.access_overrides = before.access_overrides || {};
+      fields.access_overrides = previousUser.access_overrides || {};
     }
     const result = await users.updateOne(filter, { $set: fields }, { maxTimeMS: 5000 });
     if (!result.matchedCount) fail('Utilisateur introuvable dans cette boutique.', 404);
@@ -274,11 +275,26 @@ async function writeUser(ctx, body, recordId) {
   }
 
   if (branchDocs.length && saved?._id) {
-    await Promise.all(branchDocs.map(branch => branches.updateOne(
-      { _id: branch._id, license: ctx.license },
-      { $addToSet: { user_access: { user_id: saved._id, user_name: username, user_image: saved.image || '' } } },
+    const nextBranchIds = new Set(branchDocs.map(branch => String(branch._id)));
+    const previousBranchIds = previousUser
+      ? [...(Array.isArray(previousUser.branch_access) ? previousUser.branch_access.map(row => row?.branch_id || row?.id) : []),
+          previousUser.branch_id, previousUser.branch]
+          .map(asId).filter(Boolean)
+      : [];
+    const removedBranchIds = [...new Map(previousBranchIds.map(value => [String(value), value])).values()]
+      .filter(value => !nextBranchIds.has(String(value)));
+    await Promise.all(removedBranchIds.map(branchId => branches.updateOne(
+      { _id: branchId, license: ctx.license },
+      { $pull: { user_access: { user_id: saved._id } } },
       { maxTimeMS: 3000 }
     )));
+    await Promise.all(branchDocs.map(async branch => {
+      const filter = { _id: branch._id, license: ctx.license };
+      await branches.updateOne(filter, { $pull: { user_access: { user_id: saved._id } } }, { maxTimeMS: 3000 });
+      await branches.updateOne(filter, {
+        $addToSet: { user_access: { user_id: saved._id, user_name: username, user_image: saved.image || '' } },
+      }, { maxTimeMS: 3000 });
+    }));
   }
   return publicRecord(saved);
 }
