@@ -90,7 +90,9 @@ async function saveAdminVendor(req) {
     const inserted = await workers.insertOne(record, { maxTimeMS: 4000 });
     if (!inserted.insertedId) fail('La base n’a pas confirmé la création du vendeur.', 500);
     names.splice(index, 1);
-    await branches.updateOne({ _id: branchId, license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 2500 });
+    await branches.updateOne({ _id: branchId, license }, { $set: { cashier_names: names, updated_at: now } }, { maxTimeMS: 2500 }).catch(error => {
+      console.warn('[admin records] legacy cashier mirror sync:', error.message);
+    });
     return { ...record, _id: String(inserted.insertedId), branch_id: String(branchId) };
   }
 
