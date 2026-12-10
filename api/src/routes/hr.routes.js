@@ -30,7 +30,7 @@ async function context(req) {
     roles.some(role => adminRoles.includes(role)) ||
     permissionRows.some(value => ['*','all','admin','super_admin','superadmin','full_access'].includes(String(typeof value === 'object' ? (value.key || value.name || value.permission || '') : value).toLowerCase())) ||
     fullPermissionSet || fullAccess;
-  const quickAdvanceRoute = req.path === '/quick-advance' || req.path === '/quick-advance/workers' || req.path === '/vendors';
+  const quickAdvanceRoute = req.path === '/quick-advance' || req.path === '/quick-advance/workers' || req.path === '/quick-advance/history' || req.path === '/vendors';
   if (!isAdmin && !quickAdvanceRoute) {
     const error = new Error('Only administrators can access employee salary records.');
     error.status = 403;
@@ -113,6 +113,19 @@ router.get('/quick-advance/workers', async (req, res) => {
     }).project({ name: 1 }).sort({ name: 1 }).toArray();
     res.json({ status: true, data: rows.map(w => ({ _id: String(w._id), name: w.name })) });
   } catch (e) { sendError(res, e); }
+});
+router.get('/quick-advance/history', async (req, res) => {
+  try {
+    const { license } = req.hrContext;
+    const query = { license, ...(await branchScope(req)), type: 'advance',
+      cancelled_at: { $exists: false }, is_cancelled: { $ne: true } };
+    const limit = Math.max(1, Math.min(5000, Number(req.query.limit) || 5000));
+    const rows = await (await collection('hr_transactions')).find(query, { maxTimeMS: 10000 })
+      .sort({ date: -1, _id: -1 }).limit(limit).toArray();
+    return res.json({ status: true, data: rows.map(row => ({
+      ...row, _id: String(row._id), worker_id: String(row.worker_id || '')
+    })), total: rows.length });
+  } catch (error) { return sendError(res, error); }
 });
 router.post('/quick-advance', async (req, res) => {
   try {
