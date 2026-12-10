@@ -247,6 +247,13 @@ async function writeUser(ctx, body, recordId) {
   let saved;
   if (userObjectId) {
     const filter = { _id: userObjectId, license: ctx.license };
+    const before = await users.findOne(filter, { projection: { role: 1, usertype: 1, access: 1, access_overrides: 1 }, maxTimeMS: 4000 });
+    if (!before) fail('Utilisateur introuvable dans cette boutique.', 404);
+    const previousRole = clean(before.role || before.usertype || 'cashier', 40).toLowerCase();
+    if (previousRole !== role) {
+      fields.access = permissionsFor(role);
+      fields.access_overrides = before.access_overrides || {};
+    }
     const result = await users.updateOne(filter, { $set: fields }, { maxTimeMS: 5000 });
     if (!result.matchedCount) fail('Utilisateur introuvable dans cette boutique.', 404);
     saved = await users.findOne(filter, { projection: { password: 0, userkey: 0, apikey: 0 }, maxTimeMS: 5000 });
