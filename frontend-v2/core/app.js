@@ -603,7 +603,7 @@ async function moduleContent(){const id=state.view,tab=state.tab;const tabs=curr
   const warnings=[];
   if(expenseResult.status==='rejected')warnings.push('Historique des dépenses indisponible : '+(expenseResult.reason?.message||'erreur de chargement'));
   if(advanceResult.status==='rejected')warnings.push('Historique des acomptes indisponible : '+(advanceResult.reason?.message||'erreur de chargement'));
-  const rangeLabel=from&&to?(from===to?from:from+' → '+to):from?'À partir du '+from:to?'Jusqu’au '+to:'Toutes les dates';
+  const rangeLabel=state.salesFrom&&state.salesTo?(state.salesFrom===state.salesTo?state.salesFrom:state.salesFrom+' → '+state.salesTo):state.salesFrom?'À partir du '+state.salesFrom:state.salesTo?'Jusqu’au '+state.salesTo:'Toutes les dates';
   return expensesHistoryView(expenseResult.status==='fulfilled'?expenseResult.value:[],advanceResult.status==='fulfilled'?advanceResult.value:[],rangeLabel,warnings);
  }
  const branch=state.user?.branch_id||state.user?.branch?._id||state.user?.default_branch_id,params={limit:500,page:1};
