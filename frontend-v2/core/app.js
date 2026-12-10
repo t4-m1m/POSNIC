@@ -1693,7 +1693,7 @@ root.addEventListener('submit',async e=>{const form=e.target;if(!form.matches('f
  }else if(kind==='employee')body={...body,name:String(fd.get('name')||'').trim(),job_title:String(fd.get('job_title')||'').trim(),phone:String(fd.get('phone')||'').trim(),monthly_salary:Number(fd.get('monthly_salary')||0),hourly_rate:Number(fd.get('hourly_rate')||0),start_date:String(fd.get('start_date')||'').trim(),active:fd.get('active')==='on',notes:String(fd.get('notes')||'').trim()};else throw new Error('Type de fiche administrative invalide.');
  const saved=await saveAdminRecord(kind,id,body);
  if(!saved||!(saved._id||saved.id))throw new Error('La base n’a pas confirmé la sauvegarde.');
- state.drawer=null;state.editUserBranchData=null;state.editUserBranchId=null;state.adminUsers=null;state.adminVendors=null;
+ state.drawer=null;state.editUserBranchData=null;state.editUserBranchId=null;state.adminUsers=null;state.adminVendors=null;if(kind==='employee')cleanupHRState();
  markSaveConfirmed();toast(kind==='vendor'?(id?'Vendeur modifié et confirmé.':'Vendeur créé et confirmé.'):kind==='employee'?(id?'Employé modifié et confirmé.':'Employé créé et confirmé.'):(id?'Utilisateur modifié et confirmé.':'Utilisateur créé et confirmé.'),'success');
  await render();return;
 }
