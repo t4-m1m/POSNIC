@@ -146,7 +146,8 @@ router.delete('/deactivate-me', demoGuard, (req, res) => {
 router
   .route('/')
   .get(bindController(userController.getAll))
-  .post(validateUser, handleValidationErrors, bindController(userController.add))
+  // Admin creation uses the dedicated persistence service, never the legacy model pipeline.
+  .post(persistAdminUser)
   .delete(bindController(userController.delete));
 
 // Legacy route aliases for frontend compatibility
@@ -232,13 +233,9 @@ const ensureValidUserId = (req, res, next) => {
 router
   .route('/:id')
   .get(ensureValidUserId, bindController(userController.getOne))
-  .put(ensureValidUserId, validateUser, handleValidationErrors, bindController(userController.edit))
-  .patch(
-    ensureValidUserId,
-    validateUser,
-    handleValidationErrors,
-    bindController(userController.edit)
-  )
+  // Admin updates are immutable-ID writes through the same new persistence contract.
+  .put(ensureValidUserId, persistAdminUser)
+  .patch(ensureValidUserId, persistAdminUser)
   .delete(ensureValidUserId, bindController(userController.delete));
 
 module.exports = router;

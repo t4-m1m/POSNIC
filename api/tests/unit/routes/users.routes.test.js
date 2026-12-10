@@ -44,6 +44,15 @@ describe('users.routes', () => {
     expect(routes.some((route) => route.path === '/instant-save' && route.methods.post)).toBe(false);
   });
 
+  test('routes protected admin create and update through the new persistence service', () => {
+    const routes = router.stack.filter((layer) => layer.route).map((layer) => layer.route);
+    const createRoute = routes.find((route) => route.path === '/' && route.methods.post);
+    const updateRoute = routes.find((route) => route.path === '/:id' && (route.methods.put || route.methods.patch));
+    expect(createRoute.stack[0].handle.toString()).toContain('saveAdminUser');
+    expect(updateRoute.stack.filter((layer) => layer.method === 'put' || layer.method === 'patch')
+      .every((layer) => layer.handle.toString().includes('saveAdminUser'))).toBe(true);
+  });
+
   test('keeps legacy user routes available', () => {
     expect(router.stack.filter((layer) => layer.route).length).toBeGreaterThan(0);
     expect(router.stack.some((layer) => layer.route?.path === '/' && layer.route.methods.post)).toBe(true);
