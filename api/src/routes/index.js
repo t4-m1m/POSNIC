@@ -26,7 +26,7 @@ const installRoutes = require('./install.routes');
 const invoicesRoutes = require('./invoices.routes');
 const inventoryCountsRoutes = require('./inventory-counts.routes');
 const hrRoutes = require('./hr.routes');
-const adminRecordsRoutes = require('./admin-records.routes');
+const adminRecordCrudRoutes = require('./admin-record-crud.routes');
 const itemsRoutes = require('./items.routes');
 const onlineOrderingRoutes = require('./online-ordering.routes');
 const loyaltyRoutes = require('./loyalty.routes');
@@ -101,9 +101,8 @@ router.use('/expenses', expensesRoutes);
 router.use('/install', installRoutes);
 router.use('/invoices', invoicesRoutes);
 router.use('/inventory-counts', inventoryCountsRoutes);
-router.use('/admin-records', adminRecordsRoutes);
-// Independent direct-write path for SamarinaPOS V2 vendor, employee and user forms.
-router.use('/admin-save-v2', require('./admin-save-v2.routes'));
+// V2 vendor, employee and user forms use one isolated create/update contract.
+router.use('/admin-record-crud', adminRecordCrudRoutes);
 router.use('/hr', hrRoutes);
 router.use('/items', itemsRoutes);
 router.use('/online-ordering', onlineOrderingRoutes);
