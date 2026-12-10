@@ -78,6 +78,15 @@ describe('instant admin record persistence', () => {
     expect(record).not.toHaveProperty('password');
   });
 
+
+  test('admin record UI does not implicitly replace existing user branch associations', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const source = fs.readFileSync(path.resolve(__dirname, '../../../../frontend-v2/core/app.js'), 'utf8');
+    expect(source).toContain('const branchAssignment=branchAccess?.length?{branch_id:branchId,branch_data:branchAccess}:(!id&&branchId?');
+    expect(source).toContain('...branchAssignment');
+  });
+
   test('updates a user in place without requiring or replacing the existing password', async () => {
     const saved = { _id: userId, username: 'cashier01', email: 'sara@example.com', password: 'old-hash' };
     users.findOneAndUpdate.mockResolvedValue({ value: saved });
@@ -88,6 +97,8 @@ describe('instant admin record persistence', () => {
     });
     const update = users.findOneAndUpdate.mock.calls[0][1].$set;
     expect(update).not.toHaveProperty('password');
+    expect(update).not.toHaveProperty('branch_id');
+    expect(update).not.toHaveProperty('branch_access');
     expect(users.insertOne).not.toHaveBeenCalled();
     expect(record._id).toBe(String(userId));
   });
