@@ -19,6 +19,39 @@ function normalizeCashierColor(value) {
   }
   return '';
 }
+
+const CASHIER_COLOR_RGB = Object.freeze({
+ noir:'0, 0, 0',black:'0, 0, 0',blanc:'255, 255, 255',white:'255, 255, 255',
+ 'blanc casse':'245, 240, 230',ecru:'245, 240, 230','off white':'245, 240, 230',ivoire:'255, 255, 240',ivory:'255, 255, 240',
+ rouge:'220, 38, 38',red:'220, 38, 38',bordeaux:'128, 0, 32',burgundy:'128, 0, 32',grenat:'128, 0, 32',wine:'114, 47, 55',
+ corail:'255, 127, 80',coral:'255, 127, 80',orange:'255, 140, 0',
+ bleu:'37, 99, 235',blue:'37, 99, 235','bleu ciel':'135, 206, 235','bleu clair':'173, 216, 230','bleu marine':'0, 0, 128',navy:'0, 0, 128',
+ 'bleu roi':'65, 105, 225','royal blue':'65, 105, 225','bleu canard':'31, 111, 120',turquoise:'64, 224, 208',cyan:'0, 255, 255',
+ vert:'22, 163, 74',green:'22, 163, 74','vert bouteille':'0, 106, 78','vert olive':'128, 128, 0',olive:'128, 128, 0',
+ 'vert menthe':'152, 255, 152',mint:'152, 255, 152','vert emeraude':'80, 200, 120',emerald:'80, 200, 120',kaki:'120, 134, 107',khaki:'120, 134, 107',
+ rose:'236, 72, 153',pink:'236, 72, 153','rose pale':'250, 218, 221','rose poudre':'232, 180, 184',fuchsia:'255, 0, 255',magenta:'255, 0, 255',
+ violet:'139, 92, 246',purple:'128, 0, 128',lilas:'200, 162, 200',lilac:'200, 162, 200',lavande:'230, 230, 250',lavender:'230, 230, 250',
+ jaune:'255, 215, 0',yellow:'255, 215, 0',moutarde:'212, 160, 23',mustard:'212, 160, 23',
+ beige:'214, 194, 165',camel:'193, 154, 107',nude:'227, 185, 164',marron:'139, 69, 19',brown:'139, 69, 19',
+ chocolat:'123, 63, 0',chocolate:'123, 63, 0',taupe:'139, 133, 137',caramel:'198, 142, 23',
+ gris:'128, 128, 128',gray:'128, 128, 128',grey:'128, 128, 128','gris clair':'211, 211, 211','gris fonce':'64, 64, 64',
+ silver:'192, 192, 192',argent:'192, 192, 192',or:'212, 175, 55',gold:'212, 175, 55',bronze:'205, 127, 50',cuivre:'184, 115, 51',copper:'184, 115, 51',
+ creme:'255, 253, 208',cream:'255, 253, 208',transparent:'255, 255, 255'
+});
+export function resolveCashierColorRgb(name, value) {
+ const raw = value && typeof value === 'object'
+  ? (value.colorRgb ?? value.rgb ?? value.rgbColor ?? value.rgb_color ?? value.colorHex ?? value.color_hex ?? value.hex ?? value.hexCode ?? value.hex_code ?? value.swatch ?? value.color ?? '')
+  : value;
+ const normalized = normalizeCashierColor(raw);
+ if (normalized && normalized.toUpperCase() !== '#B8A99A') {
+  const hex = normalized.slice(1, 7);
+  return [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16)).join(', ');
+ }
+ const rawKey = normalizeKey(raw);
+ if (rawKey && CASHIER_COLOR_RGB[rawKey]) return CASHIER_COLOR_RGB[rawKey];
+ return CASHIER_COLOR_RGB[normalizeKey(name)] || '148, 163, 184';
+}
+
 function savedColorValue(meta) {
   if (!meta || typeof meta !== 'object') return typeof meta === 'string' ? meta.trim() : '';
   const keys = ['colorHex','color_hex','hex','hexCode','hex_code','swatch','rgb','rgbColor','rgb_color','color'];
@@ -117,10 +150,8 @@ export function normalizeCashierVariantFamily(rows, fallback = {}) {
     const parentMeta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === key);
     const rowMeta = variants.find(row => normalizeKey(row._selectorColor) === key);
     const raw = savedColorValue(parentMeta) || savedColorValue(rowMeta);
-    const hex = normalizeCashierColor(raw);
-    // Keep unresolved names intact; the catalogue renderer resolves named colors.
-    // Never inject the legacy beige placeholder into the data pipeline.
-    return { name, colorHex: hex || (typeof raw === 'string' ? raw.trim() : '') };
+    const rgb = resolveCashierColorRgb(name, raw);
+    return { name, colorHex: 'rgb(' + rgb + ')', colorRgb: rgb };
   };
   const colors = [...new Set(rowColorNames.map(normalizeKey))].map(key => colorMetadata(rowColorNames.find(value => normalizeKey(value) === key)));
   const matrixColors = matrixColorNames.map(colorMetadata);

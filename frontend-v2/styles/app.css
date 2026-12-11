@@ -2458,7 +2458,7 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
   padding: 0 !important;
   border: 1px solid rgba(15,23,42,.28) !important;
   border-radius: 50% !important;
-  background: var(--swatch) !important;
+  background: rgb(var(--swatch-rgb, 148, 163, 184)) !important;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.18) !important;
 }
 
@@ -2536,7 +2536,7 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
 #app .products-workspace #product-results .pos-card-compact .pos-card-swatches .catalog-variant-swatch{
  display:block!important;flex:0 0 9px!important;width:9px!important;height:9px!important;min-width:9px!important;min-height:9px!important;
  padding:0!important;border:1px solid rgba(15,23,42,.3)!important;border-radius:50%!important;
- background:var(--swatch,#64748B)!important;opacity:1!important;visibility:visible!important
+ background:rgb(var(--swatch-rgb,148,163,184))!important;opacity:1!important;visibility:visible!important
 }
 @media(min-width:761px){
  #app>.shell:not(.caisse-lock)>.topbar{
@@ -2708,7 +2708,7 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
  width:10px!important;height:10px!important;min-width:10px!important;min-height:10px!important;
  flex:0 0 10px!important;box-sizing:border-box!important;
  border:1px solid #000000!important;border-radius:50%!important;
- background-color:var(--swatch)!important;background-image:none!important;
+ background-color:rgb(var(--swatch-rgb,148,163,184))!important;background-image:none!important;
  opacity:1!important;visibility:visible!important;pointer-events:auto!important;cursor:help!important;
 }
 #app .products-workspace #product-results .pos-card-compact .pos-card-swatches{pointer-events:none!important}

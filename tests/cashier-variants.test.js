@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeCashierVariantFamily, makeCashierVariantLine } from '../frontend-v2/core/cashier-variants.js';
+import { normalizeCashierVariantFamily, makeCashierVariantLine, resolveCashierColorRgb } from '../frontend-v2/core/cashier-variants.js';
 const familyRows = [
  { id:'sku-red-s',name:'T-shirt rouge S',variant_parent_name:'T-shirt',variant_group_id:'family-1',variant_attributes:{Couleur:'Rouge',Taille:'S'},barcode_id:'1234567',available_quantity:4,selling_price:2500,track_inventory:true,parent_model:{name:'T-shirt',colors:[{name:'Rouge',colorHex:'#CC2233'},{name:'Noir',colorHex:'#111111'}],sizes:['S','M']}},
  { id:'sku-red-m',name:'T-shirt rouge M',variant_parent_name:'T-shirt',variant_group_id:'family-1',variant_attributes:{Couleur:'Rouge',Taille:'M'},barcode_id:'1234568',available_quantity:2,selling_price:2600,track_inventory:true},
@@ -175,9 +175,9 @@ test('catalogue color normalization preserves real saved HEX and converts RGB me
  ];
  const family=normalizeCashierVariantFamily(rows,{name:'Chaussure'});
  const colors=Object.fromEntries(family.matrixColors.map(color=>[color.name,color.colorHex]));
- assert.equal(colors.Noir,'#000000');
- assert.equal(colors.Blanc,'#FFFFFF');
- assert.equal(colors['Bleu ciel'],'#87CEEB');
+ assert.equal(colors.Noir,'rgb(0, 0, 0)');
+ assert.equal(colors.Blanc,'rgb(255, 255, 255)');
+ assert.equal(colors['Bleu ciel'],'rgb(135, 206, 235)');
  assert.ok(family.matrixColors.every(color=>color.colorHex!=='#B8A99A'));
 });
 test('catalogue swatches do not inherit the beige placeholder when saved color metadata is absent', () => {
@@ -185,5 +185,27 @@ test('catalogue swatches do not inherit the beige placeholder when saved color m
   {_id:'named-black',variant_attributes:{Couleur:'Noir',Taille:'36'}},
   {_id:'named-white',variant_attributes:{Couleur:'Blanc',Taille:'37'}}
  ],{name:'Chaussure'});
- assert.deepEqual(family.matrixColors.map(color=>color.colorHex),['','']);
+ assert.deepEqual(family.matrixColors.map(color=>color.colorHex),['rgb(0, 0, 0)','rgb(255, 255, 255)']);
+});
+
+test('RGB swatch resolver uses saved RGB/HEX first and named RGB codes without random or beige fallbacks', () => {
+ assert.equal(resolveCashierColorRgb('Noir','#B8A99A'),'0, 0, 0');
+ assert.equal(resolveCashierColorRgb('Blanc','rgb(255, 255, 255)'),'255, 255, 255');
+ assert.equal(resolveCashierColorRgb('Bleu Ciel','rgb(135, 206, 235)'),'135, 206, 235');
+ assert.equal(resolveCashierColorRgb('Rouge'),'220, 38, 38');
+ assert.equal(resolveCashierColorRgb('Bleu Marine'),'0, 0, 128');
+ assert.equal(resolveCashierColorRgb('Couleur personnalisée'),'148, 163, 184');
+});
+test('cashier catalogue dots use RGB triplets and do not use the previous hash-color generator', () => {
+ const source=readFileSync(new URL('../frontend-v2/core/app.js', import.meta.url), 'utf8');
+ assert.match(source,/--swatch-rgb:/);
+ assert.doesNotMatch(source,/hashColor\s*=/);
+ assert.doesNotMatch(source,/#B8A99A/);
+});
+test('sales-history topbar uses the same one-row catalogue topbar geometry without hiding shortcuts', () => {
+ const source=readFileSync(new URL('../frontend-v2/styles/pos-ui-final-fixes.css', import.meta.url), 'utf8');
+ const block=source.slice(source.indexOf('Caisse / Historique des ventes: exact single-row topbar geometry'));
+ assert.match(block,/grid-template-columns:minmax\(0,1fr\) max-content minmax\(0,1fr\)/);
+ assert.match(block,/flex-flow:row nowrap/);
+ assert.doesNotMatch(block,/display:\s*none/);
 });

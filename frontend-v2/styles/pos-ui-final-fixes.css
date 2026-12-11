@@ -20,71 +20,73 @@
 @media(max-width:680px){#app>.shell:not(.caisse-lock)>.rail{width:56px!important}#app>.shell:not(.caisse-lock).expanded>.rail,#app>.shell:not(.caisse-lock):has(>.rail:hover)>.rail{width:min(228px,calc(100vw - 12px))!important}#app>.shell:not(.caisse-lock)>main{padding:14px 10px 24px!important}}
 
 
-/* Caisse / Historique des ventes uses the regular-page topbar alignment.
-   The Caisse/Vente checkout keeps its separate locked layout. */
+/* Caisse / Historique des ventes: exact single-row topbar geometry used by Catalogue Produits. */
 @media (min-width: 761px) {
-  #app > .shell.caisse-scroll > .topbar {
-    display:grid!important;
-    grid-template-columns:minmax(170px,1fr) auto minmax(0,1fr)!important;
-    grid-template-rows:minmax(56px,auto)!important;
-    align-items:center!important;
-    align-content:center!important;
-    column-gap:12px!important;
-    row-gap:0!important;
-    height:auto!important;
-    min-height:72px!important;
-    padding:10px clamp(12px,2vw,24px)!important;
-    box-sizing:border-box!important;
-  }
-  #app > .shell.caisse-scroll > .topbar > .topbar-welcome {
-    grid-column:1!important;grid-row:1!important;
-    align-self:center!important;justify-self:start!important;
-    min-width:0!important;margin:0!important;
-  }
-  #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts {
-    grid-column:2!important;grid-row:1!important;
-    display:flex!important;flex-flow:row nowrap!important;
-    align-items:center!important;justify-content:center!important;
-    justify-self:center!important;align-self:center!important;
-    width:max-content!important;max-width:100%!important;min-width:0!important;
-    gap:7px!important;margin:0!important;padding:0!important;
-    overflow-x:auto!important;white-space:nowrap!important;
-  }
-  #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts > button {
-    flex:0 0 auto!important;white-space:nowrap!important;margin:0!important;
-  }
-  #app > .shell.caisse-scroll > .topbar > .top-actions {
-    grid-column:3!important;grid-row:1!important;
-    display:flex!important;flex-flow:row nowrap!important;
-    align-items:center!important;justify-content:flex-end!important;
-    justify-self:end!important;align-self:center!important;
-    width:100%!important;max-width:520px!important;min-width:0!important;
-    margin:0!important;gap:8px!important;white-space:nowrap!important;
-  }
-  #app > .shell.caisse-scroll > .topbar .topbar-quick-actions {
-    display:flex!important;flex-flow:row nowrap!important;align-items:center!important;
-  }
+ #app > .shell.caisse-scroll > .topbar {
+  display:grid!important;position:relative!important;
+  grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr)!important;
+  grid-template-rows:minmax(0,1fr)!important;
+  align-items:center!important;align-content:center!important;justify-items:stretch!important;
+  column-gap:18px!important;row-gap:0!important;height:auto!important;min-height:84px!important;
+  padding:0 22px!important;box-sizing:border-box!important;overflow:visible!important;
+ }
+ #app > .shell.caisse-scroll > .topbar > .topbar-welcome {
+  grid-column:1!important;grid-row:1!important;align-self:center!important;justify-self:start!important;
+  min-width:0!important;max-width:none!important;margin:0!important;position:static!important;transform:none!important;
+ }
+ #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts {
+  grid-column:2!important;grid-row:1!important;align-self:center!important;justify-self:center!important;
+  position:static!important;left:auto!important;top:auto!important;transform:none!important;
+  display:flex!important;flex-flow:row nowrap!important;align-items:center!important;justify-content:center!important;
+  width:max-content!important;max-width:100%!important;min-width:0!important;gap:7px!important;
+  margin:0!important;padding:0!important;overflow:visible!important;white-space:nowrap!important;
+ }
+ #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts > button {
+  flex:0 0 auto!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  white-space:nowrap!important;margin:0!important;
+ }
+ #app > .shell.caisse-scroll > .topbar > .top-actions {
+  grid-column:3!important;grid-row:1!important;align-self:center!important;justify-self:end!important;
+  position:static!important;transform:none!important;display:flex!important;flex-flow:row nowrap!important;
+  align-items:center!important;justify-content:flex-end!important;width:100%!important;max-width:520px!important;
+  min-width:0!important;margin:0!important;gap:8px!important;white-space:nowrap!important;
+ }
+ #app > .shell.caisse-scroll > .topbar .copilot-trigger {
+  flex:1 1 280px!important;min-width:0!important;max-width:320px!important;display:inline-flex!important;
+  align-items:center!important;justify-content:center!important;white-space:nowrap!important;
+ }
+ #app > .shell.caisse-scroll > .topbar .copilot-trigger-label {
+  display:inline!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+ }
+ #app > .shell.caisse-scroll > .topbar .topbar-quick-actions {
+  flex:0 0 auto!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;
+  justify-content:flex-end!important;gap:6px!important;margin:0!important;
+ }
+ #app > .shell.caisse-scroll > .topbar .topbar-quick-actions .btn {
+  flex:0 0 auto!important;white-space:nowrap!important;margin:0!important;
+ }
 }
 @media (min-width: 761px) and (max-width: 1250px) {
-  #app > .shell.caisse-scroll > .topbar {column-gap:8px!important;padding-inline:10px!important}
-  #app > .shell.caisse-scroll > .topbar .topbar-title {font-size:14px!important}
-  #app > .shell.caisse-scroll > .topbar .topbar-shortcuts {gap:4px!important}
-  #app > .shell.caisse-scroll > .topbar .topbar-shortcuts button {padding:6px 8px!important;font-size:10px!important}
-  #app > .shell.caisse-scroll > .topbar .copilot-trigger {max-width:38px!important;padding:7px!important}
-  #app > .shell.caisse-scroll > .topbar .copilot-trigger-label,
-  #app > .shell.caisse-scroll > .topbar .copilot-trigger kbd {display:none!important}
+ #app > .shell.caisse-scroll > .topbar {column-gap:8px!important;padding-inline:10px!important}
+ #app > .shell.caisse-scroll > .topbar .topbar-title {font-size:14px!important}
+ #app > .shell.caisse-scroll > .topbar .topbar-shortcuts {gap:4px!important}
+ #app > .shell.caisse-scroll > .topbar .topbar-shortcuts button {padding:6px 8px!important;font-size:10px!important}
+ #app > .shell.caisse-scroll > .topbar .copilot-trigger {max-width:38px!important;padding:7px!important}
+ #app > .shell.caisse-scroll > .topbar .copilot-trigger-label,
+ #app > .shell.caisse-scroll > .topbar .copilot-trigger kbd {display:none!important}
+ #app > .shell.caisse-scroll > .topbar .topbar-quick-actions .btn {padding:6px 8px!important;font-size:10px!important}
 }
 @media (max-width: 760px) {
-  #app > .shell.caisse-scroll > .topbar {
-    display:grid!important;grid-template-columns:minmax(0,1fr)!important;
-    grid-template-rows:auto auto auto!important;gap:8px!important;
-    height:auto!important;min-height:0!important;padding:10px 12px!important;
-  }
-  #app > .shell.caisse-scroll > .topbar > .topbar-welcome,
-  #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts,
-  #app > .shell.caisse-scroll > .topbar > .top-actions {
-    grid-column:1!important;justify-self:start!important;width:100%!important;max-width:100%!important;
-  }
-  #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts {flex-wrap:wrap!important;white-space:normal!important}
-  #app > .shell.caisse-scroll > .topbar > .top-actions {flex-wrap:wrap!important;justify-content:flex-start!important}
+ #app > .shell.caisse-scroll > .topbar {
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:auto auto auto!important;gap:8px!important;
+  height:auto!important;min-height:0!important;padding:10px 12px!important;
+ }
+ #app > .shell.caisse-scroll > .topbar > .topbar-welcome,
+ #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts,
+ #app > .shell.caisse-scroll > .topbar > .top-actions {
+  grid-column:1!important;justify-self:start!important;width:100%!important;max-width:100%!important;
+ }
+ #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts {flex-flow:row wrap!important;white-space:normal!important}
+ #app > .shell.caisse-scroll > .topbar > .top-actions {flex-flow:row wrap!important;justify-content:flex-start!important}
 }
