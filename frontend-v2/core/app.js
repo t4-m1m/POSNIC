@@ -619,7 +619,7 @@ async function moduleContent(){const id=state.view,tab=state.tab;const tabs=curr
  return salesHistoryView(sales,mode);
 } else if(id==='clients'&&tab===2){return await paymentSettlementsView();}
  else if(id==='clients'&&tab===3){return await versementsView();}
- else if(id==='zr-express'&&tab===0){data=await get('delivery-zr',{limit:100,page:state.page||1});await resolveZrTerritoryLabels(rowsOf(data));cols=[{label:'Suivi',render:r=>'<button class="link-button" data-zr-details="'+esc(r.tracking_number||r.tracking)+'">'+esc(val(r,'tracking_number','tracking','id'))+'</button>'},{label:'Client',keys:['recipient_name','customer_name']},{label:'Téléphone',keys:['recipient_phone','phone']},{label:'Wilaya / Commune',render:r=>esc([r.wilaya,r.commune].filter(Boolean).join(' · ')||'—')},{label:'Statut',render:r=>'<span class="badge '+(/LIVRE|ENCAISSE/i.test(String(r.status||''))?'success':/ANNULEE|RETOUR/i.test(String(r.status||''))?'danger':'warning')+'">'+esc(r.status||'EN_COURS')+'</span>'},{label:'COD',render:r=>money(val(r,'cod_total','amount'))+' DZD'},{label:'Actions',render:r=>'<div class="row-actions"><button class="btn" data-zr-details="'+esc(r.tracking_number||r.tracking)+'">Détails</button>'+(!/LIVRE|ENCAISSE|ANNULEE|RETOUR/i.test(String(r.status||''))?'<button class="btn" data-zr-status="'+esc(r.tracking_number||r.tracking)+'" data-status="LIVRE">Marquer livré</button>':'')+(/LIVRE/i.test(String(r.status||''))?'<button class="btn" data-zr-status="'+esc(r.tracking_number||r.tracking)+'" data-status="ENCAISSE">Marquer encaissé</button><button class="btn" data-zr-status="'+esc(r.tracking_number||r.tracking)+'" data-status="RETOUR">Retour</button>':'')+(!/ANNULEE|ENCAISSE|RETOUR/i.test(String(r.status||''))?'<button class="btn danger" data-zr-cancel="'+esc(r.tracking_number||r.tracking)+'">Annuler</button>':'')+'</div>'}];}
+ else if(id==='zr-express'&&tab===0){data=await get('delivery-zr',{limit:100,page:state.page||1});const carrierRows=rowsOf(data);if(await syncZrCarrierStatuses(carrierRows)){data=await get('delivery-zr',{limit:100,page:state.page||1});}await resolveZrTerritoryLabels(rowsOf(data));cols=[{label:'Suivi',render:r=>'<button class="link-button" data-zr-details="'+esc(r.tracking_number||r.tracking)+'">'+esc(val(r,'tracking_number','tracking','id'))+'</button>'},{label:'Client',keys:['recipient_name','customer_name']},{label:'Téléphone',keys:['recipient_phone','phone']},{label:'Wilaya / Commune',render:r=>esc([r.wilaya,r.commune].filter(Boolean).join(' · ')||'—')},{label:'Statut',render:r=>'<span class="badge '+(/LIVRE|ENCAISSE/i.test(String(r.status||''))?'success':/ANNULEE|RETOUR/i.test(String(r.status||''))?'danger':'warning')+'">'+esc(r.status||'EN_COURS')+'</span>'},{label:'COD',render:r=>money(val(r,'cod_total','amount'))+' DZD'},{label:'Actions',render:r=>'<div class="row-actions"><button class="btn" data-zr-details="'+esc(r.tracking_number||r.tracking)+'">Détails</button>'+(!/LIVRE|ENCAISSE|ANNULEE|RETOUR/i.test(String(r.status||''))?'<button class="btn" data-zr-status="'+esc(r.tracking_number||r.tracking)+'" data-status="LIVRE">Marquer livré</button>':'')+(/LIVRE/i.test(String(r.status||''))?'<button class="btn" data-zr-status="'+esc(r.tracking_number||r.tracking)+'" data-status="ENCAISSE">Marquer encaissé</button><button class="btn" data-zr-status="'+esc(r.tracking_number||r.tracking)+'" data-status="RETOUR">Retour</button>':'')+(!/ANNULEE|ENCAISSE|RETOUR/i.test(String(r.status||''))?'<button class="btn danger" data-zr-cancel="'+esc(r.tracking_number||r.tracking)+'">Annuler</button>':'')+'</div>'}];}
  else if(id==='zr-express'&&tab===1){return zrCreateForm();}
  else if(id==='zr-express'&&tab===2){return await renderDeliveryDashboard({get,state,resolveZrTerritoryLabels});}
  else if(id==='rapports'&&tab===0){const today=state.closureDate||new Date().toISOString().slice(0,10),start=state.closureStart||today,end=state.closureEnd||today,month=(state.closureMonth||today.slice(0,7)),monthStart=month+'-01',monthEnd=new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).toISOString().slice(0,10),branch=state.user?.branch_id||state.user?.branch?._id||state.user?.default_branch_id;const [summary,daily,calendar]=await Promise.all([get('sales/cashierDaySummary',{branch,starting_date:start,ending_date:end,type:'VIEW'}),get('sales/dailySalesReports',{branch,starting_date:start,ending_date:end}).catch(()=>({})),get('sales',{starting_date:monthStart,ending_date:monthEnd,limit:500,page:1}).catch(()=>[])]);state.closureCalendarRows=rowsOf(calendar);const dailyRows=rowsOf(daily);return reportView({summary:summary?.data||summary,daily:dailyRows.length?dailyRows[0]:daily?.data||daily},start===end?start:(start+' → '+end));}
@@ -1173,6 +1173,41 @@ function focusFirstPopupField(){
  const field=overlay.querySelector('[autofocus]:not([disabled]),input:not([type="hidden"]):not([disabled]),textarea:not([disabled]),select:not([disabled])');
  if(field&&document.activeElement!==field)field.focus({preventScroll:true});
 }
+function normalizeZrUiStatus(value){
+ const source=typeof value==='object'&&value?value.parcel||value.data||value:{};
+ const raw=typeof value==='string'?value:String(source.state?.name||source.state?.label||source.workflowState?.name||source.status?.name||source.status?.label||source.stateName||source.statusName||source.state||source.status||source.name||'');
+ const key=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ if(/cancel|annul|clientrefus|customerrefus/.test(key))return 'ANNULEE';
+ if(/return|retour|reject|refus|failedattempt/.test(key))return 'RETOUR';
+ if(/paid|payout|encaiss|cashcollected|codcollected/.test(key))return 'ENCAISSE';
+ if(/deliver|livr|completedelivery|deliverycompleted|receivedbycustomer/.test(key))return 'LIVRE';
+ return 'EN_COURS';
+}
+async function syncZrCarrierStatuses(records){
+ const bridge=window.electronAPI?.zr;
+ if(!bridge?.getCredentials||!bridge?.getParcel)return false;
+ const candidates=(Array.isArray(records)?records:[]).filter(row=>!['ANNULEE','RETOUR','ENCAISSE'].includes(String(row.status||'').toUpperCase())&&(row.parcel_id||row.tracking_number||row.tracking));
+ if(!candidates.length)return false;
+ const credentials=await bridge.getCredentials().catch(()=>null);if(!credentials)return false;
+ let changed=false;
+ for(let offset=0;offset<Math.min(candidates.length,48);offset+=6){
+  const batch=candidates.slice(offset,offset+6);
+  await Promise.all(batch.map(async row=>{
+   try{
+    const tracking=String(row.tracking_number||row.tracking||''),remote=await bridge.getParcel(credentials,row.parcel_id||tracking);
+    const raw=remote?.state?.name||remote?.state?.label||remote?.workflowState?.name||remote?.status?.name||remote?.status?.label||remote?.stateName||remote?.statusName||(typeof remote?.status==='string'?remote.status:'')||(typeof remote?.state==='string'?remote.state:'');
+    if(!raw)return;
+    const next=normalizeZrUiStatus(raw),current=String(row.status||'EN_COURS').toUpperCase();
+    const rank={EN_COURS:0,LIVRE:1,ENCAISSE:2,RETOUR:3,ANNULEE:3};
+    if(next===current||(rank[next]??0)<(rank[current]??0))return;
+    await patch('delivery-zr/'+encodeURIComponent(tracking)+'/status',{status:raw,carrierStatus:raw});
+    changed=true;
+   }catch(error){console.warn('[ZR Express] Carrier status refresh skipped:',row.tracking_number||row.tracking,error?.message||error);}
+  }));
+ }
+ return changed;
+}
+
 async function render(){if(!state.user){login();return;}if(!canAccessRoute(state.user,state.view,state.tab)){state.view='caisse';state.tab=0;state.drawer=null;location.hash='caisse';}const viewKey=String(state.view)+':'+String(state.tab),resetScroll=viewKey!==lastView;const m=current(state);let content='';try{if(state.view==='caisse'&&state.tab===0)content=await cashier();else content=await moduleContent();layout(content);queueMicrotask(focusFirstPopupField);if(typeof requestAnimationFrame==='function')requestAnimationFrame(focusFirstPopupField);if(state.view==='caisse'&&state.tab===1&&state.salesFocusId){const id=state.salesFocusId;state.salesFocusId=null;const t=[...root.querySelectorAll('[data-sale-details]')].find(x=>x.dataset.saleDetails===id);if(t)t.click();}}catch(e){layout(head(m.tabs[state.tab]||m.label,'Erreur de chargement')+`<div class="panel"><p class="danger">${esc(e.message)}</p><button class="btn" data-action="refresh">Réessayer</button></div>`);}if(resetScroll){lastView=viewKey;window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0;const main=root.querySelector('.shell > main');if(main)main.scrollTop=0;}if(unmountKeyboard)unmountKeyboard();unmountKeyboard=installKeyboard({render,focusSearch,onOpenCopilot:openStoreCopilot,onFunctionKey:key=>{if(state.view==='caisse'&&state.tab===0&&(key==='F1'||key==='F2')&&state.saleEditContext){handleAction(key,null).catch(error=>toast(error.message,'error'));return;}if(key==='F6'&&state.view==='caisse'&&state.tab===0){handleAction(key,null).catch(error=>toast(error.message,'error'));}}});if(state.view==='caisse'&&state.tab===0){if(!state.drawer)focusSearch();await refreshProductSearch(state.barcodeSearch||'');}}
 function recentSaleItems(sale){
  const candidates=[sale?.items,sale?.itemsale,sale?.products,sale?.sale_items,sale?.order_items,sale?.details,sale?.lines,sale?.saleItems];
