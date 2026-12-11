@@ -1,4 +1,5 @@
 'use strict';
+const { normalizeZrDeliveryStatus } = require('../helpers/zr-delivery-status');
 const { ObjectId } = require('mongodb');
 
 function scope(req) {
@@ -20,14 +21,7 @@ function saleId(value) {
   }
   return new ObjectId(String(value));
 }
-function statusOf(value) {
-  const s = String(value || '').toLowerCase();
-  if (/cancel|annul/.test(s)) return 'ANNULEE';
-  if (/return|returned|retour/.test(s)) return 'RETOUR';
-  if (/paid|encaiss|payout/.test(s)) return 'ENCAISSE';
-  if (/deliver|livr/.test(s)) return 'LIVRE';
-  return 'EN_COURS';
-}
+function statusOf(value) { return normalizeZrDeliveryStatus(value); }
 exports.ensureZrCustomer = async (req, res) => {
   try {
     const sc = scope(req), customers = req.db.collection('customers');
@@ -159,10 +153,13 @@ exports.updateStatus = async (req,res) => {
     if(!row) return res.status(404).json({type:'error',message:'Delivery not found.'});
     if(row.status==='ANNULEE') return res.status(409).json({type:'error',message:'Cancelled deliveries are closed.'});
     if(row.status==='RETOUR' && next!=='RETOUR') return res.status(409).json({type:'error',message:'Returned parcels are closed.'});
-    const now=new Date(), set={status:next,updated_at:now};
+    const progress={EN_COURS:0,LIVRE:1,ENCAISSE:2,RETOUR:3,ANNULEE:3};
+    if((progress[next]??0)<(progress[row.status]??0))return res.json({type:'success',data:{tracking_number:tracking,status:row.status,ignored:true}});
+    if(next===row.status)return res.json({type:'success',data:{tracking_number:tracking,status:row.status,unchanged:true}});
+    const now=new Date(), carrierStatus=String(req.body.carrierStatus||'').trim().slice(0,120), set={status:next,updated_at:now,...(carrierStatus?{carrier_status:carrierStatus}:{})};
     if(next==='ENCAISSE') { if(row.status!=='LIVRE' && row.status!=='ENCAISSE') return res.status(409).json({type:'error',message:'Only delivered parcels can be paid out.'}); set.paid_at=row.paid_at||now; }
     if(next==='RETOUR') set.returned_at=row.returned_at||now;
-    const updated=await col.findOneAndUpdate({_id:row._id,status:row.status},{ $set:set },{returnDocument:'after'});
+    const updated=await col.findOneAndUpdate({_id:row._id,status:row.status,...sc},{ $set:set },{returnDocument:'after'});
     const updatedDoc = updated && updated.value !== undefined ? updated.value : updated;
     if(!updatedDoc) return res.status(409).json({type:'error',message:'Delivery changed; refresh and retry.'});
     const saleCol=req.db.collection('sales');
