@@ -9839,6 +9839,18 @@ class SalesController extends BaseController {
         } catch (e) {
           console.error('[cashback] reverse skipped:', e && e.message);
         }
+        // POS-side cancellation removes only its linked ZR delivery row.
+        // Carrier/customer cancellations use delivery-zr/:tracking/cancel and stay in ZR history.
+        const isZrSale=/ZR_EXPRESS/i.test(String(sale.delivery_provider||''))||/LIVRAISON_ZR/i.test(String(sale.payment_mode||sale.payment_method||''))||!!sale.delivery_tracking_number;
+        if(isZrSale){
+          try{
+            const db=req.db||await BaseModel.getDb();
+            const branchId=sale.branch_id||resolveBranchId(req.user,req.session)||BaseModel.currentBranch;
+            const license=sale.license||req.user?.license||req.user?.license_id||BaseModel.license;
+            if(db?.collection&&branchId&&license)await db.collection('zr_deliveries').deleteOne({sale_id:sale._id,branch_id:branchId,license});
+            else console.warn('[ZR Express] POS cancellation skipped delivery cleanup: tenant scope unavailable.');
+          }catch(deliveryCleanupError){console.error('[ZR Express] POS cancellation could not remove linked delivery record:',deliveryCleanupError?.message||deliveryCleanupError);}
+        }
         return this.success(res, result.data, 'Sale cancelled');
       } else {
         return this.error(res, result?.message || 'Failed to cancel sale', 500);
