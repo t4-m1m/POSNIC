@@ -2617,3 +2617,78 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
  #app > .shell:not(.caisse-lock) > .topbar > .top-actions {flex-basis:380px!important;min-width:260px!important;max-width:380px!important;gap:5px!important}
  #app > .shell:not(.caisse-lock) > .topbar .copilot-trigger {max-width:220px!important}
 }
+
+/* One-line non-Caisse header: all three groups share the same row and vertical center. */
+@media (min-width: 761px) {
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar {
+  display:grid!important;
+  position:relative!important;
+  grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr)!important;
+  grid-template-rows:minmax(0,1fr)!important;
+  align-items:center!important;
+  align-content:center!important;
+  justify-items:stretch!important;
+  column-gap:18px!important;
+  row-gap:0!important;
+  height:100%!important;
+  min-height:84px!important;
+  padding:0 22px!important;
+  box-sizing:border-box!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar > .topbar-welcome {
+  grid-column:1!important;grid-row:1!important;
+  align-self:center!important;justify-self:start!important;
+  min-width:0!important;max-width:none!important;
+  margin:0!important;position:static!important;transform:none!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar > .topbar-shortcuts {
+  grid-column:2!important;grid-row:1!important;
+  align-self:center!important;justify-self:center!important;
+  position:static!important;left:auto!important;top:auto!important;transform:none!important;
+  display:flex!important;flex-flow:row nowrap!important;
+  align-items:center!important;justify-content:center!important;
+  width:max-content!important;max-width:100%!important;min-width:0!important;
+  gap:7px!important;margin:0!important;padding:0!important;
+  overflow:visible!important;white-space:nowrap!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar > .topbar-shortcuts > button {
+  flex:0 0 auto!important;display:inline-flex!important;
+  align-items:center!important;justify-content:center!important;
+  white-space:nowrap!important;margin:0!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar > .top-actions {
+  grid-column:3!important;grid-row:1!important;
+  align-self:center!important;justify-self:end!important;
+  position:static!important;transform:none!important;
+  display:flex!important;flex-flow:row nowrap!important;
+  align-items:center!important;justify-content:flex-end!important;
+  width:100%!important;max-width:520px!important;min-width:0!important;
+  margin:0!important;gap:8px!important;white-space:nowrap!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .copilot-trigger {
+  flex:1 1 280px!important;min-width:0!important;max-width:320px!important;
+  display:inline-flex!important;align-items:center!important;
+  justify-content:center!important;white-space:nowrap!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .copilot-trigger-label {
+  display:inline!important;min-width:0!important;
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .topbar-quick-actions {
+  flex:0 0 auto!important;display:flex!important;flex-flow:row nowrap!important;
+  align-items:center!important;justify-content:flex-end!important;
+  gap:6px!important;margin:0!important;
+ }
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .topbar-quick-actions .btn {
+  flex:0 0 auto!important;white-space:nowrap!important;margin:0!important;
+ }
+}
+@media (min-width: 761px) and (max-width: 1250px) {
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar {column-gap:8px!important;padding-inline:10px!important}
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .topbar-title {font-size:14px!important}
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .topbar-shortcuts {gap:4px!important}
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .topbar-shortcuts button {padding:6px 8px!important;font-size:10px!important}
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .copilot-trigger {max-width:38px!important;padding:7px!important}
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .copilot-trigger-label,
+ #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .copilot-trigger kbd {display:none!important}
+}
