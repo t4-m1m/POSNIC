@@ -1226,15 +1226,43 @@ function cashierFamilyColorSwatches(rows){
   const parsed=normalizeCashierVariantFamily(family,family[0]||{});
   const colors=Array.isArray(parsed.matrixColors)&&parsed.matrixColors.length?parsed.matrixColors:(Array.isArray(parsed.colors)?parsed.colors:[]);
   const seen=new Set(),result=[];
-  const named={noir:'#000000',black:'#000000',blanc:'#FFFFFF',white:'#FFFFFF',rouge:'#DC2626',red:'#DC2626',bleu:'#2563EB',blue:'#2563EB','bleu ciel':'#7DD3FC','bleu marine':'#1E3A8A',navy:'#1E3A8A',vert:'#16A34A',green:'#16A34A',kaki:'#78866B',rose:'#EC4899',pink:'#EC4899',fuchsia:'#D946EF',violet:'#8B5CF6',purple:'#8B5CF8',jaune:'#EAB308',yellow:'#EAB308',orange:'#F97316',beige:'#D6C2A5',camel:'#B77945',marron:'#854D0E',brown:'#854D0E',gris:'#9CA3AF',gray:'#9CA3AF',grey:'#9CA3AF',argent:'#C0C0C0',silver:'#C0C0C0',or:'#D4AF37',gold:'#D4AF37',creme:'#F5EBD7','crème':'#F5EBD7',bordeaux:'#7F1D1D',turquoise:'#14B8A6',corail:'#FB7185',lilas:'#C4B5FD'};
+  const named={
+   noir:'#000000',black:'#000000',blanc:'#FFFFFF',white:'#FFFFFF',
+   'blanc casse':'#F5F0E6','off white':'#F5F0E6','broken white':'#F5F0E6',ivoire:'#FFFFF0',ivory:'#FFFFF0',
+   rouge:'#DC2626',red:'#DC2626',bordeaux:'#800020',burgundy:'#800020',wine:'#722F37',grenat:'#800020',corail:'#FF7F50',coral:'#FF7F50',
+   bleu:'#2563EB',blue:'#2563EB','bleu ciel':'#87CEEB','bleu clair':'#ADD8E6','bleu marine':'#000080',navy:'#000080','bleu roi':'#4169E1','royal blue':'#4169E1','bleu canard':'#1F6F78',turquoise:'#40E0D0',cyan:'#00FFFF',
+   vert:'#16A34A',green:'#16A34A','vert bouteille':'#006A4E','vert olive':'#808000',olive:'#808000','vert menthe':'#98FF98',mint:'#98FF98','vert emeraude':'#50C878',emerald:'#50C878',kaki:'#78866B',khaki:'#78866B',
+   rose:'#EC4899',pink:'#EC4899','rose pale':'#FADADD','rose poudre':'#E8B4B8','rose fuchsia':'#FF00FF',fuchsia:'#FF00FF',magenta:'#FF00FF',
+   violet:'#8B5CF6',purple:'#800080',lilas:'#C8A2C8',lilac:'#C8A2C8',lavande:'#E6E6FA',lavender:'#E6E6FA',
+   jaune:'#FFD700',yellow:'#FFD700',moutarde:'#D4A017',mustard:'#D4A017',orange:'#FF8C00',
+   beige:'#D6C2A5',camel:'#C19A6B',marron:'#8B4513',brown:'#8B4513',chocolat:'#7B3F00',chocolate:'#7B3F00',taupe:'#8B8589',caramel:'#C68E17',
+   gris:'#808080',gray:'#808080',grey:'#808080','gris clair':'#D3D3D3','gris fonce':'#404040',silver:'#C0C0C0',argent:'#C0C0C0',
+   or:'#D4AF37',gold:'#D4AF37',bronze:'#CD7F32',cuivre:'#B87333',copper:'#B87333',
+   creme:'#FFFDD0','crème':'#FFFDD0',cream:'#FFFDD0',transparent:'#FFFFFF'
+  };
+  const resolveNamedColor=key=>{
+   if(named[key])return named[key];
+   const rules=[
+    [/^(?:bleu|blue).*marine|navy/,'#000080'],[/^(?:bleu|blue).*roi|royal/,'#4169E1'],[/^(?:bleu|blue).*ciel|sky/,'#87CEEB'],[/^(?:bleu|blue).*clair/,'#ADD8E6'],[/^(?:bleu|blue)/,'#2563EB'],
+    [/^(?:vert|green).*bouteille/,'#006A4E'],[/^(?:vert|green).*olive|kaki|khaki/,'#78866B'],[/^(?:vert|green).*menthe|mint/,'#98FF98'],[/^(?:vert|green)/,'#16A34A'],
+    [/^(?:rose|pink).*poudre/,'#E8B4B8'],[/^(?:rose|pink).*pale|light/,'#FADADD'],[/^(?:rose|pink)/,'#EC4899'],
+    [/^(?:gris|gray|grey).*clair/,'#D3D3D3'],[/^(?:gris|gray|grey).*fonce|dark/,'#404040'],[/^(?:gris|gray|grey)/,'#808080'],
+    [/^(?:blanc|white).*casse|off white/,'#F5F0E6'],[/^(?:blanc|white)/,'#FFFFFF'],
+    [/^(?:noir|black)/,'#000000'],[/^(?:rouge|red)/,'#DC2626'],[/^(?:beige)/,'#D6C2A5'],[/^(?:camel)/,'#C19A6B'],[/^(?:marron|brown|chocolat)/,'#8B4513'],[/^(?:bordeaux|burgundy|grenat)/,'#800020'],[/^(?:jaune|yellow)/,'#FFD700'],[/^(?:orange)/,'#FF8C00'],[/^(?:violet|purple)/,'#800080'],[/^(?:lilas|lilac)/,'#C8A2C8'],[/^(?:creme|cream)/,'#FFFDD0']
+   ];
+   for(const [pattern,hex] of rules)if(pattern.test(key))return hex;
+   return '';
+  };
+  const hashColor=key=>{let h=0;for(let i=0;i<key.length;i++)h=(h*31+key.charCodeAt(i))|0;const hue=((h%360)+360)%360,s=.62,l=.52,c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((hue/60)%2-1)),m=l-c/2;let rgb=hue<60?[c,x,0]:hue<120?[x,c,0]:hue<180?[0,c,x]:hue<240?[0,x,c]:hue<300?[x,0,c]:[c,0,x];return '#'+rgb.map(v=>Math.round((v+m)*255).toString(16).padStart(2,'0')).join('').toUpperCase();};
   for(const color of colors){
    const name=String(color?.name??color?.value??'').trim(),key=normalizeVariantKey(name);
    if(!name||!key||seen.has(key))continue;
    seen.add(key);
-   const raw=String(color.colorHex||color.color_hex||color.hex||color.hexCode||color.swatch||'').trim();
-   const valid=/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw)||/^rgba?\\(/i.test(raw);
-   const isFallbackBeige=/^#B8A99A$/i.test(raw);
-   result.push({name,colorHex:valid&&!isFallbackBeige?raw:(named[key]||'#64748B')});
+   const raw=String(color.colorHex||color.color_hex||color.hex||color.hexCode||color.hex_code||color.swatch||color.color||'').trim();
+   const direct=raw.match(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i);
+   const namedRaw=/^[a-z]+$/i.test(raw)?resolveNamedColor(normalizeVariantKey(raw)): '';
+   const resolved=direct?raw.toUpperCase():(namedRaw||resolveNamedColor(key)||hashColor(key));
+   result.push({name,colorHex:resolved});
   }
   return result;
  }catch(error){console.warn('[V2 cashier] Cannot read configured variant colors:',error.message);return [];}

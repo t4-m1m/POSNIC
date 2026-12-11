@@ -83,7 +83,7 @@ export function normalizeCashierVariantFamily(rows, fallback = {}) {
   const colors = [...new Set(rowColorNames.map(normalizeKey))].map(key => {
     const name = rowColorNames.find(value => normalizeKey(value) === key);
     const meta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === key) || {};
-    const hex = String(meta.colorHex || meta.hex || meta.hexCode || meta.swatch || '');
+    const hex = String(meta.colorHex || meta.color_hex || meta.hex || meta.hexCode || meta.hex_code || meta.swatch || meta.color || '');
     return { name, colorHex: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#B8A99A' };
   });
   const matrixColors = matrixColorNames.map(name => {

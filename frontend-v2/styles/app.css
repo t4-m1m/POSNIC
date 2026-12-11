@@ -2701,3 +2701,14 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
  cursor:help!important;
 }
 #app .products-workspace #product-results .pos-card-compact .pos-card-swatches{pointer-events:none!important}
+
+/* Every catalogue color dot is a solid hex fill with a crisp black circular outline. */
+#app .products-workspace #product-results .pos-card-compact .pos-card-swatches .catalog-variant-swatch{
+ display:block!important;
+ width:10px!important;height:10px!important;min-width:10px!important;min-height:10px!important;
+ flex:0 0 10px!important;box-sizing:border-box!important;
+ border:1px solid #000000!important;border-radius:50%!important;
+ background-color:var(--swatch)!important;background-image:none!important;
+ opacity:1!important;visibility:visible!important;pointer-events:auto!important;cursor:help!important;
+}
+#app .products-workspace #product-results .pos-card-compact .pos-card-swatches{pointer-events:none!important}
