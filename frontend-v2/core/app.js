@@ -1,4 +1,4 @@
-import{renderRetailDashboard,renderCatalogueDashboard,renderDeliveryDashboard}from'./DashboardRebuild.js?v=dashboard-icons-spacing-filters-20261211a';
+import{renderRetailDashboard,renderCatalogueDashboard,renderDeliveryDashboard}from'./DashboardRebuild.js?v=pos-topbar-variant-filters-20261211a';
 import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.62';
 import{api,get,post,put,patch,persistAdminRecord}from'./api.js?v=admin-record-crud-independent-20261210c';
 import{installAdminRecordCrudController}from'./admin-record-crud-controller.js?v=independent-submit-20261210c';
