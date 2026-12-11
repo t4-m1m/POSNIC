@@ -12,7 +12,7 @@ function normalizeCashierColor(value) {
     const hex = raw.slice(1,7);
     return '#' + (hex.length === 3 ? hex.split('').map(part => part + part).join('') : hex).toUpperCase();
   }
-  const rgb = raw.match(/^rgba?\\(\\s*([\\d.]+%?)\\s*,\\s*([\\d.]+%?)\\s*,\\s*([\\d.]+%?)/i);
+  const rgb = raw.match(/^rgba?\(\s*([\d.]+%?)\s*,\s*([\d.]+%?)\s*,\s*([\d.]+%?)/i);
   if (rgb) {
     const channels = rgb.slice(1,4).map(channel => channel.endsWith('%') ? Number(channel.slice(0,-1)) * 2.55 : Number(channel));
     if (channels.every(Number.isFinite)) return '#' + channels.map(channel => Math.max(0,Math.min(255,Math.round(channel))).toString(16).padStart(2,'0')).join('').toUpperCase();
