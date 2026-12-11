@@ -2121,3 +2121,42 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
 .topbar-shortcuts button.active{font-weight:800!important}
 @media(max-width:1150px){.topbar{grid-template-columns:minmax(0,1fr) auto!important;grid-template-rows:auto auto!important;align-items:center!important}.topbar-welcome{grid-column:1!important;grid-row:1!important}.topbar-shortcuts{display:flex!important;grid-column:1/-1!important;grid-row:2!important;justify-content:flex-start!important;width:100%!important}.top-actions{grid-column:2!important;grid-row:1!important;min-width:0!important}}
 @media(max-width:700px){.topbar-shortcuts{gap:7px!important}.topbar-shortcuts button{min-height:40px!important;padding:9px 13px!important;font-size:12.5px!important}.topbar{row-gap:7px!important}}
+
+
+/* Reference-inspired dashboard: airy pastel cards, three-column bento and compact charts. */
+.sam-dashboard{gap:16px!important;max-width:1680px!important;padding:2px 4px 24px!important}
+.sam-dash-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important}
+.sam-dash-kpi{border-radius:18px!important;min-height:138px!important;box-shadow:0 7px 24px rgba(40,66,105,.055)!important;padding:18px 20px!important}
+.sam-dash-kpi.blue{background:linear-gradient(135deg,#2878D8,#58B8E9)!important;border-color:transparent!important}
+.sam-dash-kpi.lavender{background:linear-gradient(135deg,#F4EDFF,#FBF9FF)!important}
+.sam-dash-kpi.blush{background:linear-gradient(135deg,#FFF0F4,#FFFAFB)!important}
+.sam-dash-kpi.cream{background:linear-gradient(135deg,#FFF7E7,#FFFCF5)!important}
+.sam-dash-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important}
+.sam-dash-panel{border-radius:20px!important;box-shadow:0 7px 24px rgba(40,66,105,.045)!important;padding:18px!important}
+.sam-dash-panel-head h3{font-size:15px!important;letter-spacing:-.2px!important}
+.sam-dash-inventory{grid-column:span 2!important;grid-row:auto!important}
+.sam-dash-quick{grid-column:span 1!important}
+.sam-dash-trend{grid-column:span 2!important;grid-row:auto!important}
+.sam-dash-growth{grid-column:span 1!important;grid-row:auto!important}
+.sam-dash-top{grid-column:span 1!important;grid-row:auto!important}
+.sam-dash-finance{grid-column:span 1!important;grid-row:auto!important}
+.sam-dash-extra{grid-column:span 1!important}
+.sam-dash-extra.sam-smart-panel{background:linear-gradient(145deg,#fff,#FBFCFF)!important}
+.sam-dash-table-wrap tbody tr:first-child td{background:#F0F7FF!important}
+.sam-growth-pill{background:#E0F8EC!important;color:#11986B!important}
+.sam-sales-chart{height:200px!important}
+.sam-growth-gauge{max-width:300px!important}
+.sam-dash-periods .exec-period{border-radius:10px!important;padding:9px 13px!important}
+.sam-dash-periods .exec-period.active{background:#EAF4FF!important;border-color:#D5E9FF!important;color:#2878D8!important}
+.sam-icon-button{border-radius:12px!important;background:#F5F7FB!important}
+.label-product-results{display:grid;gap:5px;max-height:230px;overflow:auto;margin:7px 0 10px;padding:2px}
+.label-search-hint{padding:9px 10px;border-radius:10px;background:#F7F9FC;color:#7A8797;font-size:11px;line-height:1.45}
+.label-search-result{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:9px 10px;border:1px solid #E9EEF5;border-radius:10px;background:#fff;color:#263446;cursor:pointer}
+.label-search-result:hover,.label-search-result.active{background:#EEF6FF;border-color:#BFDDFB}
+.label-search-result>span:first-child{display:grid;gap:3px;min-width:0}
+.label-search-result b{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.label-search-result small{font-size:10px;color:#8793A2}
+#label-product-select{max-height:36px}
+@media(max-width:1120px){.sam-dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sam-dash-inventory,.sam-dash-trend{grid-column:span 2!important}.sam-dash-growth,.sam-dash-top,.sam-dash-finance,.sam-dash-extra{grid-column:span 1!important}}
+@media(max-width:680px){.sam-dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sam-dash-grid{grid-template-columns:1fr!important}.sam-dash-inventory,.sam-dash-trend,.sam-dash-growth,.sam-dash-top,.sam-dash-finance,.sam-dash-extra,.sam-dash-quick{grid-column:1!important}}
+
