@@ -2276,3 +2276,76 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
 #app .nav .nav-subnav button.active .nav-submark{background:#2563EB!important;box-shadow:none!important}
 #app .nav .nav-subnav button:hover{background:#F7FAFF!important;color:#245F9D!important}
 #app .rail-bottom button:hover{background:#F7FAFF!important;color:#245F9D!important}
+
+
+/* Caisse/Vente — make the basket and catalogue consume the full remaining viewport.
+   The header keeps its natural height; both work panels stretch equally within the
+   available workspace and their own inner lists handle overflow. */
+@media (min-width: 1181px) {
+  #app > .shell.caisse-lock {
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    grid-template-rows: 56px minmax(0, 1fr) !important;
+    overflow: hidden !important;
+  }
+  #app > .shell.caisse-lock > main {
+    display: flex !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: hidden !important;
+    padding: 12px !important;
+  }
+  #app > .shell.caisse-lock > main > .caisse-screen {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  #app .caisse-screen > .caisse-top {
+    flex: 0 0 auto !important;
+    min-height: 92px !important;
+  }
+  #app .caisse-screen > .caisse-workspace {
+    display: grid !important;
+    flex: 1 1 0 !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    align-items: stretch !important;
+    align-self: stretch !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  #app .caisse-screen > .caisse-workspace > .cart-workspace,
+  #app .caisse-screen > .caisse-workspace > .products-workspace {
+    display: flex !important;
+    flex: initial !important;
+    flex-direction: column !important;
+    align-self: stretch !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+  #app .caisse-screen .cart-table-scroll,
+  #app .caisse-screen .products-workspace #product-results {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: auto !important;
+    overscroll-behavior: contain !important;
+  }
+}
