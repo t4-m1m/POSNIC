@@ -54,14 +54,15 @@ export async function renderRetailDashboard(response,ctx){
  const start=range.start||'',end=range.end||'';
  const today=new Date(),todayKey=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
  const branch=state.user?.branch_id||state.user?.branch?._id||state.user?.default_branch_id;
- const [salesResponse,productsResponse,zrResponse,todayResponse,cashSummaryResponse]=await Promise.all([
+ const [salesResponse,productsResponse,zrResponse,todayResponse,cashSummaryResponse,previousSalesResponse]=await Promise.all([
   get('sales',{starting_date:start||todayKey,ending_date:end||todayKey,limit:2000,page:1}).catch(()=>[]),
   loadAllCatalogueItems(true).catch(()=>[]),
   get('zrexpress').catch(()=>[]),
   period==='today'?Promise.resolve(dashboard):get('reports/executive-dashboard',{period:'today'}).catch(()=>({})),
-  get('sales/cashierDaySummary',{branch,starting_date:todayKey,ending_date:todayKey,type:'VIEW'}).catch(()=>null)
+  get('sales/cashierDaySummary',{...(branch?{branch}:{}),starting_date:todayKey,ending_date:todayKey,type:'VIEW'}).catch(()=>null),
+  d.comparison?.previousStart&&d.comparison?.previousEnd?get('sales',{starting_date:d.comparison.previousStart,ending_date:d.comparison.previousEnd,limit:2000,page:1}).catch(()=>[]):Promise.resolve([])
  ]);
- const sales=rows(salesResponse),products=Array.isArray(productsResponse)?productsResponse:rows(productsResponse),zr=rows(zrResponse);
+ const sales=rows(salesResponse),previousSales=rows(previousSalesResponse),ticketGrowth=previousSales.length?((sales.length-previousSales.length)/previousSales.length*100):null,products=Array.isArray(productsResponse)?productsResponse:rows(productsResponse),zr=rows(zrResponse);
  const stockQty=p=>Math.max(0,n(p.available_quantity??p.quantity_available??p.current_stock??p.stock_quantity??p.quantity));
  const low=products.filter(p=>p.track_inventory!==false&&stockQty(p)<=Math.max(1,n(p.low_stock_alert??p.minimum_stock??p.min_stock??p.reorder_point??5))).sort((a,b)=>stockQty(a)-stockQty(b));
  const top=Array.isArray(d.topItems)?d.topItems:[];
@@ -96,7 +97,7 @@ export async function renderRetailDashboard(response,ctx){
  const finance=profitKnown?'<div class="sdb-finance"><div><div class="sdb-kpi-line"><strong>'+money(profit)+'</strong>'+trend(m.profitGrowth)+'</div><p class="sdb-subtitle">Bénéfice net après coût des marchandises et charges.</p>'+profitRows+'</div><div class="sdb-donut-box">'+chartCanvas('donut',profitParts,145)+'<div class="sdb-donut-center"><small>Total</small><b>'+money(profit)+'</b></div></div></div>':empty('Données de coût historiques insuffisantes ou accès financier non autorisé.');
  const salesControl=select(period);
  const salesCard=card('Performance des Ventes','sales','coral','<div class="sdb-split"><div><div class="sdb-kpi-line"><strong>'+money(revenue)+'</strong>'+trend(m.growth)+'</div><p class="sdb-subtitle">'+(m.growth===null?'Comparaison indisponible.':'Bonne dynamique ! '+(n(m.growth)>=0?'Vos ventes progressent de ':'Vos ventes reculent de ')+Math.abs(n(m.growth)).toFixed(1)+'% par rapport à la période précédente.')+'</p>'+legend([['Payées','#3B82F6'],['En attente','#F59E0B'],['Annulées / retours','#EC4899']])+'</div>'+chartCanvas('line',points,120)+'</div>',salesControl);
- const orderCard=card('Volume Clients & Commandes','orders','indigo','<div class="sdb-split sdb-orders"><div><div class="sdb-kpi-line"><strong>'+count(m.tickets)+'</strong>'+trend(m.growth)+'</div><p class="sdb-subtitle">Tickets enregistrés · '+count(m.units)+' unités vendues.</p></div>'+chartCanvas('bars',orderPoints,120)+'</div>',select(period,[['7days','Semaine'],['month','Mois'],['all','Tout']]));
+ const orderCard=card('Volume Clients & Commandes','orders','indigo','<div class="sdb-split sdb-orders"><div><div class="sdb-kpi-line"><strong>'+count(m.tickets)+'</strong>'+trend(ticketGrowth)+'</div><p class="sdb-subtitle">Tickets enregistrés · '+count(m.units)+' unités vendues.</p></div>'+chartCanvas('bars',orderPoints,120)+'</div>',select(period,[['7days','Semaine'],['month','Mois'],['all','Tout']]));
  const peakCard=card('Performance Étoile','star','amber','<div class="sdb-kpi-line"><strong>'+money(Math.max(0,...series.map(x=>n(x.revenue))))+'</strong><span class="sdb-caption">Pic de ventes</span></div>'+chartCanvas('wave',wave,155),select(period));
  const profitCard=card('Marges & Bénéfice Net','profit','green',finance,select(period));
  const stockCard=card('Suivi Stock & Top Articles','stock','sky',rowsHtml,'<button class="sdb-pill" data-view="catalogue" data-tab="0">Voir tout</button>');
