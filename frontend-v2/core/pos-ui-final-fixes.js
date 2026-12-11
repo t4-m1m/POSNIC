@@ -1,4 +1,4 @@
-/* Final UI guard: remove the retired dashboard category picker and keep POS colour chips in the card, not on the photo. */
+/* Remove the retired dashboard card-category picker and keep the sidebar SL monogram. */
 (()=>{
  const app=document.getElementById('app');
  if(!app)return;
@@ -17,14 +17,7 @@
    brand.querySelector('.brand-name')?.remove();
   });
  }
- function moveVariantDots(){
-  app.querySelectorAll('.products-workspace #product-results .quick-item.pos-card-compact').forEach(card=>{
-   const visual=card.querySelector(':scope > .pos-card-visual');
-   const dots=visual?.querySelector(':scope > .pos-card-swatches');
-   if(dots){const info=card.querySelector(':scope > .pos-card-info');card.insertBefore(dots,info||null);}
-  });
- }
- function apply(){removeRetiredDashboardPicker();fixSidebarMark();moveVariantDots();}
+ function apply(){removeRetiredDashboardPicker();fixSidebarMark();}
  apply();
  new MutationObserver(apply).observe(app,{childList:true,subtree:true});
 })();
