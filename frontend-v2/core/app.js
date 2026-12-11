@@ -652,7 +652,7 @@ function labelVariantMatrixMarkup(item,e){
  const selected=combinations.find(row=>barcode&&String(row.barcode_id||'').trim()===barcode)||combinations.find(row=>String(row._id||'')===String(item?._id||item?.id||''))||null;
  const selectedColor=String(selected?._selectorColor||item?._selectorColor||item?.color||item?.colour||'').trim();
  const selectedSize=String(selected?._selectorSize||item?._selectorSize||item?.size||item?.taille||'').trim();
- const key=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('fr');
+  const key=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('fr');
  const colorHex=value=>{const name=key(value);const known={'rouge':'#EF4444','red':'#EF4444','bleu':'#3B82F6','blue':'#3B82F6','bleu ciel':'#7DD3FC','noir':'#111827','black':'#111827','blanc':'#F8FAFC','white':'#F8FAFC','vert':'#22C55E','green':'#22C55E','rose':'#EC4899','pink':'#EC4899','beige':'#D6C2A1','gris':'#9CA3AF','grey':'#9CA3AF','gray':'#9CA3AF','marron':'#92400E','brown':'#92400E','jaune':'#FACC15','yellow':'#FACC15','violet':'#8B5CF6','purple':'#8B5CF6'};return known[name]||'#94A3B8';};
  const font=Math.max(5,Math.min(10,Number(e?.fontSize)||7));
  if(!colors.length||!sizes.length||!combinations.length)return '<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px;box-sizing:border-box;text-align:center;font-size:'+font+'px;line-height:1.15;color:#64748B"><b style="font-size:'+Math.min(11,font+1)+'px;color:#334155">TAILLE × COULEUR</b><span>Aucune matrice de variantes disponible</span><small>Chargez un SKU avec ses variantes</small></div>';
@@ -1333,7 +1333,7 @@ async function hydrateLabelPrintItem(item){
    const siblings=await get('items',{page:1,limit:200,filters:JSON.stringify({variant_parent_name:parent}),label_pricing:'true'});
    const rows=rowsOf(siblings);
    if(rows.length){
-    const split=value=>String(value||'').split(/\\s*(?:\\/|,|·|×|\\|)\\s*/).map(part=>part.trim()).filter(Boolean);
+       const split=value=>String(value||'').split(/\s*(?:\/|,|·|×|\|)\s*/).map(part=>part.trim()).filter(Boolean);
     const axisRows=rows.map(row=>{const axes=split(row.variant_axis),values=split(row.variant_value);return {...row,variant_axis_1:row.variant_axis_1||axes[0]||'',variant_axis_2:row.variant_axis_2||axes[1]||'',variant_value_1:row.variant_value_1??values[0]??'',variant_value_2:row.variant_value_2??values[1]??''};});
     const matrix=normalizeCashierVariantFamily(axisRows,result);
     result.available_variant_combinations=matrix.variants.map(row=>({_id:row._id,barcode_id:row.barcode_id,_selectorColor:row._selectorColor,_selectorSize:row._selectorSize,available_quantity:row.available_quantity,track_inventory:row.track_inventory}));
