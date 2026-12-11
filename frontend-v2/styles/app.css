@@ -2568,3 +2568,52 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
   display:inline!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important
  }
 }
+
+/* Non-Caisse top bar: pin the four shortcut buttons to the exact horizontal center. */
+@media (min-width: 761px) {
+ #app > .shell:not(.caisse-lock) > .topbar {
+  position:relative!important;display:flex!important;flex-flow:row nowrap!important;
+  align-items:center!important;justify-content:space-between!important;gap:16px!important;
+  min-height:68px!important;height:auto!important;padding:10px 22px!important;box-sizing:border-box!important;
+ }
+ #app > .shell:not(.caisse-lock) > .topbar > .topbar-welcome {
+  position:relative!important;z-index:1!important;flex:0 1 260px!important;
+  min-width:160px!important;max-width:260px!important;margin:0!important;
+  align-self:center!important;
+ }
+ #app > .shell:not(.caisse-lock) > .topbar > .topbar-shortcuts {
+  position:absolute!important;left:50%!important;top:50%!important;
+  transform:translate(-50%,-50%)!important;z-index:3!important;
+  display:flex!important;flex-flow:row nowrap!important;align-items:center!important;
+  justify-content:center!important;gap:8px!important;width:max-content!important;
+  max-width:calc(100% - 560px)!important;min-width:max-content!important;
+  margin:0!important;padding:0!important;white-space:nowrap!important;
+ }
+ #app > .shell:not(.caisse-lock) > .topbar > .topbar-shortcuts > button {
+  flex:0 0 auto!important;display:inline-flex!important;align-items:center!important;
+  justify-content:center!important;white-space:nowrap!important;
+ }
+ #app > .shell:not(.caisse-lock) > .topbar > .top-actions {
+  position:relative!important;z-index:1!important;flex:0 1 520px!important;
+  min-width:320px!important;max-width:520px!important;width:auto!important;
+  margin:0 0 0 auto!important;align-self:center!important;display:flex!important;
+  flex-flow:row nowrap!important;align-items:center!important;justify-content:flex-end!important;
+  gap:8px!important;white-space:nowrap!important;
+ }
+ #app > .shell:not(.caisse-lock) > .topbar .topbar-quick-actions {
+  flex:0 0 auto!important;display:flex!important;flex-flow:row nowrap!important;
+  align-items:center!important;justify-content:flex-end!important;gap:6px!important;
+ }
+ #app > .shell:not(.caisse-lock) > .topbar .copilot-trigger {
+  flex:1 1 240px!important;min-width:120px!important;max-width:320px!important;
+  display:inline-flex!important;align-items:center!important;white-space:nowrap!important;
+ }
+}
+@media (min-width:761px) and (max-width:1250px) {
+ #app > .shell:not(.caisse-lock) > .topbar {gap:8px!important;padding-inline:12px!important}
+ #app > .shell:not(.caisse-lock) > .topbar > .topbar-welcome {flex-basis:180px!important;max-width:180px!important}
+ #app > .shell:not(.caisse-lock) > .topbar > .topbar-shortcuts {gap:4px!important;max-width:calc(100% - 430px)!important}
+ #app > .shell:not(.caisse-lock) > .topbar > .topbar-shortcuts > button {padding-inline:7px!important;font-size:11px!important}
+ #app > .shell:not(.caisse-lock) > .topbar > .top-actions {flex-basis:380px!important;min-width:260px!important;max-width:380px!important;gap:5px!important}
+ #app > .shell:not(.caisse-lock) > .topbar .copilot-trigger {max-width:220px!important}
+}

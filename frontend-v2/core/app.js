@@ -1222,45 +1222,21 @@ function recentSaleItems(sale){
 let cashierProductSearchSequence=0;
 function cashierFamilyColorSwatches(rows){
  const family=Array.isArray(rows)?rows:[];
- const norm=value=>normalizeVariantKey(value);
- const colorWords=['couleur','color','colour','coloris','teinte','shade'];
- const colorNames=['Couleur','Color','Colour','Coloris','color_name','colour_name','variant_color','variantColor','teinte','shade','_selectorColor','color','colour'];
- const read=(obj,keys)=>{if(!obj||typeof obj!=='object')return '';for(const [key,value] of Object.entries(obj)){if(keys.some(k=>norm(k)===norm(key))&&value!=null){const v=typeof value==='object'?(value.name||value.value||value.label||''):value;if(String(v).trim())return String(v).trim();}}return '';};
- const hexValid=value=>/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(String(value||'').trim())||/^rgba?\(/i.test(String(value||'').trim());
- const named={noir:'#202124',black:'#202124',blanc:'#F8FAFC',white:'#F8FAFC',rouge:'#DC2626',red:'#DC2626',bleu:'#2563EB',blue:'#2563EB','bleu ciel':'#7DD3FC','bleu marine':'#1E3A8A',navy:'#1E3A8A',vert:'#16A34A',green:'#16A34A',kaki:'#78866B',rose:'#EC4899',pink:'#EC4899',fuchsia:'#D946EF',violet:'#8B5CF6',purple:'#8B5CF6',jaune:'#EAB308',yellow:'#EAB308',orange:'#F97316',beige:'#D6C2A5',camel:'#B77945',marron:'#854D0E',brown:'#854D0E',gris:'#9CA3AF',gray:'#9CA3AF',grey:'#9CA3AF',argent:'#C0C0C0',silver:'#C0C0C0',or:'#D4AF37',gold:'#D4AF37',creme:'#F5EBD7',crème:'#F5EBD7',bordeaux:'#7F1D1D',turquoise:'#14B8A6',corail:'#FB7185',lilas:'#C4B5FD'};
- const parentColors=family.flatMap(row=>Array.isArray(row?.parent_model?.colors)?row.parent_model.colors:[]).concat(family.flatMap(row=>Array.isArray(row?.colors)?row.colors:[]));
- const found=new Map();
- for(const row of family){
-  const attrs=row?.variant_attributes||row?.attributes||row?.options||{};
-  let name=read(attrs,colorNames)||read(row,colorNames);
-  if(!name){
-   for(const n of [1,2]){
-    const axis=String(row?.['variant_axis_'+n]||'').trim();
-    if(axis&&colorWords.some(word=>norm(axis).includes(norm(word)))){
-     name=read(attrs,[axis])||String(row?.['variant_value_'+n]||'').trim();if(name)break;
-    }
-   }
-  }
-  if(!name){
-   const knownColor=value=>{const key=norm(value);return !!named[key]||parentColors.some(item=>norm(item?.name??item?.value??item?.label??item)===key);};
-   for(const n of [1,2]){const value=String(row?.['variant_value_'+n]??'').trim();if(value&&knownColor(value)){name=value;break;}}
-  }
-  if(!name)continue;
-  const meta=parentColors.find(item=>norm(item?.name??item?.value??item?.label??item)===norm(name))||{};
-  const rawHex=meta.colorHex||meta.color_hex||meta.hex||meta.hexCode||meta.hex_code||meta.swatch||meta.color_code||meta.colorCode||
-   row.colorHex||row.color_hex||row.color_hex_code||row.hex||row.hex_code||row.swatch||attrs.colorHex||attrs.color_hex||attrs.hex||'';
-  const key=norm(name),fallback=named[key]||named[key.replace(/\s+/g,' ')]||'#64748B';
-  if(!found.has(key))found.set(key,{name,colorHex:hexValid(rawHex)?String(rawHex).trim():fallback});
- }
  try{
   const parsed=normalizeCashierVariantFamily(family,family[0]||{});
-  for(const color of parsed.matrixColors||parsed.colors||[]){
-   const name=String(color?.name||'').trim();if(!name)continue;
-   const key=norm(name),raw=color.colorHex||color.color_hex||color.hex||'';
-   if(!found.has(key))found.set(key,{name,colorHex:hexValid(raw)?String(raw).trim():(named[key]||'#64748B')});
+  const colors=Array.isArray(parsed.matrixColors)?parsed.matrixColors:(Array.isArray(parsed.colors)?parsed.colors:[]);
+  const seen=new Set(),result=[];
+  for(const color of colors){
+   const name=String(color?.name??color?.value??'').trim(),key=normalizeVariantKey(name);
+   if(!name||!key||seen.has(key))continue;
+   seen.add(key);
+   const raw=String(color.colorHex||color.color_hex||color.hex||color.hexCode||color.swatch||'').trim();
+   const named={noir:'#202124',black:'#202124',blanc:'#F8FAFC',white:'#F8FAFC',rouge:'#DC2626',red:'#DC2626',bleu:'#2563EB',blue:'#2563EB','bleu ciel':'#7DD3FC','bleu marine':'#1E3A8A',navy:'#1E3A8A',vert:'#16A34A',green:'#16A34A',kaki:'#78866B',rose:'#EC4899',pink:'#EC4899',fuchsia:'#D946EF',violet:'#8B5CF6',purple:'#8B5CF6',jaune:'#EAB308',yellow:'#EAB308',orange:'#F97316',beige:'#D6C2A5',camel:'#B77945',marron:'#854D0E',brown:'#854D0E',gris:'#9CA3AF',gray:'#9CA3AF',grey:'#9CA3AF',argent:'#C0C0C0',silver:'#C0C0C0',or:'#D4AF37',gold:'#D4AF37',creme:'#F5EBD7','crème':'#F5EBD7',bordeaux:'#7F1D1D',turquoise:'#14B8A6',corail:'#FB7185',lilas:'#C4B5FD'};
+   const valid=/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw)||/^rgba?\(/i.test(raw);
+   result.push({name,colorHex:valid?raw:(named[key]||'#64748B')});
   }
- }catch(_){}
- return [...found.values()];
+  return result;
+ }catch(error){console.warn('[V2 cashier] Cannot read configured variant colors:',error.message);return [];}
 }
 function cashierParentProductTitle(item, rows=[]){
  const explicit=item?.parent_model?.name||item?.parent_model?.item_name||item?.parent_model?.items_name||item?.parent_model?.product_name||item?.parent_product_name||item?.parent_name||item?.variant_parent_name||item?.model_name||item?.product_model?.name;
