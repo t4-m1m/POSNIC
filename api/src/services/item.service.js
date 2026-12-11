@@ -620,6 +620,19 @@ class ItemService {
   }
 
   /**
+   * Update only the product image fields. This deliberately bypasses the
+   * full item editor/upsert path, which requires a complete product payload.
+   */
+  async updateItemPhoto({ id, image, branchId, licenseId } = {}) {
+    try {
+      return await this.repository.updateItemPhoto({ id, image, branchId, licenseId });
+    } catch (error) {
+      console.error('Error in ItemService.updateItemPhoto:', error);
+      return { status: false, data: null, message: error.message };
+    }
+  }
+
+  /**
    * Update an existing item (delegates to legacy itemInsertUpdate via repository)
    */
   async updateItem({ id, data, branchId, licenseId, user } = {}) {

@@ -8329,6 +8329,30 @@ class ItemRepository extends BaseModel {
   }
 
   /**
+   * Persist a product photo without invoking the full item upsert.
+   * The scoped filter prevents cross-branch/license writes and $set ensures
+   * every non-image product field remains byte-for-byte unchanged.
+   */
+  async updateItemPhoto({ id, image, branchId, licenseId } = {}) {
+    if (!id || !image) return { status: false, data: null, message: 'Article ou image manquant.' };
+    const { collection, filter } = await this.listScope({ branchId, licenseId });
+    const objectId = this.toObjectId(id);
+    if (!objectId) return { status: false, data: null, message: 'Article introuvable.' };
+    const result = await collection.updateOne(
+      { ...filter, _id: objectId },
+      { $set: {
+        image,
+        image_url: image,
+        picture: image,
+        images: [{ name: image, url: image, cover: 'yes' }],
+        updated_at: new Date(),
+      } }
+    );
+    if (!result?.matchedCount) return { status: false, data: null, message: 'Article introuvable dans la succursale active.' };
+    return { status: true, data: { _id: String(objectId), image, image_url: image, picture: image } };
+  }
+
+  /**
    * Update the primary quantity field for a single item.
    *
    * This is used by Node-native Sale flows that rely on the

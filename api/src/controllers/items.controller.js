@@ -2715,7 +2715,7 @@ class ItemsController extends BaseController {
         const stored = await this.service.uploadItemImages([{ name: filename.replace(/\.[^.]+$/, '') + '.' + ext, size: buffer.length, cover: 'yes', data: buffer.toString('base64') }], { protocol: req.protocol, host: req.get('host') });
         const image = stored?.data?.[0]?.name;
         if (!stored?.status || !image) return this.error(res, stored?.message || 'Enregistrement local impossible.', stored?.code || 500);
-        const saved = await this.service.updateItem({ id: itemId, data: { image, image_url: image, picture: image, images: [{ name: image, url: image, cover: 'yes' }] }, branchId: this.model?.branchId || null, licenseId: this.model?.licenseId || null, user: req.user || {} });
+        const saved = await this.service.updateItemPhoto({ id: itemId, image, branchId: this.model?.branchId || null, licenseId: this.model?.licenseId || null });
         if (!saved?.status) return this.error(res, saved?.message || 'Article introuvable ou non modifiable.', 400);
         updated.push({ _id: itemId, image, image_url: image, picture: image });
       }
