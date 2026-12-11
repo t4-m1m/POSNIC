@@ -1,4 +1,28 @@
 const normalizeKey = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('fr');
+function normalizeCashierColor(value) {
+  if (value && typeof value === 'object') {
+    const channels = Array.isArray(value) ? value : [value.r ?? value.red, value.g ?? value.green, value.b ?? value.blue];
+    if (channels.length >= 3 && channels.slice(0,3).every(channel => Number.isFinite(Number(channel)))) {
+      return '#' + channels.slice(0,3).map(channel => Math.max(0,Math.min(255,Math.round(Number(channel)))).toString(16).padStart(2,'0')).join('').toUpperCase();
+    }
+    return '';
+  }
+  const raw = String(value ?? '').trim();
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw)) {
+    const hex = raw.slice(1,7);
+    return '#' + (hex.length === 3 ? hex.split('').map(part => part + part).join('') : hex).toUpperCase();
+  }
+  const rgb = raw.match(/^rgba?\\(\\s*([\\d.]+%?)\\s*,\\s*([\\d.]+%?)\\s*,\\s*([\\d.]+%?)/i);
+  if (rgb) {
+    const channels = rgb.slice(1,4).map(channel => channel.endsWith('%') ? Number(channel.slice(0,-1)) * 2.55 : Number(channel));
+    if (channels.every(Number.isFinite)) return '#' + channels.map(channel => Math.max(0,Math.min(255,Math.round(channel))).toString(16).padStart(2,'0')).join('').toUpperCase();
+  }
+  return '';
+}
+function savedColorValue(meta) {
+  if (!meta || typeof meta !== 'object') return typeof meta === 'string' ? meta.trim() : '';
+  return meta.colorHex ?? meta.color_hex ?? meta.hex ?? meta.hexCode ?? meta.hex_code ?? meta.swatch ?? meta.rgb ?? meta.rgbColor ?? meta.rgb_color ?? meta.color ?? '';
+}
 function field(source, names) {
   if (!source || typeof source !== 'object') return '';
   const wanted = new Set(names.map(normalizeKey));
@@ -80,17 +104,18 @@ export function normalizeCashierVariantFamily(rows, fallback = {}) {
   const rowColorNames = variants.map(row => row._selectorColor);
   const parentColorNames = parentColors.map(color => String(color?.name ?? color?.value ?? color ?? '').trim()).filter(Boolean);
   const matrixColorNames = [...new Map([...parentColorNames, ...rowColorNames].map(name => [normalizeKey(name), name])).values()];
-  const colors = [...new Set(rowColorNames.map(normalizeKey))].map(key => {
-    const name = rowColorNames.find(value => normalizeKey(value) === key);
-    const meta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === key) || {};
-    const hex = String(meta.colorHex || meta.color_hex || meta.hex || meta.hexCode || meta.hex_code || meta.swatch || meta.color || '');
-    return { name, colorHex: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#B8A99A' };
-  });
-  const matrixColors = matrixColorNames.map(name => {
-    const meta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === normalizeKey(name)) || {};
-    const hex = String(meta.colorHex || meta.hex || meta.hexCode || meta.swatch || '');
-    return { name, colorHex: /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : '#B8A99A' };
-  });
+  const colorMetadata = name => {
+    const key = normalizeKey(name);
+    const parentMeta = parentColors.find(color => normalizeKey(color?.name ?? color?.value ?? color) === key);
+    const rowMeta = variants.find(row => normalizeKey(row._selectorColor) === key);
+    const raw = savedColorValue(parentMeta) || savedColorValue(rowMeta);
+    const hex = normalizeCashierColor(raw);
+    // Keep unresolved names intact; the catalogue renderer resolves named colors.
+    // Never inject the legacy beige placeholder into the data pipeline.
+    return { name, colorHex: hex || (typeof raw === 'string' ? raw.trim() : '') };
+  };
+  const colors = [...new Set(rowColorNames.map(normalizeKey))].map(key => colorMetadata(rowColorNames.find(value => normalizeKey(value) === key)));
+  const matrixColors = matrixColorNames.map(colorMetadata);
   const sizeOrder = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', 'TU', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'];
   const sortSizes = values => [...new Set(values.map(value => String(value?.name ?? value?.value ?? value ?? '').trim()).filter(Boolean))].sort((a, b) => {
     const ai = sizeOrder.indexOf(a.toUpperCase()), bi = sizeOrder.indexOf(b.toUpperCase());
