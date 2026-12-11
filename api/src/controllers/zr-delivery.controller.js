@@ -147,8 +147,8 @@ exports.cancel = async (req, res) => {
 
 exports.updateStatus = async (req,res) => {
   try {
-    const sc=scope(req), tracking=String(req.params.tracking||'').trim(), next=statusOf(req.body.status);
-    if (next === 'ANNULEE') return res.status(400).json({ type:'error', message:'Use the Annuler action to cancel the parcel and its linked sale together.' });
+    const sc=scope(req), tracking=String(req.params.tracking||'').trim(), next=statusOf(req.body.status), carrierStatus=String(req.body.carrierStatus||'').trim().slice(0,120);
+    if (next === 'ANNULEE' && !carrierStatus) return res.status(400).json({ type:'error', message:'Use the Annuler action to cancel the parcel and its linked sale together.' });
     const col=req.db.collection('zr_deliveries'), row=await col.findOne({tracking_number:tracking,...sc});
     if(!row) return res.status(404).json({type:'error',message:'Delivery not found.'});
     if(row.status==='ANNULEE') return res.status(409).json({type:'error',message:'Cancelled deliveries are closed.'});
@@ -156,9 +156,10 @@ exports.updateStatus = async (req,res) => {
     const progress={EN_COURS:0,LIVRE:1,ENCAISSE:2,RETOUR:3,ANNULEE:3};
     if((progress[next]??0)<(progress[row.status]??0))return res.json({type:'success',data:{tracking_number:tracking,status:row.status,ignored:true}});
     if(next===row.status)return res.json({type:'success',data:{tracking_number:tracking,status:row.status,unchanged:true}});
-    const now=new Date(), carrierStatus=String(req.body.carrierStatus||'').trim().slice(0,120), set={status:next,updated_at:now,...(carrierStatus?{carrier_status:carrierStatus}:{})};
-    if(next==='ENCAISSE') { if(row.status!=='LIVRE' && row.status!=='ENCAISSE') return res.status(409).json({type:'error',message:'Only delivered parcels can be paid out.'}); set.paid_at=row.paid_at||now; }
+    const now=new Date(), set={status:next,updated_at:now,...(carrierStatus?{carrier_status:carrierStatus}:{})};
+    if(next==='ENCAISSE') { if(row.status!=='LIVRE' && row.status!=='ENCAISSE' && !carrierStatus) return res.status(409).json({type:'error',message:'Only delivered parcels can be paid out.'}); set.paid_at=row.paid_at||now; }
     if(next==='RETOUR') set.returned_at=row.returned_at||now;
+    if(next==='ANNULEE') set.cancelled_at=row.cancelled_at||now;
     const updated=await col.findOneAndUpdate({_id:row._id,status:row.status,...sc},{ $set:set },{returnDocument:'after'});
     const updatedDoc = updated && updated.value !== undefined ? updated.value : updated;
     if(!updatedDoc) return res.status(409).json({type:'error',message:'Delivery changed; refresh and retry.'});
