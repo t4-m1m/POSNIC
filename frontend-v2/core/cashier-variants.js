@@ -21,7 +21,15 @@ function normalizeCashierColor(value) {
 }
 function savedColorValue(meta) {
   if (!meta || typeof meta !== 'object') return typeof meta === 'string' ? meta.trim() : '';
-  return meta.colorHex ?? meta.color_hex ?? meta.hex ?? meta.hexCode ?? meta.hex_code ?? meta.swatch ?? meta.rgb ?? meta.rgbColor ?? meta.rgb_color ?? meta.color ?? '';
+  const keys = ['colorHex','color_hex','hex','hexCode','hex_code','swatch','rgb','rgbColor','rgb_color','color'];
+  for (const key of keys) {
+    const value = meta[key];
+    if (value === undefined || value === null || String(value).trim() === '') continue;
+    // #B8A99A was the old universal beige fallback, not a trustworthy saved color.
+    if (typeof value === 'string' && /^#B8A99A$/i.test(value.trim())) continue;
+    return value;
+  }
+  return '';
 }
 function field(source, names) {
   if (!source || typeof source !== 'object') return '';

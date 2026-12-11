@@ -169,7 +169,7 @@ test('editable matrix keeps parent colors and sizes even when no SKU exists for 
 
 test('catalogue color normalization preserves real saved HEX and converts RGB metadata without beige fallbacks', () => {
  const rows = [
-  {_id:'hex-black',variant_attributes:{Couleur:'Noir',Taille:'36'},parent_model:{name:'Chaussure',colors:[{name:'Noir',color_hex:'#000000'},{name:'Blanc',hex_code:'#FFFFFF'},{name:'Bleu ciel',rgb:'rgb(135, 206, 235)'}]}},
+  {_id:'hex-black',variant_attributes:{Couleur:'Noir',Taille:'36'},parent_model:{name:'Chaussure',colors:[{name:'Noir',colorHex:'#B8A99A',color_hex:'#000000'},{name:'Blanc',hex_code:'#FFFFFF'},{name:'Bleu ciel',rgb:'rgb(135, 206, 235)'}]}},
   {_id:'hex-white',variant_attributes:{Couleur:'Blanc',Taille:'37'}},
   {_id:'rgb-sky',variant_attributes:{Couleur:'Bleu ciel',Taille:'38'}}
  ];
