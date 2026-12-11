@@ -2160,3 +2160,56 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
 @media(max-width:1120px){.sam-dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sam-dash-inventory,.sam-dash-trend{grid-column:span 2!important}.sam-dash-growth,.sam-dash-top,.sam-dash-finance,.sam-dash-extra{grid-column:span 1!important}}
 @media(max-width:680px){.sam-dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sam-dash-grid{grid-template-columns:1fr!important}.sam-dash-inventory,.sam-dash-trend,.sam-dash-growth,.sam-dash-top,.sam-dash-finance,.sam-dash-extra,.sam-dash-quick{grid-column:1!important}}
 
+
+/* Reference-led POS dashboard: redesigned cards, analytics and six native KPIs */
+.sam-dashboard.sam-dashboard-reference{max-width:1720px!important;padding:4px 6px 30px!important;gap:18px!important;color:#20283A!important}
+.sam-dashboard-reference .sam-dash-controls{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;flex-wrap:wrap!important;padding:2px 2px 4px!important}
+.sam-dashboard-reference .sam-dash-periods{display:flex!important;gap:7px!important;flex-wrap:wrap!important}
+.sam-dashboard-reference .exec-period{border:1px solid #E7ECF4!important;border-radius:11px!important;background:#fff!important;color:#596579!important;padding:8px 13px!important;font-size:11px!important;font-weight:700!important;box-shadow:0 2px 8px rgba(39,63,100,.035)!important}
+.sam-dashboard-reference .exec-period.active{background:#287BE5!important;border-color:#287BE5!important;color:#fff!important;box-shadow:0 5px 13px rgba(40,123,229,.18)!important}
+.sam-dashboard-reference .sam-dash-actions{display:flex!important;align-items:center!important;gap:10px!important;color:#8A95A5!important;font-size:11px!important}
+.sam-dashboard-reference .sam-dash-kpis{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:12px!important}
+.sam-dashboard-reference .sam-dash-kpi{min-width:0!important;min-height:122px!important;padding:15px 16px!important;border:1px solid #EDF0F6!important;border-radius:18px!important;box-shadow:0 7px 24px rgba(50,75,116,.055)!important;color:#20283A!important}
+.sam-dashboard-reference .sam-dash-kpi.blue{background:linear-gradient(135deg,#EAF4FF,#F8FBFF)!important;border-color:#E4EFFC!important}
+.sam-dashboard-reference .sam-dash-kpi.lavender{background:linear-gradient(135deg,#F1ECFF,#FBFAFF)!important}
+.sam-dashboard-reference .sam-dash-kpi.mint{background:linear-gradient(135deg,#E9FBF4,#FAFFFC)!important}
+.sam-dashboard-reference .sam-dash-kpi.gold{background:linear-gradient(135deg,#FFF6E5,#FFFCF6)!important}
+.sam-dashboard-reference .sam-dash-kpi.blush{background:linear-gradient(135deg,#FFF0F4,#FFFAFB)!important}
+.sam-dashboard-reference .sam-dash-kpi.cream{background:linear-gradient(135deg,#F4F7FB,#FFFFFF)!important}
+.sam-dashboard-reference .sam-dash-kpi>div{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;color:#647187!important;font-size:11px!important;font-weight:750!important}
+.sam-dashboard-reference .sam-dash-kpi>div i{display:grid!important;place-items:center!important;width:31px!important;height:31px!important;border-radius:10px!important;background:#fff!important;color:#347FD4!important;font-size:15px!important;font-style:normal!important;box-shadow:0 3px 9px rgba(44,68,110,.06)!important}
+.sam-dashboard-reference .sam-dash-kpi strong{display:block!important;margin:10px 0 4px!important;color:#192338!important;font-size:clamp(18px,1.55vw,25px)!important;line-height:1.15!important;letter-spacing:-.7px!important;overflow-wrap:anywhere!important}
+.sam-dashboard-reference .sam-dash-kpi small{display:block!important;color:#8792A3!important;font-size:10px!important;line-height:1.4!important}
+.sam-dash-reference-grid{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr))!important;gap:15px!important;align-items:stretch!important}
+.sam-dashboard-reference .sam-dash-panel{min-width:0!important;padding:17px!important;border:1px solid #EDF0F5!important;border-radius:20px!important;background:#fff!important;box-shadow:0 7px 24px rgba(47,72,112,.055)!important;overflow:hidden!important}
+.sam-dashboard-reference .sam-dash-panel-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin-bottom:13px!important}
+.sam-dashboard-reference .sam-dash-panel-head h3{margin:0!important;color:#20283A!important;font-size:14px!important;font-weight:800!important;letter-spacing:-.25px!important}
+.sam-dashboard-reference .sam-dash-panel-head p{margin:4px 0 0!important;color:#8A95A5!important;font-size:10px!important}
+.sam-dashboard-reference .sam-dash-trend,.sam-dashboard-reference .sam-payment-card,.sam-dashboard-reference .sam-dash-top,.sam-dashboard-reference .sam-dash-inventory{grid-column:span 6!important}
+.sam-dashboard-reference .sam-dash-quick,.sam-dashboard-reference .sam-dash-growth,.sam-dashboard-reference .sam-dash-finance,.sam-dashboard-reference .sam-dash-extra{grid-column:span 4!important}
+.sam-dashboard-reference .sam-dash-table-wrap{overflow:auto!important}
+.sam-dashboard-reference .sam-dash-table-wrap table{width:100%!important;border-collapse:separate!important;border-spacing:0 5px!important}
+.sam-dashboard-reference .sam-dash-table-wrap th{padding:8px 10px!important;color:#8A95A5!important;font-size:9px!important;font-weight:800!important;text-transform:uppercase!important;letter-spacing:.05em!important}
+.sam-dashboard-reference .sam-dash-table-wrap td{padding:8px 10px!important;background:#F8FAFD!important;border-top:1px solid #F0F2F6!important;border-bottom:1px solid #F0F2F6!important;font-size:11px!important}
+.sam-dashboard-reference .sam-dash-table-wrap td:first-child{border-left:1px solid #F0F2F6!important;border-radius:10px 0 0 10px!important}
+.sam-dashboard-reference .sam-dash-table-wrap td:last-child{border-right:1px solid #F0F2F6!important;border-radius:0 10px 10px 0!important}
+.sam-dashboard-reference .sam-dash-table-wrap tbody tr:first-child td{background:#F3F8FF!important}
+.sam-dashboard-reference .sam-sales-chart{height:190px!important;width:100%!important}
+.sam-dashboard-reference .sam-trend-value strong{font-size:25px!important;color:#192338!important}
+.sam-dashboard-reference .sam-growth-pill{display:inline-flex!important;padding:5px 8px!important;border-radius:8px!important;background:#E8F9F0!important;color:#15986D!important;font-size:10px!important;font-weight:800!important}
+.sam-dashboard-reference .sam-payment-layout{display:grid!important;grid-template-columns:minmax(130px,.85fr) minmax(0,1.15fr)!important;align-items:center!important;gap:20px!important;min-height:190px!important}
+.sam-dashboard-reference .sam-pay-donut{width:min(190px,100%)!important;aspect-ratio:1!important;border-radius:50%!important;display:grid!important;place-items:center!important;margin:auto!important;position:relative!important}
+.sam-dashboard-reference .sam-pay-donut:before{content:""!important;position:absolute!important;inset:22%!important;border-radius:50%!important;background:#fff!important}
+.sam-dashboard-reference .sam-pay-donut>div{position:relative!important;z-index:1!important;display:flex!important;flex-direction:column!important;align-items:center!important;gap:3px!important;text-align:center!important}
+.sam-dashboard-reference .sam-pay-donut b{font-size:15px!important;color:#20283A!important}
+.sam-dashboard-reference .sam-pay-donut small{font-size:9px!important;color:#8A95A5!important}
+.sam-dashboard-reference .sam-payment-legend .sam-dash-data-row{padding:8px 0!important;border-bottom:1px solid #F0F2F6!important}
+.sam-dashboard-reference .sam-payment-legend .sam-dash-data-row:last-child{border-bottom:0!important}
+.sam-dashboard-reference .sam-payment-legend .sam-dash-data-row span,.sam-dashboard-reference .sam-payment-legend .sam-dash-data-row b{font-size:10px!important}
+.sam-dashboard-reference .sam-quick-order{padding:9px 0!important;border-bottom:1px solid #F0F2F6!important}
+.sam-dashboard-reference .sam-order-thumb,.sam-dashboard-reference .sam-top-icon{border-radius:11px!important;background:#EEF5FF!important}
+.sam-dashboard-reference .sam-dash-extra.sam-smart-panel{background:linear-gradient(145deg,#fff,#FBFCFF)!important}
+.sam-dashboard-reference .sam-size-bars{gap:9px!important}
+.sam-dashboard-reference .sam-zr-stats>div{border-radius:12px!important;background:#F7F9FC!important;padding:11px!important}
+@media(max-width:1250px){.sam-dashboard-reference .sam-dash-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.sam-dashboard-reference .sam-dash-trend,.sam-dashboard-reference .sam-payment-card,.sam-dashboard-reference .sam-dash-top,.sam-dashboard-reference .sam-dash-inventory{grid-column:span 6!important}.sam-dashboard-reference .sam-dash-quick,.sam-dashboard-reference .sam-dash-growth,.sam-dashboard-reference .sam-dash-finance,.sam-dashboard-reference .sam-dash-extra{grid-column:span 6!important}}
+@media(max-width:720px){.sam-dashboard-reference .sam-dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sam-dash-reference-grid{grid-template-columns:1fr!important}.sam-dashboard-reference .sam-dash-trend,.sam-dashboard-reference .sam-payment-card,.sam-dashboard-reference .sam-dash-top,.sam-dashboard-reference .sam-dash-inventory,.sam-dashboard-reference .sam-dash-quick,.sam-dashboard-reference .sam-dash-growth,.sam-dashboard-reference .sam-dash-finance,.sam-dashboard-reference .sam-dash-extra{grid-column:1!important}.sam-dashboard-reference .sam-payment-layout{grid-template-columns:1fr!important}.sam-dashboard-reference .sam-pay-donut{width:145px!important}}
