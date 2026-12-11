@@ -1297,12 +1297,13 @@ function addStudioObject(kind,type,x=35,y=35){checkpointDesigner(kind);const lay
 
 async function openFastLabelPrint(item,defaultCopies){
  if(!item)throw new Error('Article introuvable pour l’impression.');
+ let saved={};try{saved=JSON.parse(localStorage.getItem('samarinapos-label-layout-v2')||'{}')||{};}catch(_){}
  item=await hydrateLabelPrintItem(item);
  const variants=Array.isArray(item.available_variant_combinations)?item.available_variant_combinations:[];
  const variantOptions=variants.length>1?'<div class="form-field full"><label>Variante à imprimer · couleur / taille</label><select class="field" name="variant_id" required><option value="">Choisir la variante exacte</option>'+variants.map(row=>{const id=String(row._id||row.id||''),label=[row._selectorColor,row._selectorSize].filter(Boolean).join(' / '),barcode=String(row.barcode_id||row.barcode||'');return '<option value="'+esc(id)+'">'+esc(label||'Variante')+(barcode?' · '+esc(barcode):'')+' · Stock '+Math.max(0,Number(row.available_quantity)||0)+'</option>';}).join('')+'</select><small class="muted">Chaque étiquette utilisera le code-barres de la variante sélectionnée.</small></div>':'';
  state.fastLabelItem=item;state.fastLabelVariants=variants;
  const parentName=String(item.variant_parent_name||item.parent_product_name||item.parent_model?.name||cashierParentCardTitle(item)||item.name||'Article');
- state.drawer={title:'Impression rapide · '+parentName,html:'<form id="fast-label-print-form" class="form-grid"><div class="form-field full"><label>Article</label><strong>'+esc(parentName)+'</strong><div class="muted small">'+esc(item.itemid||'')+'</div></div>'+variantOptions+'<div class="form-field full"><label>Nombre de copies</label><input class="field" name="copies" type="number" min="1" max="999" step="1" value="'+Math.max(1,Math.min(999,Number(defaultCopies)||1))+'" required autofocus></div><div class="form-field full"><button class="btn primary">Imprimer les étiquettes</button></div></form>'};
+ state.drawer={title:'Impression rapide · '+parentName,html:'<form id="fast-label-print-form" class="form-grid"><div class="form-field full"><label>Article</label><strong>'+esc(parentName)+'</strong><div class="muted small">'+esc(item.itemid||'')+'</div></div>'+variantOptions+'<div class="form-field full"><label>Nombre de copies</label><input class="field" name="copies" type="number" min="1" max="999" step="1" value="'+Math.max(1,Math.min(999,Number(defaultCopies)||Number(saved.copies)||1))+'" required autofocus></div><div class="form-field full"><button class="btn primary">Imprimer les étiquettes</button></div></form>'};
  await render();
 }
 async function hydrateLabelPrintItem(item){
