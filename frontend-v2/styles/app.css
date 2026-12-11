@@ -2692,3 +2692,12 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
  #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .copilot-trigger-label,
  #app > .shell:not(.caisse-lock):not(.caisse-scroll) > .topbar .copilot-trigger kbd {display:none!important}
 }
+
+/* Catalogue swatches: black outline on every dot, white stays distinguishable, hover reveals name. */
+#app .products-workspace #product-results .pos-card-compact .pos-card-swatches .catalog-variant-swatch{
+ border:1px solid #111827!important;
+ box-sizing:border-box!important;
+ pointer-events:auto!important;
+ cursor:help!important;
+}
+#app .products-workspace #product-results .pos-card-compact .pos-card-swatches{pointer-events:none!important}

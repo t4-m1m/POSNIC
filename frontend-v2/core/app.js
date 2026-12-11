@@ -1224,16 +1224,17 @@ function cashierFamilyColorSwatches(rows){
  const family=Array.isArray(rows)?rows:[];
  try{
   const parsed=normalizeCashierVariantFamily(family,family[0]||{});
-  const colors=Array.isArray(parsed.matrixColors)?parsed.matrixColors:(Array.isArray(parsed.colors)?parsed.colors:[]);
+  const colors=Array.isArray(parsed.matrixColors)&&parsed.matrixColors.length?parsed.matrixColors:(Array.isArray(parsed.colors)?parsed.colors:[]);
   const seen=new Set(),result=[];
+  const named={noir:'#000000',black:'#000000',blanc:'#FFFFFF',white:'#FFFFFF',rouge:'#DC2626',red:'#DC2626',bleu:'#2563EB',blue:'#2563EB','bleu ciel':'#7DD3FC','bleu marine':'#1E3A8A',navy:'#1E3A8A',vert:'#16A34A',green:'#16A34A',kaki:'#78866B',rose:'#EC4899',pink:'#EC4899',fuchsia:'#D946EF',violet:'#8B5CF6',purple:'#8B5CF8',jaune:'#EAB308',yellow:'#EAB308',orange:'#F97316',beige:'#D6C2A5',camel:'#B77945',marron:'#854D0E',brown:'#854D0E',gris:'#9CA3AF',gray:'#9CA3AF',grey:'#9CA3AF',argent:'#C0C0C0',silver:'#C0C0C0',or:'#D4AF37',gold:'#D4AF37',creme:'#F5EBD7','crème':'#F5EBD7',bordeaux:'#7F1D1D',turquoise:'#14B8A6',corail:'#FB7185',lilas:'#C4B5FD'};
   for(const color of colors){
    const name=String(color?.name??color?.value??'').trim(),key=normalizeVariantKey(name);
    if(!name||!key||seen.has(key))continue;
    seen.add(key);
    const raw=String(color.colorHex||color.color_hex||color.hex||color.hexCode||color.swatch||'').trim();
-   const named={noir:'#202124',black:'#202124',blanc:'#F8FAFC',white:'#F8FAFC',rouge:'#DC2626',red:'#DC2626',bleu:'#2563EB',blue:'#2563EB','bleu ciel':'#7DD3FC','bleu marine':'#1E3A8A',navy:'#1E3A8A',vert:'#16A34A',green:'#16A34A',kaki:'#78866B',rose:'#EC4899',pink:'#EC4899',fuchsia:'#D946EF',violet:'#8B5CF6',purple:'#8B5CF6',jaune:'#EAB308',yellow:'#EAB308',orange:'#F97316',beige:'#D6C2A5',camel:'#B77945',marron:'#854D0E',brown:'#854D0E',gris:'#9CA3AF',gray:'#9CA3AF',grey:'#9CA3AF',argent:'#C0C0C0',silver:'#C0C0C0',or:'#D4AF37',gold:'#D4AF37',creme:'#F5EBD7','crème':'#F5EBD7',bordeaux:'#7F1D1D',turquoise:'#14B8A6',corail:'#FB7185',lilas:'#C4B5FD'};
-   const valid=/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw)||/^rgba?\(/i.test(raw);
-   result.push({name,colorHex:valid?raw:(named[key]||'#64748B')});
+   const valid=/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw)||/^rgba?\\(/i.test(raw);
+   const isFallbackBeige=/^#B8A99A$/i.test(raw);
+   result.push({name,colorHex:valid&&!isFallbackBeige?raw:(named[key]||'#64748B')});
   }
   return result;
  }catch(error){console.warn('[V2 cashier] Cannot read configured variant colors:',error.message);return [];}
