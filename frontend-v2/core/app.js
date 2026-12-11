@@ -1,4 +1,4 @@
-import{renderRetailDashboard,renderCatalogueDashboard,renderDeliveryDashboard}from'./DashboardRebuild.js?v=dashboard-rebuild-20261211b';
+import{renderRetailDashboard,renderCatalogueDashboard,renderDeliveryDashboard}from'./DashboardRebuild.js?v=dashboard-icons-spacing-filters-20261211a';
 import{normalizeCashierVariantFamily,makeCashierVariantLine}from'./cashier-variants.js?v=2.0.0-rebrand.62';
 import{api,get,post,put,patch,persistAdminRecord}from'./api.js?v=admin-record-crud-independent-20261210c';
 import{installAdminRecordCrudController}from'./admin-record-crud-controller.js?v=independent-submit-20261210c';
@@ -1766,3 +1766,4 @@ boot().catch(showBootFailure);
 
 /* Single-item product photo finder: results are downloaded to the local POS uploads folder before they can be selected. */
 
+\n// Independent dashboard card filters. The selected group is scoped to its dashboard only.\nroot.addEventListener('click',event=>{const button=event.target.closest('[data-dashboard-filter]');if(!button)return;const dashboard=button.closest('.sdb-dashboard');if(!dashboard)return;const selected=button.dataset.dashboardFilter;dashboard.querySelectorAll('[data-dashboard-filter]').forEach(item=>{const active=item===button;item.classList.toggle('is-active',active);item.setAttribute('aria-pressed',active?'true':'false');});dashboard.querySelectorAll('.sdb-grid').forEach(grid=>{let visible=0;grid.querySelectorAll(':scope > .sdb-card').forEach(card=>{const show=selected==='all'||card.dataset.cardGroup===selected;card.hidden=!show;if(show)visible++;});grid.hidden=visible===0;});});\n
