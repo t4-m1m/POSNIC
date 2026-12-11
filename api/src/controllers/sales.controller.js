@@ -9847,7 +9847,7 @@ class SalesController extends BaseController {
             const db=req.db||await BaseModel.getDb();
             const branchId=sale.branch_id||resolveBranchId(req.user,req.session)||BaseModel.currentBranch;
             const license=sale.license||req.user?.license||req.user?.license_id||BaseModel.license;
-            if(db?.collection&&branchId&&license)await db.collection('zr_deliveries').deleteOne({sale_id:sale._id,branch_id:branchId,license});
+            if(db?.collection&&branchId&&license)await db.collection('zr_deliveries').deleteOne({sale_id:sale._id,branch_id:branchId,license,$or:[{status:{$ne:'ANNULEE'}},{carrier_status:{$exists:false}}]});
             else console.warn('[ZR Express] POS cancellation skipped delivery cleanup: tenant scope unavailable.');
           }catch(deliveryCleanupError){console.error('[ZR Express] POS cancellation could not remove linked delivery record:',deliveryCleanupError?.message||deliveryCleanupError);}
         }
