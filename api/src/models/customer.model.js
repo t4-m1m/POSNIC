@@ -45,6 +45,9 @@ class CustomerModel extends BaseModel {
         // numbers are still checked in CustomerService before insertion.
       },
       alternatePhone: { type: 'String', select: true },
+      instagram: { type: 'String', select: true, default: '' },
+      vip: { type: 'Boolean', select: true, default: false },
+      customer_status: { type: 'String', select: true, enum: ['VIP', 'Standard', 'Alerte'], default: 'Standard' },
 
       // Address Information
       address: { type: 'String', select: true },
@@ -237,6 +240,10 @@ class CustomerModel extends BaseModel {
       email: '',
       phone: '',
       alternatePhone: '',
+      instagram: '',
+      vip: false,
+      customer_status: 'Standard',
+      price_tier: 1,
       address: '',
       city: '',
       state: '',
