@@ -141,3 +141,97 @@
 .article-sales-lookup-v2 .article-lookup-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:11px;border-top:1px solid #E2E8F0;color:#64748B;font-size:11px;font-weight:700;}
 .article-sales-lookup-v2 .article-lookup-pagination>div{display:flex;gap:7px;}
 @media(max-width:620px){.drawer.modal-dialog:has(.shared-popup-content-v2){width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;padding:14px!important;border-radius:16px!important;}.customer-dossier-popup-v2 .ticket-detail-summary{grid-template-columns:1fr;}.customer-dossier-popup-v2 .ticket-detail-summary>strong{grid-column:auto;}.article-sales-lookup-v2 .article-lookup-filters{grid-template-columns:1fr 1fr;}.article-sales-lookup-v2 .article-lookup-filters>.btn{grid-column:1/-1;}.article-sales-lookup-v2 .article-lookup-result{grid-template-columns:46px minmax(0,1fr) auto 12px;gap:8px;padding:10px!important;}.article-sales-lookup-v2 .article-lookup-thumb{width:44px;height:52px;}.article-sales-lookup-v2 .article-lookup-selected{grid-template-columns:52px minmax(0,1fr);}.article-sales-lookup-v2 .article-lookup-selected-thumb{width:50px;height:56px;}.article-sales-lookup-v2 .article-lookup-selected>.btn{grid-column:1/-1;}.article-sales-lookup-v2 .article-lookup-summary{grid-template-columns:1fr;}}
+
+
+/* SamarinaPOS V2 · usability rework: fitting-room picker and new customer workspace */
+.drawer.modal-dialog:has(.fitting-room-popup-v2),
+.drawer.modal-dialog:has(.customer-workspace-v3){width:min(900px,calc(100vw - 32px))!important;max-width:900px!important;max-height:calc(100vh - 28px)!important;padding:20px!important;overflow:auto!important}
+.fitting-room-popup-v2 .fitting-room-manager{display:grid;gap:16px;min-width:0}
+.fitting-room-popup-v2 .fitting-room-roombar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:13px 15px;border:1px solid #DCE6F2;border-radius:14px;background:#F8FBFF}
+.fitting-room-popup-v2 .fitting-room-roombar label{display:grid;gap:6px;flex:1 1 220px;min-width:0;color:#475569;font-size:11px;font-weight:800}
+.fitting-room-popup-v2 .fitting-room-roombar .field{width:100%;min-height:42px}
+.fitting-room-popup-v2 .fitting-room-room-status{display:grid;gap:2px;min-width:150px;padding-left:14px;border-left:1px solid #DCE6F2}
+.fitting-room-popup-v2 .fitting-room-room-status strong{font-size:22px;line-height:1.1;color:#1D4ED8;font-weight:850}
+.fitting-room-popup-v2 .fitting-room-room-status span,.fitting-room-popup-v2 .fitting-room-section-heading small{font-size:10px;color:#64748B}
+.fitting-room-popup-v2 .fitting-room-picker,.fitting-room-popup-v2 .fitting-room-current{display:grid;gap:10px;min-width:0}
+.fitting-room-popup-v2 .fitting-room-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.fitting-room-popup-v2 .fitting-room-section-heading>div{display:grid;gap:3px;min-width:0}
+.fitting-room-popup-v2 .fitting-room-section-heading strong{font-size:13px;color:#172033;font-weight:850}
+.fitting-room-popup-v2 .fitting-room-live-count{flex:none;padding:5px 9px;border-radius:999px;background:#EFF6FF;color:#1D4ED8;font-size:10px;font-weight:800}
+.fitting-room-popup-v2 .fitting-room-searchbox{display:flex;align-items:center;gap:10px;min-width:0;padding:0 12px;border:1px solid #CBD8E8;border-radius:12px;background:#fff}
+.fitting-room-popup-v2 .fitting-room-searchbox:focus-within{border-color:#3B82F6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.fitting-room-popup-v2 .fitting-room-searchbox>span{font-size:20px;color:#64748B}
+.fitting-room-popup-v2 .fitting-room-searchbox input{flex:1;min-width:0;height:44px;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;font-size:12px}
+.fitting-room-popup-v2 .fitting-room-searchbox button{border:0;background:transparent;color:#2563EB;font-size:10px;font-weight:800}
+.fitting-room-popup-v2 .fitting-room-search-count{padding:0 2px;color:#64748B;font-size:10px;font-weight:750}
+.fitting-room-popup-v2 .fitting-room-search-results{display:grid;gap:6px;max-height:245px;overflow:auto;padding:1px}
+.fitting-room-popup-v2 .fitting-room-search-result{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:8px 10px;border:1px solid #E2E8F0;border-radius:11px;background:#fff;text-align:left;cursor:pointer;transition:border-color .12s,background .12s}
+.fitting-room-popup-v2 .fitting-room-search-result:hover{border-color:#93C5FD;background:#F8FBFF}
+.fitting-room-popup-v2 .fitting-room-search-result>img,.fitting-room-popup-v2 .fitting-room-search-placeholder{display:grid;place-items:center;flex:0 0 42px;width:42px;height:48px;object-fit:contain;border:1px solid #E5EAF1;border-radius:8px;background:#F8FAFC;color:#94A3B8}
+.fitting-room-popup-v2 .fitting-room-search-copy{display:grid;gap:4px;flex:1;min-width:0}
+.fitting-room-popup-v2 .fitting-room-search-copy strong{overflow:hidden;color:#172033;font-size:11px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.fitting-room-popup-v2 .fitting-room-search-copy small{overflow:hidden;color:#64748B;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.fitting-room-popup-v2 .fitting-room-search-stock{flex:none;color:#64748B;font-size:10px;font-weight:750}
+.fitting-room-popup-v2 .fitting-room-search-add{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:8px;background:#DBEAFE;color:#1D4ED8;font-size:17px;font-weight:850}
+.fitting-room-popup-v2 .fitting-room-search-empty,.fitting-room-popup-v2 .fitting-room-empty{display:grid;gap:5px;padding:20px;border:1px dashed #CBD5E1;border-radius:12px;background:#FAFCFF;text-align:center;color:#64748B;font-size:11px}
+.fitting-room-popup-v2 .fitting-room-empty strong{color:#334155;font-size:12px}
+.fitting-room-popup-v2 .fitting-room-items{display:grid;gap:7px;max-height:265px;overflow:auto}
+.fitting-room-popup-v2 .fitting-room-item{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 11px;border:1px solid #E2E8F0;border-radius:12px;background:#fff}
+.fitting-room-popup-v2 .fitting-room-item-index{display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border-radius:8px;background:#EFF6FF;color:#1D4ED8;font-size:10px;font-weight:850}
+.fitting-room-popup-v2 .fitting-room-item-copy{display:grid;gap:4px;flex:1 1 140px;min-width:0}
+.fitting-room-popup-v2 .fitting-room-item-copy b{overflow:hidden;color:#172033;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.fitting-room-popup-v2 .fitting-room-item-copy small{color:#64748B;font-size:10px}
+.fitting-room-popup-v2 .fitting-room-item-qty{color:#334155;font-size:12px;font-weight:850}
+.fitting-room-popup-v2 .fitting-room-item-actions{display:flex;gap:6px;flex-wrap:wrap}
+.fitting-room-popup-v2 .fitting-room-item-actions .btn{min-height:32px;padding:6px 9px;font-size:10px}
+.fitting-room-popup-v2 .fitting-room-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid #E8EEF5}
+.fitting-room-popup-v2 .fitting-room-footer>span{color:#64748B;font-size:10px}
+.fitting-room-popup-v2 .fitting-room-footer>div{display:flex;gap:7px;flex-wrap:wrap}
+.customer-workspace-v3{gap:14px}
+.customer-workspace-hero{display:flex;align-items:center;gap:13px;min-width:0;padding:17px;border:1px solid #DCE8F7;border-radius:16px;background:linear-gradient(135deg,#F8FBFF,#EEF5FF)}
+.customer-workspace-avatar{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;border-radius:16px;background:#DBEAFE;color:#1D4ED8;font-size:18px;font-weight:900}
+.customer-workspace-identity{flex:1;min-width:0}
+.customer-workspace-eyebrow{color:#2563EB;font-size:9px;font-weight:900;letter-spacing:.12em}
+.customer-workspace-identity h2{margin:3px 0;color:#172033;font-size:19px;font-weight:900}
+.customer-workspace-identity p{margin:0;overflow-wrap:anywhere;color:#64748B;font-size:11px}
+.customer-workspace-vip{flex:none;padding:6px 10px;border:1px solid #BFDBFE;border-radius:999px;background:#fff;color:#1D4ED8;font-size:9px;font-weight:900}
+.customer-workspace-actions{display:flex;gap:7px;flex-wrap:wrap}
+.customer-workspace-actions .btn{min-height:34px;padding:7px 11px;font-size:10px}
+.customer-workspace-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.customer-workspace-metrics article{display:grid;gap:5px;min-width:0;padding:12px;border:1px solid #E2E8F0;border-radius:13px;background:#fff}
+.customer-workspace-metrics small{color:#64748B;font-size:10px;font-weight:750}
+.customer-workspace-metrics strong{overflow:hidden;color:#172033;font-size:17px;font-weight:900;text-overflow:ellipsis;white-space:nowrap}
+.customer-workspace-metrics strong i{font-size:9px;font-style:normal;color:#64748B}
+.customer-workspace-metrics span{color:#94A3B8;font-size:9px;line-height:1.4}
+.customer-workspace-columns{display:grid;grid-template-columns:1.1fr .9fr;gap:10px;min-width:0}
+.customer-workspace-card{display:grid;align-content:start;gap:12px;min-width:0;padding:14px;border:1px solid #E2E8F0;border-radius:14px;background:#fff}
+.customer-workspace-card-title{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.customer-workspace-card-title>div{display:grid;gap:3px}
+.customer-workspace-card-title strong{color:#172033;font-size:12px;font-weight:900}
+.customer-workspace-card-title span{color:#64748B;font-size:10px}
+.customer-workspace-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.customer-workspace-info>div{display:grid;gap:4px;min-width:0}
+.customer-workspace-info small{color:#94A3B8;font-size:9px;font-weight:800}
+.customer-workspace-info b{overflow-wrap:anywhere;color:#334155;font-size:10px;font-weight:750}
+.customer-workspace-wishlist{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.customer-workspace-wishlist li{display:flex;align-items:flex-start;gap:8px;padding:9px;border:1px solid #EEF2F7;border-radius:9px;background:#FAFCFF}
+.customer-workspace-wishlist li>span{color:#2563EB;font-size:16px}
+.customer-workspace-wishlist li>div{display:grid;gap:3px;min-width:0}
+.customer-workspace-wishlist b{color:#334155;font-size:10px}
+.customer-workspace-wishlist small{color:#64748B;font-size:9px}
+.customer-workspace-history{gap:10px}
+.customer-workspace-history .customer-workspace-card-title{flex-wrap:wrap}
+.customer-workspace-history-search{display:flex;align-items:center;gap:6px;min-width:min(260px,100%);padding:0 9px;border:1px solid #DCE5F0;border-radius:9px;background:#fff}
+.customer-workspace-history-search span{color:#64748B;font-size:17px}
+.customer-workspace-history-search input{width:210px;max-width:100%;height:34px;border:0!important;outline:0!important;background:transparent!important;font-size:10px}
+.customer-workspace-history-list{display:grid;gap:6px;max-height:240px;overflow:auto}
+.customer-workspace-sale{display:flex;align-items:center;gap:9px;min-width:0;padding:9px 10px;border:1px solid #EEF2F7;border-radius:10px;background:#fff}
+.customer-workspace-sale[hidden]{display:none!important}
+.customer-workspace-sale-icon{display:grid;place-items:center;flex:0 0 29px;width:29px;height:29px;border-radius:9px;background:#EFF6FF;color:#2563EB;font-weight:900}
+.customer-workspace-sale-main{display:grid;gap:3px;flex:1;min-width:0}
+.customer-workspace-sale-main strong{overflow:hidden;color:#334155;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.customer-workspace-sale-main small{color:#94A3B8;font-size:9px}
+.customer-workspace-sale>b{flex:none;color:#172033;font-size:10px;font-weight:850}
+.customer-workspace-empty{padding:15px;border:1px dashed #D8E1EC;border-radius:10px;background:#FAFCFF;color:#64748B;font-size:10px;text-align:center}
+@media(max-width:680px){.drawer.modal-dialog:has(.fitting-room-popup-v2),.drawer.modal-dialog:has(.customer-workspace-v3){width:calc(100vw - 14px)!important;max-height:calc(100vh - 14px)!important;padding:12px!important}.customer-workspace-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.customer-workspace-columns{grid-template-columns:1fr}.customer-workspace-info{grid-template-columns:1fr 1fr}.fitting-room-popup-v2 .fitting-room-search-stock{display:none}.fitting-room-popup-v2 .fitting-room-item-actions{width:100%;padding-left:34px}.fitting-room-popup-v2 .fitting-room-item-actions .btn{flex:1}.fitting-room-popup-v2 .fitting-room-footer{align-items:stretch}.fitting-room-popup-v2 .fitting-room-footer>div{width:100%}.fitting-room-popup-v2 .fitting-room-footer .btn{flex:1}}
+@media(max-width:390px){.customer-workspace-info{grid-template-columns:1fr}.customer-workspace-hero{align-items:flex-start}.customer-workspace-vip{margin-left:auto}}
