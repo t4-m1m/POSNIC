@@ -1028,8 +1028,13 @@ const formatSaleListEntry = (saleDoc) => {
   };
 
   const id = doc._id?.toString?.() || doc.id;
-  const saleDate =
-    parseSaleDate(doc.date) || parseSaleDate(doc.created_date) || parseSaleDate(doc.createdAt);
+  const dateOnly = (value) => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value.trim());
+  // Legacy date-only business fields can contain the UTC calendar day from
+  // toISOString().slice(0, 10). When that happens, use the real creation
+  // timestamp so a 00:54 Algeria sale remains on its actual local day.
+  const saleDate = dateOnly(doc.date)
+    ? parseSaleDate(doc.createdAt) || parseSaleDate(doc.created_date) || parseSaleDate(doc.date)
+    : parseSaleDate(doc.date) || parseSaleDate(doc.createdAt) || parseSaleDate(doc.created_date);
 
   // Derive a timezone-aware string representation so the frontend can
   // display date + time consistently regardless of branch changes.
@@ -1087,11 +1092,9 @@ const formatSaleListEntry = (saleDoc) => {
     number_of_items: doc.number_of_items ?? (Array.isArray(doc.items) ? doc.items.length : 0),
     string_date: stringDate,
     date: saleDate,
-    created_date:
-      parseSaleDate(doc.created_date) ||
-      parseSaleDate(doc.createdAt) ||
-      parseSaleDate(doc.date) ||
-      saleDate,
+    created_date: dateOnly(doc.created_date)
+      ? parseSaleDate(doc.createdAt) || parseSaleDate(doc.created_date) || parseSaleDate(doc.date) || saleDate
+      : parseSaleDate(doc.created_date) || parseSaleDate(doc.createdAt) || parseSaleDate(doc.date) || saleDate,
     updated_date: parseSaleDate(doc.updated_date) || parseSaleDate(doc.updatedAt) || null,
     created_by: doc.created_by || doc.user_name || undefined,
     // The selected till seller is separate from the signed-in account; return it in the history list API.
