@@ -370,7 +370,11 @@ class CustomerController extends BaseController {
     // PHP: 'partial_balance' => isset($data['partial_balance'])
     // Frontend checkbox sends "on" when checked, field absent when unchecked.
     // PHP always sets this as boolean; mirror that here.
-    updateData.partial_balance = normalizeBoolean(req.body.partial_balance);
+    if (Object.prototype.hasOwnProperty.call(req.body, 'partial_balance')) {
+      updateData.partial_balance = normalizeBoolean(req.body.partial_balance);
+    } else {
+      delete updateData.partial_balance;
+    }
 
     // Add updated by information with ObjectId conversion
     if (this.user) {
