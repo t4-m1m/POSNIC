@@ -229,6 +229,8 @@ function catalogueItemImage(item){
   item?.thumbnail,item?.thumbnail_url,item?.thumbnailUrl,
   ...(Array.isArray(item?.thumbnails)?item.thumbnails:[])
  ];
+ const assigned=candidates.find(candidate=>/[\\/]uploads[\\/]item_images[\\/]/i.test(srcOf(candidate)));
+ if(assigned){const src=usable(assigned);if(src)return src;}
  for(const candidate of candidates){const src=usable(candidate);if(src)return src;}
  return '';
 }
