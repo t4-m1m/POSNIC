@@ -35,6 +35,7 @@ const SEGMENT_TYPE = {
   MIN_POINTS: 'min_points', // at least N points in the wallet
   CATEGORY: 'category', // a customer category
   LAPSED: 'lapsed', // no purchase in the last N days (or never)
+  WISHLIST: 'wishlist', // customers waiting for new products or sizes
 };
 
 // The outcome recorded per recipient, so a campaign is fully auditable.
