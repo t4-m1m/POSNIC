@@ -211,8 +211,9 @@ function catalogueItemImage(item){
  const srcOf=value=>typeof value==='string'?value:(value&&typeof value==='object'?String(value.url||value.path||value.src||value.name||''):'');
  const usable=value=>{
   const src=srcOf(value).trim();if(!src)return '';
-  const asset=photoMatchKey(src.split(/[?#]/)[0].split('/').pop()||'');
+  const asset=photoMatchKey(src.split(/[?#]/)[0].split('/').pop()||''),identity=photoMatchKey([item?.name,item?.items_name,item?.item_name,item?.product_name,item?.model_reference,item?.modelReference,item?.reference,item?.variant_parent_name,item?.parent_model?.name].filter(Boolean).join(' ')),uploadedAsset=/[\\/]uploads[\\/]item_images[\\/]/i.test(src),hasRebecca=identity.includes('rebecca'),has025=/(^| )025($| )/.test(identity),assetRebecca=asset.includes('rebecca'),asset025=/(^| )025($| )/.test(asset);
   if(/(^| )(default|placeholder|no image|noimage|missing|fallback|product thumbnail|article thumbnail|generic thumbnail|default image|default product)( |$)/.test(asset))return '';
+  if(!uploadedAsset&&((assetRebecca&&!hasRebecca)||(asset025&&!has025)))return '';
   return src;
  };
  const marked=list=>Array.isArray(list)?list.find(v=>v&&(v.cover===true||String(v.cover||'').toLowerCase()==='yes'||v.is_cover===true||v.isCover===true||v.is_primary===true||v.primary===true)):'';
