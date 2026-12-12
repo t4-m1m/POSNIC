@@ -90,3 +90,54 @@
  #app > .shell.caisse-scroll > .topbar > .topbar-shortcuts {flex-flow:row wrap!important;white-space:normal!important}
  #app > .shell.caisse-scroll > .topbar > .top-actions {flex-flow:row wrap!important;justify-content:flex-start!important}
 }
+
+
+/* SamarinaPOS V2 · shared popup system for fitting rooms and customer dossiers */
+.drawer.modal-dialog:has(.shared-popup-content-v2){width:min(760px,calc(100vw - 32px))!important;max-width:760px!important;max-height:calc(100vh - 32px)!important;padding:22px!important;border:1px solid #DCE5F0!important;border-radius:20px!important;background:#fff!important;box-shadow:0 28px 80px rgba(15,23,42,.22)!important;}
+.shared-popup-content-v2{display:grid;gap:17px;min-width:0;color:#172033;}
+.shared-popup-intro{display:flex;align-items:center;gap:13px;padding:15px 16px;border:1px solid #DCE8F7;border-radius:15px;background:linear-gradient(135deg,#F8FBFF,#EEF5FF);}
+.shared-popup-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:13px;background:#DBEAFE;color:#1D4ED8;font-size:22px;font-weight:850;}
+.shared-popup-intro strong{display:block;color:#172033;font-size:15px;font-weight:850;}
+.shared-popup-intro small{display:block;margin-top:4px;color:#64748B;font-size:11px;line-height:1.5;}
+.fitting-room-popup-v2 .fitting-room-manager{display:grid;gap:15px;min-width:0;}
+.fitting-room-popup-v2 .toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:14px;border:1px solid #E2E8F0;border-radius:14px;background:#F8FAFC;}
+.fitting-room-popup-v2 .toolbar label{display:grid;gap:6px;flex:1 1 180px;min-width:0;color:#475569;font-size:11px;font-weight:750;}
+.fitting-room-popup-v2 .toolbar .field{width:100%;min-width:0;min-height:40px;}
+.fitting-room-popup-v2 .history-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.fitting-room-popup-v2 .history-kpi{display:grid;gap:5px;padding:13px 15px;border:1px solid #E2E8F0;border-radius:13px;background:#fff;}
+.fitting-room-popup-v2 .history-kpi span{color:#64748B;font-size:11px;font-weight:700;}
+.fitting-room-popup-v2 .history-kpi strong{color:#1D4ED8;font-size:20px;font-weight:850;}
+.fitting-room-popup-v2 .fitting-room-items{display:grid;gap:8px;max-height:34vh;overflow:auto;}
+.fitting-room-popup-v2 .fitting-room-item{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:12px 13px;border:1px solid #E2E8F0;border-radius:12px;background:#fff;}
+.fitting-room-popup-v2 .fitting-room-item>span{display:grid;gap:4px;flex:1 1 160px;min-width:0;}
+.fitting-room-popup-v2 .fitting-room-item b{font-size:13px;color:#172033;}
+.fitting-room-popup-v2 .fitting-room-item small{font-size:11px;color:#64748B;}
+.customer-dossier-popup-v2 .ticket-detail-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px;border:1px solid #E2E8F0;border-radius:15px;background:#F8FAFC;}
+.customer-dossier-popup-v2 .ticket-detail-summary>*{min-width:0;padding:11px 12px;border:1px solid #E8EEF5;border-radius:11px;background:#fff;overflow-wrap:anywhere;}
+.customer-dossier-popup-v2 .ticket-detail-summary>strong{grid-column:1/-1;color:#172033;font-size:17px;font-weight:850;}
+.customer-dossier-popup-v2 .ticket-detail-summary>b{color:#1D4ED8;font-size:14px;}
+.customer-dossier-popup-v2 h3{margin:3px 0 -7px;color:#172033;font-size:14px;font-weight:850;}
+.customer-dossier-popup-v2 ul{display:grid;gap:7px;margin:0;padding:0;list-style:none;}
+.customer-dossier-popup-v2 li{padding:10px 12px;border:1px solid #E2E8F0;border-radius:10px;background:#fff;color:#334155;font-size:12px;}
+.customer-dossier-popup-v2 .table-wrap,.customer-dossier-popup-v2 table{width:100%;max-width:100%;}
+.customer-dossier-popup-v2 .actions{display:flex;gap:9px;flex-wrap:wrap;padding-top:5px;border-top:1px solid #E8EEF5;}
+.article-sales-lookup-v2{display:grid;gap:15px;min-width:0;}
+.article-sales-lookup-v2 .article-lookup-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:9px;}
+.article-sales-lookup-v2 .article-lookup-filters label{display:grid;gap:5px;min-width:0;color:#475569;font-size:11px;font-weight:750;}
+.article-sales-lookup-v2 .article-lookup-filters .field{width:100%;min-width:0;min-height:39px;}
+.article-sales-lookup-v2 .article-lookup-items{max-height:45vh;}
+.article-sales-lookup-v2 .article-lookup-result{grid-template-columns:54px minmax(0,1fr) auto 18px;min-height:78px;}
+.article-sales-lookup-v2 .article-lookup-thumb{display:block;width:52px;height:58px;object-fit:contain;border:1px solid #E2E8F0;border-radius:9px;background:#F8FAFC;}
+.article-sales-lookup-v2 .article-lookup-thumb-fallback{display:grid;place-items:center;color:#94A3B8;font-size:20px;}
+.article-sales-lookup-v2 .article-lookup-result-main small+small{color:#94A3B8;}
+.article-sales-lookup-v2 .article-lookup-selected{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:12px;}
+.article-sales-lookup-v2 .article-lookup-selected-thumb{width:62px;height:68px;object-fit:contain;border:1px solid #DCE5F0;border-radius:11px;background:#fff;}
+.article-sales-lookup-v2 .article-lookup-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;}
+.article-sales-lookup-v2 .article-lookup-summary>div{display:grid;gap:5px;padding:11px 12px;border:1px solid #E2E8F0;border-radius:12px;background:#F8FAFC;}
+.article-sales-lookup-v2 .article-lookup-summary small{color:#64748B;font-size:10px;font-weight:700;}
+.article-sales-lookup-v2 .article-lookup-summary strong{color:#1D4ED8;font-size:15px;font-weight:850;}
+.article-sales-lookup-v2 .article-lookup-status{font-size:10px;color:#64748B;text-align:right;}
+.article-sales-lookup-v2 .article-lookup-status.is-return{color:#B45309;}
+.article-sales-lookup-v2 .article-lookup-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:11px;border-top:1px solid #E2E8F0;color:#64748B;font-size:11px;font-weight:700;}
+.article-sales-lookup-v2 .article-lookup-pagination>div{display:flex;gap:7px;}
+@media(max-width:620px){.drawer.modal-dialog:has(.shared-popup-content-v2){width:calc(100vw - 16px)!important;max-height:calc(100vh - 16px)!important;padding:14px!important;border-radius:16px!important;}.customer-dossier-popup-v2 .ticket-detail-summary{grid-template-columns:1fr;}.customer-dossier-popup-v2 .ticket-detail-summary>strong{grid-column:auto;}.article-sales-lookup-v2 .article-lookup-filters{grid-template-columns:1fr 1fr;}.article-sales-lookup-v2 .article-lookup-filters>.btn{grid-column:1/-1;}.article-sales-lookup-v2 .article-lookup-result{grid-template-columns:46px minmax(0,1fr) auto 12px;gap:8px;padding:10px!important;}.article-sales-lookup-v2 .article-lookup-thumb{width:44px;height:52px;}.article-sales-lookup-v2 .article-lookup-selected{grid-template-columns:52px minmax(0,1fr);}.article-sales-lookup-v2 .article-lookup-selected-thumb{width:50px;height:56px;}.article-sales-lookup-v2 .article-lookup-selected>.btn{grid-column:1/-1;}.article-sales-lookup-v2 .article-lookup-summary{grid-template-columns:1fr;}}
