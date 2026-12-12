@@ -173,21 +173,27 @@ function smartItemImage(item){
  return '';
 }
 function catalogueItemImage(item){
- const cover=list=>{
-  if(!Array.isArray(list)||!list.length)return '';
-  return list.find(x=>x&&(x.cover===true||String(x.cover).toLowerCase()==='yes'||x.is_cover===true||x.isCover===true))||'';
- };
- // Only an explicitly marked cover outranks the saved primary image. An
- // unmarked thumbnail list is fallback data, never the product-photo owner.
- const images=Array.isArray(item?.images)?item.images[0]:'';
- const itemImages=Array.isArray(item?.item_images)?item.item_images[0]:'';
- const candidates=[cover(item?.images),item?.image,cover(item?.item_images),item?.picture,item?.photo,images,itemImages,item?.image_url,item?.picture_url,item?.photo_url,item?.thumbnail,item?.thumbnail_url];
+ const isMarkedCover=value=>!!(value&&(value.cover===true||String(value.cover||'').toLowerCase()==='yes'||value.is_cover===true||value.isCover===true));
+ const firstMarked=list=>Array.isArray(list)?list.find(isMarkedCover)||'':'';
+ const candidates=[
+  firstMarked(item?.images),firstMarked(item?.item_images),
+  item?.picture,item?.photo,item?.image_url,item?.picture_url,item?.photo_url,
+  item?.image,
+  // Legacy image arrays and thumbnail properties are fallbacks only. They
+  // must never mask an explicitly assigned product picture above.
+  Array.isArray(item?.images)?item.images[0]:'',
+  Array.isArray(item?.item_images)?item.item_images[0]:'',
+  item?.thumbnail,item?.thumbnail_url
+ ];
  const identity=photoMatchKey([item?.name,item?.items_name,item?.item_name,item?.product_name,item?.model_reference,item?.modelReference,item?.reference,item?.variant_parent_name,item?.parent_model?.name].filter(Boolean).join(' '));
  const hasRebecca=identity.includes('rebecca'),has025=/(^| )025($| )/.test(identity);
  for(const value of candidates){
   const src=typeof value==='string'?value:(value&&typeof value==='object'?String(value.url||value.path||value.name||''):'');
   if(!src.trim())continue;
   const asset=photoMatchKey(src.split(/[?#]/)[0].split('/').pop()||'');
+  // Generic application placeholders and generated thumbnails are not
+  // assigned product photos; skip them and continue to the saved image.
+  if(/(^| )(default|placeholder|no image|noimage|missing|fallback|product thumbnail|article thumbnail)( |$)/.test(asset))continue;
   if((asset.includes('rebecca')&&!hasRebecca)||(/(^| )025($| )/.test(asset)&&!has025))continue;
   return src.trim();
  }
