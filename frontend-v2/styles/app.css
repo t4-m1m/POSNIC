@@ -2824,3 +2824,62 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
 @media(max-width:560px){.cs-contact-grid,.cs-location-grid,.cs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cs-person{grid-template-columns:34px minmax(0,1fr)}.cs-status-field{grid-column:2}.cs-purchase-count{grid-column:2}.cs-footer{align-items:flex-start;flex-direction:column}.cs-footer>span{display:none}.cs-footer>div{width:100%;justify-content:flex-end}}
 
 .cs-status-field select{border-radius:999px!important;background:#f8fafc!important}
+
+
+/* SamarinaPOS V2 · customer fiche readability and loyalty balance */
+.retail-modal.customer-modal{width:min(1440px,96vw)!important;height:min(940px,94vh)!important;max-height:94vh!important}
+.retail-modal-body>.cw-profile.cs-profile{gap:14px!important;padding:18px 22px!important}
+.cs-titlebar h1{font-size:25px!important;letter-spacing:-.035em!important}
+.cs-titlebar p{font-size:13px!important}
+.cs-identity-card{gap:14px!important;padding:18px 20px!important;border-radius:16px!important;border-color:#d7e4f3!important;background:linear-gradient(135deg,#fff 0%,#f8fbff 100%)!important;box-shadow:0 8px 24px rgba(37,99,235,.055)!important}
+.cs-person{grid-template-columns:58px minmax(240px,1fr) 190px auto!important;gap:14px!important;align-items:center!important}
+.cs-avatar{width:54px!important;height:54px!important;border-radius:16px!important;background:linear-gradient(145deg,#dbeafe,#bfdbfe)!important;border:1px solid #93c5fd!important;color:#1d4ed8!important;font-size:20px!important;box-shadow:0 4px 12px rgba(37,99,235,.12)!important}
+.cs-profile label>span{font-size:12px!important;font-weight:800!important;color:#475569!important;letter-spacing:0!important}
+.cs-profile input,.cs-profile select{height:44px!important;padding:0 13px!important;border:1px solid #cbd8e8!important;border-radius:10px!important;background:#fff!important;color:#0f172a!important;font:600 14px Inter,ui-sans-serif,sans-serif!important;box-shadow:0 1px 2px rgba(15,23,42,.035)!important}
+.cs-profile input::placeholder{color:#94a3b8!important;font-weight:450!important}
+.cs-name-field input,.cs-status-field select{height:48px!important;font-size:17px!important}
+.cs-contact-grid{gap:13px!important}
+.cs-location-grid{gap:13px!important}
+.cs-size-row{gap:13px!important}
+.cs-size-row>b{font-size:14px!important;font-weight:850!important;color:#1e3a8a!important}
+.cs-notes input{height:46px!important}
+.cs-purchase-count{padding:9px 14px!important;border-radius:999px!important;background:#eff6ff!important;border-color:#bfdbfe!important;color:#1d4ed8!important;font-size:12px!important}
+.cs-kpis{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:12px!important}
+.cs-kpis article{height:82px!important;padding:13px 15px!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:7px!important;border-radius:13px!important;box-shadow:0 4px 14px rgba(15,23,42,.045)!important}
+.cs-kpis article:nth-child(1){background:linear-gradient(135deg,#eff6ff,#dbeafe)!important;border-color:#bfdbfe!important}
+.cs-kpis article:nth-child(2){background:linear-gradient(135deg,#ecfdf5,#d1fae5)!important;border-color:#a7f3d0!important}
+.cs-kpis article:nth-child(3){background:linear-gradient(135deg,#fff7ed,#ffedd5)!important;border-color:#fed7aa!important}
+.cs-kpis article:nth-child(4){background:linear-gradient(135deg,#fdf2f8,#fce7f3)!important;border-color:#fbcfe8!important}
+.cs-kpis article:nth-child(5){background:linear-gradient(135deg,#f5f3ff,#ede9fe)!important;border-color:#ddd6fe!important}
+.cs-kpis article>span{font-size:12px!important;font-weight:800!important;color:#475569!important}
+.cs-kpis article>b{font-size:20px!important;line-height:1.1!important;color:#0f172a!important}
+.cs-kpis article>b small{font-size:11px!important}
+.cs-kpis article .cs-points-value{color:#9a3412!important}
+.cs-history{gap:10px!important;padding:15px 17px!important;border-radius:14px!important}
+.cs-history-head h2{font-size:16px!important}
+.cs-history-head>div>span{font-size:12px!important}
+.cs-history-head>label{height:38px!important;border-radius:9px!important}
+.cs-history-head>label input{height:34px!important;font-size:13px!important}
+.cs-table-wrap th{height:38px!important;font-size:11px!important}
+.cs-table-wrap td{height:46px!important;font-size:13px!important}
+.cs-ticket{font-size:13px!important}
+.cs-amount small{font-size:11px!important}
+.cs-status{font-size:11px!important;padding:5px 9px!important}
+.cs-actions button{height:32px!important;padding:0 12px!important;border-radius:8px!important;font-size:12px!important}
+.cs-footer{min-height:58px!important;padding-top:10px!important}
+.cs-footer>span{font-size:12px!important}
+.cs-footer kbd{font-size:10px!important;padding:3px 6px!important}
+.cs-cancel,.cs-save{height:42px!important;padding:0 16px!important;border-radius:9px!important;font-size:13px!important}
+.cs-field{position:relative!important}
+.cs-field>span:before{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:7px;border-radius:7px;background:#eff6ff;color:#2563eb;font-size:13px;vertical-align:middle}
+.cs-field[data-field="phone"]>span:before{content:"☎";background:#dbeafe;color:#1d4ed8}
+.cs-field[data-field="secondary_phone"]>span:before{content:"＋";background:#e0f2fe;color:#0369a1}
+.cs-field[data-field="instagram"]>span:before{content:"◎";background:#fce7f3;color:#be185d}
+.cs-field[data-field="email"]>span:before{content:"✉";background:#ede9fe;color:#6d28d9}
+.cs-field[data-field="wilaya"]>span:before{content:"⌖";background:#dcfce7;color:#15803d}
+.cs-field[data-field="city"]>span:before{content:"⌂";background:#fef3c7;color:#b45309}
+.cs-field[data-field="address"]>span:before{content:"↗";background:#cffafe;color:#0e7490}
+.cs-field[data-field^="preferred_sizes"]>span:before{content:"◇";background:#fce7f3;color:#be185d}
+.cs-notes>span:before{content:"✎";display:inline-grid;place-items:center;width:22px;height:22px;margin-right:7px;border-radius:7px;background:#f1f5f9;color:#475569;font-size:13px;vertical-align:middle}
+@media(max-width:1100px){.cs-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.cs-person{grid-template-columns:54px minmax(0,1fr) 160px!important}.cs-purchase-count{grid-column:2/-1;justify-self:start}}
+@media(max-width:760px){.cs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.cs-contact-grid,.cs-location-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.cs-profile input,.cs-profile select{height:42px!important;font-size:13px!important}}
