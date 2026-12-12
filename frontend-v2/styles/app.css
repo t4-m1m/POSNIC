@@ -3308,3 +3308,46 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
  .retail-modal.customer-modal .cs-footer{flex-direction:row!important;align-items:center!important}
  .retail-modal.customer-modal .cs-footer>span{display:none!important}
 }
+
+
+/* SamarinaPOS · Fiche client data fields, price tier and meaningful color system */
+.retail-modal.customer-modal .cs-profile .cs-person{grid-template-columns:48px minmax(210px,1fr) minmax(150px,190px) auto!important}
+.retail-modal.customer-modal .cs-profile .cs-field>span,
+.retail-modal.customer-modal .cs-profile .cs-name-field>span,
+.retail-modal.customer-modal .cs-profile .cs-status-field>span,
+.retail-modal.customer-modal .cs-profile .cs-notes>span{font-size:12px!important;font-weight:800!important;gap:7px!important;color:#42536b!important}
+.retail-modal.customer-modal .cs-profile input:not([type=checkbox]),
+.retail-modal.customer-modal .cs-profile select{height:42px!important;min-height:42px!important;padding:0 12px!important;border-radius:9px!important;font-size:14px!important;font-weight:550!important}
+.retail-modal.customer-modal .cs-profile .cs-name-field input,
+.retail-modal.customer-modal .cs-profile .cs-status-field select{height:46px!important;min-height:46px!important;font-size:16px!important}
+.retail-modal.customer-modal .cs-profile .cs-field-icon{width:24px!important;height:24px!important;min-width:24px!important;border-radius:7px!important;background:#eaf2ff!important;color:#2563eb!important}
+.retail-modal.customer-modal .cs-profile .cs-field-icon svg{width:16px!important;height:16px!important;stroke:currentColor!important;stroke-width:1.9!important}
+.retail-modal.customer-modal .cs-profile .cs-field[data-field="phone"] .cs-field-icon{background:#dbeafe!important;color:#1d4ed8!important}
+.retail-modal.customer-modal .cs-profile .cs-field[data-field="secondary_phone"] .cs-field-icon{background:#e0f2fe!important;color:#0369a1!important}
+.retail-modal.customer-modal .cs-profile .cs-field[data-field="instagram"] .cs-field-icon{background:#fce7f3!important;color:#be185d!important}
+.retail-modal.customer-modal .cs-profile .cs-field[data-field="email"] .cs-field-icon{background:#ede9fe!important;color:#6d28d9!important}
+.retail-modal.customer-modal .cs-profile .cs-field[data-field="wilaya"] .cs-field-icon,
+.retail-modal.customer-modal .cs-profile .cs-field[data-field="city"] .cs-field-icon{background:#dcfce7!important;color:#15803d!important}
+.retail-modal.customer-modal .cs-profile .cs-field[data-field="address"] .cs-field-icon{background:#cffafe!important;color:#0e7490!important}
+.retail-modal.customer-modal .cs-profile .cs-field[data-field^="preferred_sizes"] .cs-field-icon{background:#ffedd5!important;color:#c2410c!important}
+.retail-modal.customer-modal .cs-profile .cs-price-tier .cs-field-icon{background:#fef3c7!important;color:#a16207!important}
+.retail-modal.customer-modal .cs-profile .cs-size-row{grid-template-columns:120px repeat(5,minmax(0,1fr))!important;gap:9px!important;align-items:end!important}
+.retail-modal.customer-modal .cs-profile .cs-size-row>b{align-self:center!important;font-size:12px!important;font-weight:850!important;color:#34445b!important}
+.retail-modal.customer-modal .cs-profile .cs-price-tier select{font-weight:800!important;color:#1d4ed8!important;background:#f8fbff!important;border-color:#bfd4f3!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:10px!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article{height:72px!important;min-height:72px!important;padding:10px 12px!important;gap:8px!important;border-radius:11px!important;box-shadow:0 3px 10px rgba(15,23,42,.045)!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(1){background:linear-gradient(135deg,#eff6ff,#dbeafe)!important;border-color:#bfdbfe!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(2){background:linear-gradient(135deg,#ecfdf5,#d1fae5)!important;border-color:#a7f3d0!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(3){background:linear-gradient(135deg,#fff7ed,#ffedd5)!important;border-color:#fed7aa!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(4){background:linear-gradient(135deg,#fdf2f8,#fce7f3)!important;border-color:#fbcfe8!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(5){background:linear-gradient(135deg,#f5f3ff,#ede9fe)!important;border-color:#ddd6fe!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article>span{font-size:11px!important;font-weight:800!important;color:#42536b!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article>span>i{width:27px!important;height:27px!important;background:rgba(255,255,255,.72)!important;color:#334155!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(1)>span>i{color:#1d4ed8!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(2)>span>i{color:#047857!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(3)>span>i{color:#c2410c!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(4)>span>i{color:#be185d!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article:nth-child(5)>span>i{color:#6d28d9!important}
+.retail-modal.customer-modal .cs-profile .cs-kpis article>b{font-size:16px!important;font-weight:900!important;color:#172033!important}
+@media(max-width:1050px){.retail-modal.customer-modal .cs-profile .cs-size-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}.retail-modal.customer-modal .cs-profile .cs-size-row>b{grid-column:1/-1!important}}
+@media(max-width:900px){.retail-modal.customer-modal .cs-profile .cs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.retail-modal.customer-modal .cs-profile .cs-contact-grid,.retail-modal.customer-modal .cs-profile .cs-location-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
