@@ -1916,7 +1916,7 @@ if(!globalThis.__samarinaCustomerInlineSave){
  document.addEventListener('submit',async ev=>{
   const form=ev.target;if(!form?.matches('#customer-inline-form'))return;ev.preventDefault();
   const fd=new FormData(form),payload={};for(const [k,v] of fd.entries()){if(k==='preferred_sizes'||k==='style_preferences'||k==='wishlist')payload[k]=String(v).split(/[,\n]/).map(x=>x.trim()).filter(Boolean);else if(k==='vip')payload.vip=true;else if(k==='preferences.whatsappNotifications'){payload.preferences={whatsappNotifications:String(v)==='true'};}else if(k==='loyalty.points'||k==='loyalty.tier'){payload.loyalty={...(payload.loyalty||{}),[k.split('.')[1]]:k.endsWith('points')?Number(v)||0:v};}else payload[k]=v;}
-  payload.vip=form.querySelector('[name="vip"]')?.checked||false;
+  payload.vip=document.querySelector('.cw-vip input[name="vip"]')?.checked||false;
   try{await put('customers/'+encodeURIComponent(form.dataset.id),payload);toast('Fiche client enregistrée.','success');}catch(err){toast('Échec de sauvegarde : '+err.message,'error');}
  });
  document.addEventListener('change',ev=>{const el=ev.target;if(el?.matches('[data-fr-variant]')){const d=fittingRoomData(),r=Math.min(3,Math.max(0,Number(state.activeFittingRoom)||0)),x=d.rooms[r]?.[Number(el.dataset.index)];if(!x)return;x[el.dataset.frVariant]=el.value;const match=(state.catalogRows||[]).find(y=>String(y._id||y.id)===String(x.itemId)&&(!x.color||variantColor(y)===x.color)&&(!x.size||variantSize(y)===x.size));if(match)x.item={...match};saveFittingRoomData(d);}});
