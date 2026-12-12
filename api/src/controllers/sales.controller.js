@@ -1190,6 +1190,12 @@ class SalesController extends BaseController {
         filter.license = BaseModel.license;
       }
 
+      // Include only bills containing at least one one-off / Vente rapide line when requested.
+      // This uses the same sales-read permission and branch/license scope as normal history.
+      if (String(req.query.contains_quick_sale || '').toLowerCase() === 'true') {
+        filter['items.item_status'] = 'instant';
+      }
+
       // By default, hide cancelled sales in history unless explicitly requested
       if (!Object.prototype.hasOwnProperty.call(filter, 'status')) {
         filter.status = { $ne: SALE_STATUS.CANCELLED };
