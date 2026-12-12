@@ -173,28 +173,24 @@ function smartItemImage(item){
  return '';
 }
 function catalogueItemImage(item){
- const isMarkedCover=value=>!!(value&&(value.cover===true||String(value.cover||'').toLowerCase()==='yes'||value.is_cover===true||value.isCover===true));
- const firstMarked=list=>Array.isArray(list)?list.find(isMarkedCover)||'':'';
+ const marked=value=>!!(value&&(value.cover===true||String(value.cover||'').toLowerCase()==='yes'||value.is_cover===true||value.isCover===true||value.is_primary===true||value.primary===true));
+ const firstMarked=list=>Array.isArray(list)?list.find(marked)||'':'';
+ const first=list=>Array.isArray(list)?list[0]||'':'';
+ // Explicitly assigned full-size media always wins. Thumbnail fields are deliberately last.
  const candidates=[
-  firstMarked(item?.images),firstMarked(item?.item_images),
-  item?.picture,item?.photo,item?.image_url,item?.picture_url,item?.photo_url,
-  item?.image,
-  // Legacy image arrays and thumbnail properties are fallbacks only. They
-  // must never mask an explicitly assigned product picture above.
-  Array.isArray(item?.images)?item.images[0]:'',
-  Array.isArray(item?.item_images)?item.item_images[0]:'',
-  item?.thumbnail,item?.thumbnail_url
+  firstMarked(item?.images),firstMarked(item?.item_images),firstMarked(item?.photos),firstMarked(item?.product_images),
+  first(item?.images),first(item?.item_images),first(item?.photos),first(item?.product_images),
+  item?.primary_image,item?.main_image,item?.cover_image,item?.image_path,item?.photo_path,item?.picture_path,
+  item?.image_url,item?.picture_url,item?.photo_url,item?.imageUrl,item?.pictureUrl,item?.photoUrl,
+  item?.picture,item?.photo,item?.image,
+  item?.thumbnail,item?.thumbnail_url,item?.thumbnailUrl,
+  first(item?.thumbnails)
  ];
- const identity=photoMatchKey([item?.name,item?.items_name,item?.item_name,item?.product_name,item?.model_reference,item?.modelReference,item?.reference,item?.variant_parent_name,item?.parent_model?.name].filter(Boolean).join(' '));
- const hasRebecca=identity.includes('rebecca'),has025=/(^| )025($| )/.test(identity);
  for(const value of candidates){
-  const src=typeof value==='string'?value:(value&&typeof value==='object'?String(value.url||value.path||value.name||''):'');
+  const src=typeof value==='string'?value:(value&&typeof value==='object'?String(value.url||value.path||value.src||value.name||''):'');
   if(!src.trim())continue;
   const asset=photoMatchKey(src.split(/[?#]/)[0].split('/').pop()||'');
-  // Generic application placeholders and generated thumbnails are not
-  // assigned product photos; skip them and continue to the saved image.
   if(/(^| )(default|placeholder|no image|noimage|missing|fallback|product thumbnail|article thumbnail)( |$)/.test(asset))continue;
-  if((asset.includes('rebecca')&&!hasRebecca)||(/(^| )025($| )/.test(asset)&&!has025))continue;
   return src.trim();
  }
  return '';
@@ -1915,7 +1911,7 @@ function customerProfileWorkspaceHtml(customer,summary,sales,customerId){
  const name=String(customer.name||customer.customer_name||'Client'),phone=String(customer.phone||customer.customer_phone||customer.mobile||''),spent=Number(customer.totalSpent??customer.total_spent??summary.totalSpent??summary.total_spent??0)||0,orders=Number(customer.totalPurchases??customer.total_purchases??summary.totalPurchases??summary.total_purchases??sales.length)||0,returns=Number(summary.returns??customer.total_returns??customer.returns_count??0)||0,loyalty=customer.loyalty||{},avg=orders?spent/orders:0;
  const wilayas=['Adrar (01)','Chlef (02)','Laghouat (03)','Oum El Bouaghi (04)','Batna (05)','Béjaïa (06)','Biskra (07)','Béchar (08)','Blida (09)','Bouira (10)','Tamanrasset (11)','Tébessa (12)','Tlemcen (13)','Tiaret (14)','Tizi Ouzou (15)','Alger (16)','Djelfa (17)','Jijel (18)','Sétif (19)','Saïda (20)','Skikda (21)','Sidi Bel Abbès (22)','Annaba (23)','Guelma (24)','Constantine (25)','Médéa (26)','Mostaganem (27)','M’Sila (28)','Mascara (29)','Ouargla (30)','Oran (31)','El Bayadh (32)','Illizi (33)','Bordj Bou Arréridj (34)','Boumerdès (35)','El Tarf (36)','Tindouf (37)','Tissemsilt (38)','El Oued (39)','Khenchela (40)','Souk Ahras (41)','Tipaza (42)','Mila (43)','Aïn Defla (44)','Naâma (45)','Aïn Témouchent (46)','Ghardaïa (47)','Relizane (48)','Timimoun (49)','Bordj Badji Mokhtar (50)','Ouled Djellal (51)','Béni Abbès (52)','In Salah (53)','In Guezzam (54)','Touggourt (55)','Djanet (56)','El M’Ghair (57)','El Meniaa (58)'];
  const escv=v=>esc(v??''),sizes=customer.preferred_sizes&&typeof customer.preferred_sizes==='object'&&!Array.isArray(customer.preferred_sizes)?customer.preferred_sizes:{},status=String(customer.customer_status||customer.status||loyalty.tier||((customer.vip||customer.is_vip)?'VIP':'Standard')),notes=String(customer.notes||customer.style_preferences_text||customer.preferences?.notes||'');
- const field=(label,key,value,type='text',wide=false,placeholder='')=>'<label class="cs-field '+(wide?'is-wide':'')+'"><span>'+label+'</span><input name="'+key+'" type="'+type+'" value="'+escv(value)+'" placeholder="'+escv(placeholder)+'" autocomplete="off"></label>';
+ const field=(label,key,value,type='text',wide=false,placeholder='')=>'<label class="cs-field '+(wide?'is-wide':'')+'"><span>'+label+'</span><input name="'+key+'" type="'+type+'" '+(key==='wilaya'?'list="cs-wilaya-options"':'')+' value="'+escv(value)+'" placeholder="'+escv(placeholder)+'" autocomplete="off"></label>';
  const saleRows=sales.map(row=>{
   const saleId=String(row._id||row.id||row.sales_id||row.sale_number||''),ticket=String(row.sales_id||row.sale_number||row.receipt_number||row.reference||'N° indisponible'),date=fmtDate(row.date||row.createdAt||row.created_at),amount=Number(row.sales_total??row.total??row.amount??0)||0,lines=rowsOf(row.items||row.products||row.details),sizeText=[...new Set(lines.map(z=>String(z.size||z.variant_size||z.variant_attributes?.Taille||z.variant_attributes?.size||'').trim()).filter(Boolean))].join(' · ')||'—',raw=String(row.sale_process||row.sale_status||row.delivery_status||row.payment_status||row.status||'').toLowerCase(),status=/return|retourn|annul/.test(raw)?'Retourné':/exchange|echang/.test(raw)?'Échangé':/delivery|livraison|zr/.test(raw)?'Livraison':'Complété';
   return '<tr data-customer-history-row data-search="'+escv([ticket,date,sizeText,status].join(' ').toLocaleLowerCase('fr'))+'"><td>'+escv(date)+'</td><td><b class="cs-ticket">'+escv(ticket)+'</b></td><td>'+escv(sizeText)+'</td><td class="cs-amount">'+money(amount)+' <small>DA</small></td><td><span class="cs-status '+status.toLowerCase()+'">'+status+'</span></td><td class="cs-actions">'+(saleId?'<button type="button" data-sale-edit="'+escv(saleId)+'">Modifier</button>':'—')+'</td></tr>';
