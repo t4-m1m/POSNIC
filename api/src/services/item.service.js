@@ -45,10 +45,22 @@ class ItemService {
     };
     const out = { ...(typeof item.toObject === 'function' ? item.toObject() : item) };
     out.image = fix(out.image);
-    if (Array.isArray(out.multi_image)) {
-      out.multi_image = out.multi_image.map((m) =>
-        m && typeof m === 'object' ? { ...m, name: fix(m.name) } : m
-      );
+    // The POS quick catalogue reads `image`, while the back-office catalogue
+    // can receive the same assigned file under the legacy URL aliases.
+    for (const key of ['image_url', 'picture', 'picture_url', 'photo', 'photo_url', 'primary_image', 'main_image', 'cover_image', 'thumbnail', 'thumbnail_url']) {
+      if (typeof out[key] === 'string') out[key] = fix(out[key]);
+    }
+    const fixList = (list) => Array.isArray(list) ? list.map((entry) => {
+      if (typeof entry === 'string') return fix(entry);
+      if (!entry || typeof entry !== 'object') return entry;
+      const next = { ...entry };
+      for (const key of ['name', 'url', 'path', 'src', 'image', 'image_url']) {
+        if (typeof next[key] === 'string') next[key] = fix(next[key]);
+      }
+      return next;
+    }) : list;
+    for (const key of ['multi_image', 'images', 'item_images', 'photos', 'product_images', 'thumbnails']) {
+      if (Array.isArray(out[key])) out[key] = fixList(out[key]);
     }
     return out;
   }
