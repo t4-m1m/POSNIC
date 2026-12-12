@@ -7,7 +7,7 @@ export const modules = [
   { id: 'zr-express', icon: 'truck', label: 'ZR Express', tabs: ['Colis & Expéditions', 'Créer un Colis', 'Tableau de bord Livraison'] },
   { id: 'rapports', icon: 'chart-no-axes-combined', label: 'Rapports & Clôture', tabs: ['Clôture de caisse · Ticket Studio', 'Tableau de bord & statistiques', 'Zakat'] },
   { id: 'rh', icon: 'briefcase-business', label: 'RH & Salaires', tabs: ['Employés & Paie'] },
-  { id: 'parametres', icon: 'settings', label: 'Paramètres', tabs: ['Boutique & Général', 'Imprimantes & Ticket Studio', 'WhatsApp & Notifications', 'ZR Express API', 'Vendeurs & Utilisateurs', 'Mises à jour', 'Copilote IA'] }
+  { id: 'parametres', icon: 'settings', label: 'Paramètres', tabs: ['Boutique & Général', 'Imprimantes & Ticket Studio', 'WhatsApp & Notifications', 'ZR Express API', 'Vendeurs & Utilisateurs', 'Mises à jour', 'Copilote IA', 'Fidélité'] }
 ];
 export const isAdminRole = user => {
   const candidates = [], queue = [{ value: user, depth: 0 }], seen = new Set();
