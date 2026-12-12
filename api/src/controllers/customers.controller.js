@@ -218,6 +218,25 @@ class CustomerController extends BaseController {
       balance: req.body.balance || DEFAULTS.BALANCE,
       partial_balance: normalizeBoolean(req.body.partial_balance),
       price_tier: Math.max(1, Math.min(3, Number(req.body.price_tier) || 1)),
+      // SamarinaPOS fashion CRM fields. The customer model already defines these;
+      // include them here so create requests do not silently discard the UI data.
+      preferred_sizes: Array.isArray(req.body.preferred_sizes)
+        ? req.body.preferred_sizes.map((value) => String(value || '').trim()).filter(Boolean)
+        : String(req.body.preferred_sizes || '').split(',').map((value) => value.trim()).filter(Boolean),
+      style_preferences: Array.isArray(req.body.style_preferences)
+        ? req.body.style_preferences.map((value) => String(value || '').trim()).filter(Boolean)
+        : String(req.body.style_preferences || '').split(',').map((value) => value.trim()).filter(Boolean),
+      wishlist: Array.isArray(req.body.wishlist)
+        ? req.body.wishlist
+        : String(req.body.wishlist || '').split(/\\r?\\n/).map((value) => value.trim()).filter(Boolean),
+      preferences: {
+        emailNotifications: req.body.preferences?.emailNotifications !== false,
+        smsNotifications: req.body.preferences?.smsNotifications === true,
+        whatsappNotifications: req.body.preferences?.whatsappNotifications !== false,
+        preferredCommunication: ['email', 'sms', 'whatsapp', 'any'].includes(
+          req.body.preferences?.preferredCommunication
+        ) ? req.body.preferences.preferredCommunication : 'whatsapp',
+      },
       creditLimit: Number.isFinite(Number(req.body.creditLimit))
         ? Math.max(0, Number(req.body.creditLimit))
         : 0,
