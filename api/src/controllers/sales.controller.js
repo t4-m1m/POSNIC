@@ -1149,6 +1149,24 @@ class SalesController extends BaseController {
       // Apply branch scoping similar to PHP behaviour
       const { validBranchIds } = parseBranchIdsFromRequest(req);
       const filter = { ...filteredSalesFilters };
+      // Customer profile history must match both legacy and V2 sale schemas.
+      const customerIdFilter = req.query.customer_id || req.query.customerId;
+      if (customerIdFilter) {
+        const normalizedCustomerId = normalizeToMongooseId(customerIdFilter);
+        if (normalizedCustomerId) {
+          filter.$and = [
+            ...(Array.isArray(filter.$and) ? filter.$and : []),
+            {
+              $or: [
+                { customer: normalizedCustomerId },
+                { customer_id: normalizedCustomerId },
+                { customerId: normalizedCustomerId },
+                { 'customer._id': normalizedCustomerId },
+              ],
+            },
+          ];
+        }
+      }
       // F6 orders enter Sales History only after the full balance is settled.
       // Partial collections remain visible in the dedicated Versements ledger.
       filter.$nor = [
