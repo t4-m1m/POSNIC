@@ -2712,3 +2712,79 @@ html[data-theme="dark"] .ps-hero{background:linear-gradient(120deg,#0C1B2B,#1028
  opacity:1!important;visibility:visible!important;pointer-events:auto!important;cursor:help!important;
 }
 #app .products-workspace #product-results .pos-card-compact .pos-card-swatches{pointer-events:none!important}
+
+/* Fitting Rooms v4 — compact monochrome floor workspace */
+#app .fitting-workspace-dialog{padding:0!important;background:#fff!important;border:1px solid #111!important;box-shadow:0 12px 44px rgba(0,0,0,.22)!important;color:#111!important}
+#app .fitting-workspace-dialog>.drawer-head{display:none!important}
+#app .fitting-room-popup-v4,#app .fitting-analytics-v4{width:100%;height:100%;min-height:0;box-sizing:border-box;background:#fff;color:#111;font:12px/1.25 Inter,Arial,sans-serif}
+#app .fitting-room-popup-v4{display:grid;grid-template-rows:56px 48px minmax(0,1fr) 56px;overflow:hidden}
+#app .fitting-room-cabins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-bottom:1px solid #111}
+#app .fitting-room-cabin{height:56px;min-width:0;display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr 1fr;align-content:center;align-items:center;column-gap:8px;padding:7px 12px;border:0;border-right:1px solid #d4d4d4;border-radius:0;background:#f4f4f4;color:#555;text-align:left;cursor:pointer}
+#app .fitting-room-cabin:last-child{border-right:0}
+#app .fitting-room-cabin kbd{grid-row:1/3;align-self:center;padding:3px 5px;border:1px solid currentColor;border-radius:2px;font:600 10px/1.2 inherit}
+#app .fitting-room-cabin strong{font-size:13px;font-weight:750;line-height:1.1}
+#app .fitting-room-cabin small{font-size:10px;color:inherit}
+#app .fitting-room-cabin.is-occupied:not(.is-active){box-shadow:inset 0 0 0 1px #c58a22;background:#fffaf0;color:#33270f}
+#app .fitting-room-cabin.is-active{background:#111;color:#fff}
+#app .fitting-room-scan-wrap{position:relative;z-index:5;padding:6px 10px;border-bottom:1px solid #111;background:#fff}
+#app #fitting-room-search{width:100%;height:34px;box-sizing:border-box;border:1px solid #777;border-radius:0;padding:0 10px;background:#fff;color:#111;font-size:13px;outline:none}
+#app #fitting-room-search:focus{border:2px solid #111}
+#app .fitting-room-suggestions{position:absolute;top:100%;left:10px;right:10px;z-index:30;max-height:260px;overflow:auto;background:#fff;border:1px solid #111;box-shadow:0 8px 18px rgba(0,0,0,.16)}
+#app .fitting-room-search-results{display:grid;grid-template-columns:1fr}
+#app .fitting-room-search-result{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:42px;padding:6px 10px;border:0;border-bottom:1px solid #e5e5e5;border-radius:0;background:#fff;color:#111;text-align:left;cursor:pointer}
+#app .fitting-room-search-result:hover,#app .fitting-room-search-result.is-key-active{background:#ededed;outline:1px solid #111;outline-offset:-1px}
+#app .fitting-room-search-copy{display:grid;gap:2px;min-width:0}
+#app .fitting-room-search-copy strong{font-size:12px;font-weight:700}
+#app .fitting-room-search-copy small{font-size:10px;color:#666}
+#app .fitting-room-table-wrap{min-height:0;overflow:auto}
+#app .fitting-room-table{width:100%;border-collapse:collapse;table-layout:fixed}
+#app .fitting-room-table th{position:sticky;top:0;z-index:2;height:32px;padding:6px 10px;background:#eee;border-bottom:1px solid #111;text-align:left;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.035em}
+#app .fitting-room-table th:nth-child(1){width:32%}#app .fitting-room-table th:nth-child(2){width:17%}#app .fitting-room-table th:nth-child(3){width:12%}#app .fitting-room-table th:nth-child(4){width:39%;text-align:right}
+#app .fitting-room-table td{height:48px;padding:5px 10px;border-bottom:1px solid #dedede;vertical-align:middle}
+#app .fitting-room-table td:first-child strong,#app .fitting-room-table td:first-child small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .fitting-room-table td:first-child strong{font-size:12px;font-weight:750}
+#app .fitting-room-table td:first-child small{margin-top:2px;color:#666;font-size:10px}
+#app .fitting-variant{display:inline-block;padding:3px 6px;border:1px solid #bdbdbd;background:#f7f7f7;font-size:10px;font-weight:650}
+#app .fitting-duration{font-variant-numeric:tabular-nums;color:#666;font-size:11px}
+#app .fitting-room-item-row.is-cart{background:#f0f7f1}
+#app .fitting-room-item-row.is-rejected{background:#fff1f0}
+#app .fitting-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:nowrap}
+#app .fitting-row-actions button{height:27px;padding:0 8px;border:1px solid #aaa;border-radius:2px;background:#fff;color:#222;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer}
+#app .fitting-row-actions .fitting-action-buy.is-active{border-color:#2d7543;background:#dcefe1;color:#17552c}
+#app .fitting-row-actions .fitting-action-reject.is-active{border-color:#b43d37;background:#f9dedb;color:#8a211c}
+#app .fitting-row-actions .fitting-action-delete{width:28px;padding:0;border-color:#ccc}
+#app .fitting-room-reasons{display:flex;gap:3px;margin-left:2px}
+#app .fitting-room-reasons button{height:22px;padding:0 5px;font-size:9px}
+#app .fitting-room-reasons button.is-selected{background:#222;color:#fff;border-color:#222}
+#app .fitting-room-empty-row td{height:100%;border:0}
+#app .fitting-room-footer-v4{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid #111;background:#fafafa}
+#app .fitting-room-footer-v4 button{height:36px;padding:0 12px;border:1px solid #888;border-radius:2px;background:#fff;color:#111;font-size:11px;font-weight:750;white-space:nowrap;cursor:pointer}
+#app .fitting-room-footer-v4 button:disabled{opacity:.35;cursor:default}
+#app .fitting-room-footer-v4 kbd{margin-left:5px;padding:2px 4px;border:1px solid currentColor;border-radius:2px;font:600 9px inherit}
+#app .fitting-stats-button{border-color:#aaa!important}
+#app .fitting-footer-spacer{flex:1}
+#app .fitting-room-footer-v4 .fitting-reject-all{border-color:#b93a34;color:#a52b25;background:transparent}
+#app .fitting-room-footer-v4 .fitting-send-all{border-color:#111;background:#111;color:#fff}
+#app .fitting-analytics-v4{display:grid;grid-template-rows:48px minmax(0,1fr);overflow:hidden}
+#app .fitting-analytics-controls{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #111;white-space:nowrap}
+#app .fitting-date-segments,#app .fitting-analytics-toggle{display:flex;align-items:center;gap:0}
+#app .fitting-analytics-controls button{height:32px;padding:0 10px;border:1px solid #aaa;border-right:0;border-radius:0;background:#fff;color:#222;font-size:10px;font-weight:700;cursor:pointer}
+#app .fitting-analytics-controls button:last-child{border-right:1px solid #aaa}
+#app .fitting-analytics-controls button.is-active{background:#111;color:#fff;border-color:#111}
+#app #fitting-analytics-search{height:32px;min-width:120px;flex:1 1 auto;padding:0 9px;border:1px solid #999;border-radius:0;font-size:11px}
+#app .fitting-analytics-controls .fitting-export-button{margin-left:auto;border:1px solid #111;background:#111;color:#fff}
+#app .fitting-analytics-table-wrap{min-height:0;overflow:auto}
+#app .fitting-analytics-table-v4{width:100%;border-collapse:collapse;table-layout:fixed}
+#app .fitting-analytics-table-v4 th{position:sticky;top:0;z-index:2;height:34px;padding:5px 9px;border-bottom:1px solid #111;background:#eee;text-align:left;font-size:10px;font-weight:800}
+#app .fitting-analytics-table-v4 td{height:42px;padding:5px 9px;border-bottom:1px solid #e0e0e0;font-size:11px;font-variant-numeric:tabular-nums}
+#app .fitting-analytics-table-v4 th:nth-child(1){width:28%}#app .fitting-analytics-table-v4 th:nth-child(2),#app .fitting-analytics-table-v4 th:nth-child(3),#app .fitting-analytics-table-v4 th:nth-child(4){width:12%}#app .fitting-analytics-table-v4 th:nth-child(5){width:16%}#app .fitting-analytics-table-v4 th:nth-child(6){width:20%}
+#app .fitting-analytics-table-v4 td:first-child strong,#app .fitting-analytics-table-v4 td:first-child small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .fitting-analytics-table-v4 td:first-child strong{font-weight:750}#app .fitting-analytics-table-v4 td:first-child small{margin-top:2px;color:#666;font-size:10px}
+#app .fitting-analytics-table-v4 .fitting-sort{height:auto;padding:0;border:0!important;background:transparent!important;color:inherit!important;font-size:10px!important;text-align:left}
+#app .fitting-rate{display:inline-block;min-width:42px;padding:4px 7px;border:1px solid transparent;border-radius:2px;text-align:center;font-size:10px;font-weight:800}
+#app .fitting-rate.rate-good{background:#e0f1e5;border-color:#a5d1b0;color:#176331}
+#app .fitting-rate.rate-mid{background:#fff0cf;border-color:#e4c36e;color:#76500c}
+#app .fitting-rate.rate-low{background:#fbe2e0;border-color:#e5aaa5;color:#922a24}
+#app .fitting-reason-tag{color:#666;font-size:10px}
+#app .fitting-analytics-empty{text-align:center;color:#888}
+@media(max-width:760px){#app .fitting-room-popup-v4{grid-template-rows:56px 48px minmax(0,1fr) 56px}#app .fitting-room-cabin{padding:5px 4px;column-gap:4px}#app .fitting-room-cabin strong{font-size:10px}#app .fitting-room-cabin small{font-size:8px}#app .fitting-room-table td{padding:4px}#app .fitting-row-actions{gap:2px}#app .fitting-row-actions button{padding:0 4px;font-size:9px}#app .fitting-room-reasons{display:none}#app .fitting-analytics-controls{gap:3px;padding:4px}#app .fitting-analytics-controls button{padding:0 5px;font-size:9px}#app .fitting-analytics-toggle button{font-size:8px}}
