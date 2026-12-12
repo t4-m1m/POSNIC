@@ -57,6 +57,8 @@ class CampaignService {
         return { 'loyalty.points': { $gte: Math.max(0, Number(s.min_points) || 0) } };
       case SEGMENT_TYPE.CATEGORY:
         return s.category_id ? { category_id: oid(s.category_id) } : {};
+      case SEGMENT_TYPE.WISHLIST:
+        return { wishlist: { $exists: true, $ne: [] } };
       case SEGMENT_TYPE.LAPSED: {
         const days = Math.max(0, Number(s.lapsed_days) || 0);
         const cutoff = new Date(nowMs - days * 24 * 60 * 60 * 1000);
