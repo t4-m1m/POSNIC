@@ -192,7 +192,7 @@ class CustomerController extends BaseController {
       phone: req.body.phone || '',
       alternatePhone: req.body.alternatePhone || req.body.secondary_phone || '',
       instagram: String(req.body.instagram || req.body.social_handle || '').trim(),
-      vip: req.body.vip === true || String(req.body.vip).toLowerCase() === 'true',
+      vip: normalizeBoolean(req.body.vip),
       customer_status: ['VIP', 'Standard', 'Alerte'].includes(req.body.customer_status) ? req.body.customer_status : (req.body.vip === true ? 'VIP' : 'Standard'),
       address: req.body.address || '',
       city: req.body.city || '',
@@ -338,6 +338,9 @@ class CustomerController extends BaseController {
 
     // Extract update data
     const updateData = { ...req.body };
+    if (updateData.price_tier !== undefined) {
+      updateData.price_tier = Math.max(1, Math.min(3, Number(updateData.price_tier) || 1));
+    }
 
     // Convert branch_id to ObjectId if present
     if (updateData.branch_id) {
@@ -367,9 +370,8 @@ class CustomerController extends BaseController {
       delete updateData.gstin_number;
     }
 
-    // PHP: 'partial_balance' => isset($data['partial_balance'])
-    // Frontend checkbox sends "on" when checked, field absent when unchecked.
-    // PHP always sets this as boolean; mirror that here.
+    // Preserve the existing credit preference when this profile form does not edit it.
+    // When a credit form supplies the field, normalize both checked and unchecked values.
     if (Object.prototype.hasOwnProperty.call(req.body, 'partial_balance')) {
       updateData.partial_balance = normalizeBoolean(req.body.partial_balance);
     } else {
