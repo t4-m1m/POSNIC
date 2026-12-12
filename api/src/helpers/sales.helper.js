@@ -1028,7 +1028,7 @@ const formatSaleListEntry = (saleDoc) => {
   };
 
   const id = doc._id?.toString?.() || doc.id;
-  const dateOnly = (value) => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value.trim());
+  const dateOnly = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
   // Legacy date-only business fields can contain the UTC calendar day from
   // toISOString().slice(0, 10). When that happens, use the real creation
   // timestamp so a 00:54 Algeria sale remains on its actual local day.
