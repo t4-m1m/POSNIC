@@ -228,7 +228,7 @@ class CustomerController extends BaseController {
         : String(req.body.style_preferences || '').split(',').map((value) => value.trim()).filter(Boolean),
       wishlist: Array.isArray(req.body.wishlist)
         ? req.body.wishlist
-        : String(req.body.wishlist || '').split(/\\r?\\n/).map((value) => value.trim()).filter(Boolean),
+        : String(req.body.wishlist || '').split(/\r?\n/).map((value) => value.trim()).filter(Boolean),
       preferences: {
         emailNotifications: req.body.preferences?.emailNotifications !== false,
         smsNotifications: req.body.preferences?.smsNotifications === true,
