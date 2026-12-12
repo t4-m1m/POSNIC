@@ -1110,6 +1110,8 @@ const formatSaleListEntry = (saleDoc) => {
             // to match each preparation in the full order before saving.
             ...(item.line_id ? { line_id: item.line_id } : {}),
             item_name: item.item_name || item.name || item.itemName || '',
+            item_status: String(item.item_status || item.status || ''),
+            is_instant_item: String(item.item_status || item.status || '').toLowerCase() === 'instant',
             /*
              * The waiter's note and nothing else.
              *
