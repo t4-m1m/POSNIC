@@ -121,6 +121,11 @@ class CustomerModel extends BaseModel {
         _id: false,
       },
 
+      // Fashion CRM: size profile and items the customer is waiting for.
+      preferred_sizes: { type: 'Array', select: true, default: [] },
+      style_preferences: { type: 'Array', select: true, default: [] },
+      wishlist: { type: 'Array', select: true, default: [] },
+
       // Customer Preferences
       preferences: {
         emailNotifications: { type: Boolean, default: true },
