@@ -149,10 +149,10 @@ const saleDateInstant=value=>{
  const d=new Date(normalized);return Number.isNaN(d.getTime())?null:d;
 };
 const saleDisplayDate=sale=>{
- const primary=s?.date??s?.string_date??s?.created_date??s?.createdAt??s?.created_at;
+ const primary=sale?.date??sale?.string_date??sale?.created_date??sale?.createdAt??sale?.created_at;
  const raw=saleDateRaw(primary);
  if(typeof raw==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())){
-  for(const candidate of [s?.created_date,s?.createdAt,s?.created_at,s?.string_date]){
+  for(const candidate of [sale?.created_date,sale?.createdAt,sale?.created_at,sale?.string_date]){
    if(!candidate)continue;
    const value=saleDateRaw(candidate);
    if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value.trim()))continue;
