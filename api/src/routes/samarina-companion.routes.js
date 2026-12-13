@@ -51,6 +51,52 @@ async function findBranch(req, branchId) {
   return req.db.collection('branches').findOne(query);
 }
 
+
+/* Direct companion sign-in: authenticate against the same POS user record,
+   then issue a revocable, device-scoped companion session. */
+router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, async (req, res) => {
+  try {
+    const identifier = String(req.body?.identifier || req.body?.email || req.body?.username || '').trim();
+    const password = req.body?.password;
+    const deviceId = String(req.body?.deviceId || ('web-' + crypto.randomBytes(18).toString('hex'))).trim().slice(0, 100);
+    if (!identifier || typeof password !== 'string' || !password) return fail(res, 400, 'Saisissez votre identifiant et votre mot de passe.');
+    const User = require('../models/user.model');
+    const usingUsername = !identifier.includes('@');
+    let user = await User.findOne(usingUsername
+      ? { $or: [{ username: identifier }, { user_name: identifier }] }
+      : { email: identifier.toLowerCase() }).select('+password +license');
+    const roles = value => [value?.usertype, value?.role].map(x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const superAdmin = user && roles(user).some(x => x === 'superadmin');
+    if (usingUsername && !superAdmin) user = null;
+    if (!user || user.activate === false || user.status === 'inactive' || !(await user.correctPassword(password, user.password))) {
+      return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
+    }
+    const branchId = user.branch_id || user.branch || user.default_branch_id || user.branch_access?.[0]?.branch_id;
+    if (!branchId || !userCanAccessBranch(user, branchId)) return fail(res, 403, 'Aucun accès magasin valide n’est associé à ce compte.');
+    const branch = await req.db.collection('branches').findOne({ _id: oid(branchId) || branchId });
+    if (!branch) return fail(res, 403, 'Magasin introuvable ou accès retiré.');
+    const token = crypto.randomBytes(36).toString('base64url');
+    const now = new Date(), expiresAt = new Date(now.getTime() + 30 * 86400000);
+    const license = user.license || branch.license || null;
+    await req.db.collection('samarina_companion_sessions').insertOne({
+      tokenHash: hash(token), userId: user._id, branchId: branch._id,
+      license: oid(license) || license, deviceId, createdAt: now, lastSeenAt: now,
+      expiresAt, revokedAt: null, authMethod: 'pos-credentials'
+    });
+    setCompanionCookie(res, req, token, 30 * 86400);
+    return res.json({ ok: true, expiresAt, profile: {
+      staffName: user.username || user.name || user.email || 'Équipe',
+      branchName: branch.branch_name || branch.name || 'Magasin',
+      branchId: sid(branch._id), currency: branch.currency || 'DA',
+      role: String(user.usertype || user.role || 'staff').toLowerCase(),
+      isOwner: ownerAllowed(user)
+    }});
+  } catch (error) {
+    console.error('[Samarina Companion] credential sign-in failed:', error);
+    return fail(res, 500, 'Connexion impossible pour le moment. Réessayez.');
+  }
+});
+
 /* Independent one-time Samarina pairing. No Mobile POS pair-code collection,
    token signer, feature switch or mobile-pos route is used. */
 router.post('/pair', async (req, res) => {
