@@ -554,6 +554,7 @@ try {
   console.error('[ZR Express] Desktop bridge unavailable; continuing POS startup:', error);
 }
 let apiServer;
+let companionRemote = null;
 let hardwareManager;
 let kotManager;
 let billManager;
@@ -5532,6 +5533,39 @@ function startServer() {
       });
 
       /*
+       * Start a temporary Cloudflare Quick Tunnel for the phone companion.
+       * The tunnel targets a loopback-only allowlist gateway, never the general
+       * POS listener: /mobile, the companion's dedicated API, and product
+       * uploads are the only forwarded paths. Existing companion credentials,
+       * QR pairing, role checks and revocable device sessions remain in force.
+       * Quick Tunnel URLs rotate on restart; this is the no-domain test path.
+       */
+      if (process.platform === 'win32') {
+        Promise.resolve().then(async () => {
+          try {
+            companionRemote = await require('./companion-remote').start({
+              apiPort: apiPort(),
+              userDataPath: app.getPath('userData'),
+              log: console.log,
+            });
+            const remoteUrl = companionRemote.url + '/mobile/';
+            const choice = await dialog.showMessageBox({
+              type: 'info',
+              title: 'SamarinaPOS — accès mobile à distance',
+              message: 'Le Companion est accessible à distance.',
+              detail: remoteUrl + '\\n\\nConnectez-vous avec les identifiants POS habituels. Le lien temporaire changera au prochain redémarrage.',
+              buttons: ['Copier le lien', 'Fermer'],
+              defaultId: 0,
+              noLink: true,
+            });
+            if (choice.response === 0) require('electron').clipboard.writeText(remoteUrl);
+          } catch (error) {
+            console.warn('[Companion Remote] Tunnel not started:', error && error.message ? error.message : error);
+          }
+        });
+      }
+
+      /*
        * This version works. Clear its strikes.
        *
        * Recorded here rather than when the window opens, because a version
@@ -5741,6 +5775,7 @@ app.on('child-process-gone', (_event, details) => {
 
 app.on('before-quit', async event => {
   browserCloudAuth.cancel();
+  try { companionRemote?.stop(); } catch (_) {}
   if (shutdownInProgress) return;
   billManager?.stop();
   kotManager?.stopPolling();
