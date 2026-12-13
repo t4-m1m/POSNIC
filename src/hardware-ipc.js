@@ -681,7 +681,7 @@ function setupHardwareIPC(hardwareManager, kotManager, billManager) {
   ipcMain.handle('mobile:get-info', () => {
     const ip = getLocalIP();
     const port = Number(process.env.PORT) || 5555;
-    return { localIP: ip, port, apiUrl: `http://${ip}:${port}`, appUrl: `http://${ip}:${port}` };
+    return { localIP: ip, port, apiUrl: `http://${ip}:${port}`, appUrl: `http://${ip}:${port}`, remoteUrl: global.companionRemoteUrl || '' };
   });
 
   /*
