@@ -300,51 +300,82 @@ class CustomerRepository extends BaseModel {
    */
   async getSummary(customerId) {
     const collection = await this.getCollection(this.collectionName);
-
+    const customerObjectId = new ObjectId(customerId);
     const customer = await collection.findOne({
-      _id: new ObjectId(customerId),
+      _id: customerObjectId,
       license: BaseModel.license,
       is_deleted: { $ne: true },
     });
+    if (!customer) return null;
 
-    if (!customer) {
-      return null;
-    }
-
-    // Get sales collection for transaction summary
+    // Use the same reportability rules as POS sales reports. Older sales use
+    // several generations of total/payment field names, so resolve aliases
+    // per document instead of summing a single legacy field.
     const salesCollection = await this.getCollection('sales');
-
-    const salesSummary = await salesCollection
-      .aggregate([
-        {
-          $match: {
-            customer_id: new ObjectId(customerId),
-            license: BaseModel.license,
-            is_deleted: { $ne: true },
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalSales: { $sum: 1 },
-            totalAmount: { $sum: '$grand_total' },
-            totalPaid: { $sum: '$paid_amount' },
-            totalDue: { $sum: '$due_amount' },
-          },
-        },
-      ])
-      .toArray();
-
-    const summary = salesSummary[0] || {
-      totalSales: 0,
-      totalAmount: 0,
-      totalPaid: 0,
-      totalDue: 0,
+    const asNumber = (field) => ({
+      $convert: { input: field, to: 'double', onError: 0, onNull: 0 },
+    });
+    const payable = {
+      $ifNull: [
+        '$sales_total',
+        { $ifNull: ['$total', { $ifNull: ['$grand_total', { $ifNull: ['$items_total', 0] }] }] },
+      ],
     };
+    const due = {
+      $max: [
+        0,
+        {
+          $ifNull: [
+            '$due_amount',
+            { $ifNull: ['$payment_pending', { $ifNull: ['$pending', '$balance'] }] },
+          ],
+        },
+      ],
+    };
+    const rows = await salesCollection.aggregate([
+      {
+        $match: {
+          customer_id: customerObjectId,
+          license: BaseModel.license,
+          is_deleted: { $ne: true },
+          ...reportableSales(),
+        },
+      },
+      {
+        $addFields: {
+          __crmPayable: asNumber(payable),
+          __crmDue: asNumber(due),
+          __crmPaid: {
+            $max: [
+              0,
+              asNumber({
+                $ifNull: [
+                  '$paid_amount',
+                  { $ifNull: ['$payment_paid', { $subtract: [payable, due] }] },
+                ],
+              }),
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalSales: { $sum: 1 },
+          totalAmount: { $sum: '$__crmPayable' },
+          totalPaid: { $sum: '$__crmPaid' },
+          totalDue: { $sum: '$__crmDue' },
+        },
+      },
+    ]).toArray();
 
+    const totals = rows[0] || { totalSales: 0, totalAmount: 0, totalPaid: 0, totalDue: 0 };
     return {
       customer,
-      ...summary,
+      ...totals,
+      totalAmount: Number(totals.totalAmount) || 0,
+      totalPaid: Number(totals.totalPaid) || 0,
+      totalDue: Number(totals.totalDue) || 0,
     };
   }
 
