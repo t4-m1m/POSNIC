@@ -167,7 +167,7 @@ class WhatsAppController extends BaseController {
       const storeName = sale.branch_name || req.tenantContext?.branchName || 'POSNIC';
       const subtotal = Number(sale.items_subtotal ?? sale.subtotal_amount ?? total);
       const discount = Number(sale.discount || sale.discount_amount || 0);
-      const receipt = [
+      const defaultReceipt = [
         '🧾 ' + storeName,
         'Ticket : ' + (sale.sales_id || sale.invoice_number || sale._id),
         'Date : ' + new Date(date).toLocaleString('fr-DZ'),
@@ -183,6 +183,30 @@ class WhatsAppController extends BaseController {
         '',
         'Merci pour votre confiance.'
       ].join('\n');
+      let receipt = defaultReceipt;
+      try {
+        const Template = require('../models/whatsapp-template.model');
+        const template = await Template.findOne({ ...templateScope(req), template_type: 'sales_receipt', is_active: true }).sort({ updated_at: -1 }).lean();
+        if (template?.message) {
+          const values = {
+            customer_name: sale.customer_name || sale.client_name || 'Client',
+            company_name: storeName,
+            sale_id: sale.sales_id || sale.invoice_number || sale._id,
+            sale_date: new Date(date).toLocaleString('fr-DZ'),
+            total_amount: money(total),
+            subtotal: money(subtotal),
+            discount: money(discount),
+            paid_amount: money(paid),
+            outstanding_amount: money(pending),
+            items_list: lines.join('\n') || 'Détails des articles indisponibles',
+          };
+          receipt = String(template.message).replace(/\{([a-z_]+)\}/gi, (match, key) =>
+            Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match
+          );
+        }
+      } catch (templateError) {
+        console.warn('[WhatsApp] Receipt template lookup failed; using built-in receipt:', templateError.message);
+      }
       const Branch = require('../models/branch.model');
       const branch = await Branch.findOne(branchIdentity(req, branchId));
       const deviceId = branch?.whatsapp_device_id || req.body?.device_id || 'default_device';
