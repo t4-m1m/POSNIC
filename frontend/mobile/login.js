@@ -212,7 +212,7 @@
   $('camera-stop').addEventListener('click', stopCamera);
   window.addEventListener('pagehide', stopCamera);
 
-  // The desktop QR contains the server URL and a one-use code. Exchange it
+  if ('serviceWorker' in navigator) {\n    navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' }).catch(() => {});\n  }\n\n  // The desktop QR contains the server URL and a one-use code. Exchange it
   // immediately when the phone camera opens that URL: no second tap is needed.
   const directCode = params.get('code');
   if (directCode) {
