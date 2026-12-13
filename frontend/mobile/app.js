@@ -61,6 +61,7 @@ async function startCamera(purpose){
  $('camera-message').textContent='Demande d’accès à la caméra…';
  $('camera-pause').innerHTML='<svg><use href="#i-pause"/></svg> Pause';
  state.paused=false;
+ state.scanBusy=false;state.lastDecodeAt=0;state.lastCode='';state.lastCodeAt=0;state.torch=false;
  // iOS Safari needs the video element configured for inline playback BEFORE
  // attaching/playing a MediaStream. Setting only the HTML attributes later
  // can leave the preview frozen on a black first frame.
@@ -127,18 +128,18 @@ async function startZXing(video){
    if(state.paused)return;
    if(result){const code=result.getText?.()||result.text;if(code)onBarcode(code);}
   };
-  // Decode the already-open stream. Do not request a second camera stream:
-  // on iOS this can black out or replace the active preview.
-  if(typeof reader.decodeFromVideoElement==='function')state.reader=await reader.decodeFromVideoElement(video,callback);
-  else throw Error('Cette version du lecteur ne prend pas en charge le flux vidéo Safari.');
-  $('camera-message').textContent='Lecture continue active · gardez le code dans le cadre.';
+  // Decode the MediaStream already opened above. decodeFromStream keeps a
+  // continuous decode loop without asking Safari for a second camera stream.
+  if(typeof reader.decodeFromStream==='function')state.reader=await reader.decodeFromStream(state.camera,video,callback);
+  else throw Error('Le lecteur continu est indisponible sur ce navigateur.');
+  $('camera-message').textContent='Lecture continue active · EAN, UPC, Code 128 et QR.';
  }catch(e){
   $('camera-message').textContent=e.message||'Lecture continue indisponible. Utilisez la saisie manuelle.';
  }
 }
-function scanFrame(){if(!state.detector||!state.camera||state.paused)return;if(state.scanBusy){state.frame=requestAnimationFrame(scanFrame);return;}state.scanBusy=true;state.detector.detect($('camera-video')).then(codes=>{codes.forEach(x=>x.rawValue&&onBarcode(x.rawValue));}).catch(()=>{}).finally(()=>{state.scanBusy=false;if(state.detector&&state.camera&&!state.paused)state.frame=requestAnimationFrame(scanFrame);});}
+function scanFrame(){if(!state.detector||!state.camera||state.paused)return;const now=Date.now();if(state.scanBusy||now-(state.lastDecodeAt||0)<130){state.frame=requestAnimationFrame(scanFrame);return;}state.lastDecodeAt=now;state.scanBusy=true;state.detector.detect($('camera-video')).then(codes=>{codes.forEach(x=>x.rawValue&&onBarcode(x.rawValue));}).catch(()=>{}).finally(()=>{state.scanBusy=false;if(state.detector&&state.camera&&!state.paused)state.frame=requestAnimationFrame(scanFrame);});}
 function onBarcode(code){const v=String(code||'').trim();if(!v)return;const now=Date.now();if(state.lastCode===v&&now-state.lastCodeAt<1800)return;state.lastCode=v;state.lastCodeAt=now;$('camera-message').textContent='Code détecté : '+v+' · scanner toujours actif';if(navigator.vibrate)navigator.vibrate(30);lookupAndHandle(v).catch(e=>toast(e.message));}
-function stopCamera(){cancelAnimationFrame(state.frame);state.detector=null;if(state.reader){try{state.reader.stop();}catch(_){}state.reader=null;}if(state.camera){state.camera.getTracks().forEach(t=>t.stop());state.camera=null;}$('camera-video').srcObject=null;$('camera-layer').hidden=true;state.paused=false;}
+function stopCamera(){cancelAnimationFrame(state.frame);state.frame=0;state.detector=null;state.scanBusy=false;state.lastDecodeAt=0;if(state.reader){try{state.reader.stop();}catch(_){}state.reader=null;}if(state.camera){state.camera.getTracks().forEach(t=>t.stop());state.camera=null;}$('camera-video').pause();$('camera-video').srcObject=null;$('camera-layer').hidden=true;state.paused=false;state.torch=false;}
 async function toggleTorch(){const track=state.camera?.getVideoTracks?.()[0];if(!track)return;try{state.torch=!state.torch;await track.applyConstraints({advanced:[{torch:state.torch}]});toast(state.torch?'Lampe activée':'Lampe désactivée');}catch(_){toast('Lampe non disponible sur cet appareil.');}}
 function askValue({title,description,label,placeholder,type='text',initial='',required=true}){return new Promise(resolve=>{state.dialogResolve=resolve;$('dialog-title').textContent=title;$('dialog-description').textContent=description||'';$('dialog-label').textContent=label||'Valeur';$('dialog-value').type=type;$('dialog-value').placeholder=placeholder||'';$('dialog-value').value=initial;$('dialog-value').required=required;$('action-dialog').hidden=false;setTimeout(()=>$('dialog-value').focus(),50);});}
 function closeDialog(value){$('action-dialog').hidden=true;const done=state.dialogResolve;state.dialogResolve=null;if(done)done(value);}
