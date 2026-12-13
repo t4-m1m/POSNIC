@@ -21,10 +21,10 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
   const { esc, money, fmtDate, saleTimestamp, saleDisplayDate } = helpers;
   const name = String(customer.name || customer.customer_name || 'Client');
   const phone = String(customer.phone || customer.customer_phone || customer.mobile || '');
-  const spent = Number(summary.totalSpent ?? summary.total_spent ?? summary.totalAmount ?? summary.total_amount ?? customer.totalSpent ?? customer.total_spent ?? sales.reduce((n, x) => n + Number(x.grand_total ?? x.sales_total ?? x.total ?? 0), 0)) || 0;
+  const spent = Number(summary.totalSpent ?? summary.total_spent ?? summary.totalAmount ?? summary.total_amount ?? customer.totalSpent ?? customer.total_spent ?? sales.reduce((n, x) => n + Number(x.sales_total ?? x.total ?? x.grand_total ?? x.items_total ?? 0), 0)) || 0;
   const orders = Number(summary.totalPurchases ?? summary.total_purchases ?? summary.totalSales ?? summary.total_sales ?? customer.totalPurchases ?? customer.total_purchases ?? sales.length) || 0;
   const avg = orders ? spent / orders : 0;
-  const due = Number(customer.outstanding ?? customer.balance ?? customer.currentBalance ?? customer.current_balance ?? summary.outstanding ?? summary.balance ?? 0) || 0;
+  const due = Number(summary.totalDue ?? summary.total_due ?? summary.outstanding ?? customer.outstanding ?? customer.currentBalance ?? customer.current_balance ?? customer.balance ?? 0) || 0;
   const points = Number(customer.loyalty?.points ?? customer.loyalty_points ?? customer.points_balance ?? 0) || 0;
   const returns = sales.filter(x => /return|retourn|exchange|echang/i.test(String(x.sale_process || x.sale_status || x.status || ''))).length;
   const last = sales.slice().sort((x, y) => saleTimestamp(y) - saleTimestamp(x))[0];
@@ -50,7 +50,7 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
     const id = String(row._id || row.id || row.sales_id || '');
     const ticket = String(row.sales_id || row.sale_number || row.receipt_number || row.reference || '—');
     const date = fmtDate(saleDisplayDate(row));
-    const amount = Number(row.grand_total ?? row.sales_total ?? row.total ?? row.amount ?? 0) || 0;
+    const amount = Number(row.sales_total ?? row.total ?? row.grand_total ?? row.items_total ?? row.amount ?? 0) || 0;
     const raw = String(row.sale_process || row.sale_status || row.delivery_status || row.payment_status || row.status || '').toLowerCase();
     const state = /return|retourn|annul/.test(raw) ? 'Retourné' : /exchange|echang/.test(raw) ? 'Échangé' : /delivery|livraison|zr/.test(raw) ? 'Livraison' : 'Complété';
     return `<tr data-customer-history-row data-search="${esc([ticket, date, state].join(' ').toLowerCase())}">
