@@ -18,7 +18,7 @@ export function renderWhatsAppMarketing({state,customers,templates,campaigns,esc
   const selected=new Set(state.waCampaignSelected||[]);
   const query=String(state.waCampaignSearch||'').toLocaleLowerCase('fr');
   const segment=state.waAudienceSegment||'all';
-  const consent=c=>c.preferences?.whatsappNotifications===true||c.whatsapp_opt_in===true||c.whatsapp_consent===true;
+  const consent=c=>c.whatsapp_opt_in===true||c.whatsapp_consent===true||c.preferences?.whatsappMarketingConsent===true||c.marketing_consent?.whatsapp===true||c.consents?.whatsapp_marketing===true;
   const lastPurchase=c=>new Date(c.lastPurchaseDate||c.last_purchase_date||c.last_purchase||0).getTime();
   const filtered=all.filter(c=>{
     const name=String(c.name||c.customer_name||'').toLocaleLowerCase('fr');
@@ -28,7 +28,7 @@ export function renderWhatsAppMarketing({state,customers,templates,campaigns,esc
     if(segment==='consented'&&!consent(c))return false;
     if(segment==='vip'&&!(c.vip===true||c.is_vip===true||String(c.customer_status||'').toLowerCase()==='vip'))return false;
     if(segment==='wishlist'&&!(Array.isArray(c.wishlist)&&c.wishlist.length))return false;
-    if(segment==='repeat'&&Number(c.total_orders??c.total_purchases??c.totalPurchases??0)<2)return false;
+    if(segment==='repeat'&&Number(c.total_orders??c.orders_count??c.purchase_count??c.order_count??c.totalSales??c.total_sales??0)<2)return false;
     if(segment==='inactive'){const t=lastPurchase(c);if(!t||Date.now()-t<60*86400000)return false;}
     return true;
   });
@@ -45,7 +45,7 @@ export function renderWhatsAppMarketing({state,customers,templates,campaigns,esc
   const campaignRows=(Array.isArray(campaigns)?campaigns:[]).slice(0,8).map(x=>'<div class="wm-campaign-row"><span class="wm-campaign-status">'+esc(x.status||'Brouillon')+'</span><b>'+esc(x.name||'Campagne WhatsApp')+'</b><small>'+esc(x.last_run_date?new Date(x.last_run_date).toLocaleDateString('fr-DZ'):'Non envoyée')+'</small><strong>'+Number(x.sent_count||0)+' envoyés</strong></div>').join('');
   const tab=state.waMarketingTab||'campaign';
   return '<section class="whatsapp-marketing-v3">'+
-    '<header class="wm-header"><div class="wm-brand"><span class="wm-brand-icon">'+svg('megaphone')+'</span><div><div class="wm-eyebrow">SAMARINAPOS CRM <i></i> CENTRE DE COMMUNICATION</div><h1>WhatsApp Marketing</h1><p>Segmentez votre clientèle, préparez vos messages et pilotez vos campagnes.</p></div></div><div class="wm-header-actions"><span class="wm-connection"><i></i> WhatsApp lié</span><button type="button" data-action="open-whatsapp-settings">Gérer la connexion ↗</button></div></header>'+
+    '<header class="wm-header"><div class="wm-brand"><span class="wm-brand-icon">'+svg('megaphone')+'</span><div><div class="wm-eyebrow">SAMARINAPOS CRM <i></i> CENTRE DE COMMUNICATION</div><h1>WhatsApp Marketing</h1><p>Segmentez votre clientèle, préparez vos messages et pilotez vos campagnes.</p></div></div><div class="wm-header-actions"><span class="wm-connection"><i></i> WhatsApp · statut à vérifier</span><button type="button" data-action="open-whatsapp-settings">Gérer la connexion ↗</button></div></header>'+
     '<div class="wm-metrics"><article><span>'+svg('users')+'Clients CRM</span><b>'+all.length.toLocaleString('fr-FR')+'</b><small>Base clients chargée</small></article><article><span>'+svg('check')+'Audience éligible</span><b>'+eligible.length.toLocaleString('fr-FR')+'</b><small>Consentement + numéro</small></article><article><span>'+svg('send')+'Sélectionnés</span><b>'+chosen.length.toLocaleString('fr-FR')+'</b><small>'+chosenEligible.length+' prêts à contacter</small></article><article><span>'+svg('chart')+'Dernier envoi</span><b>'+sent+' / '+(sent+failed)+'</b><small>'+failed+' échec(s) · session actuelle</small></article></div>'+
     '<nav class="wm-nav"><button data-wa-tab="campaign" class="'+(tab==='campaign'?'active':'')+'">'+svg('megaphone')+' Campagnes</button><button data-wa-tab="templates" class="'+(tab==='templates'?'active':'')+'">'+svg('file')+' Modèles</button><button data-wa-tab="history" class="'+(tab==='history'?'active':'')+'">'+svg('clock')+' Historique</button></nav>'+
     (tab==='templates'?'<div class="wm-template-grid">'+templateCard('general','Campagne marketing','Nouveautés, collections et offres.','Bonjour {customer_name} ! Découvrez nos nouveautés chez {company_name}.')+templateCard('sales_receipt','Après achat','Confirmation et remerciement.','Bonjour {customer_name}, merci pour votre achat chez {company_name} ! À bientôt.')+templateCard('payment_reminder','Rappel de crédit','Relance courtoise du solde client.','Bonjour {customer_name}, nous vous rappelons votre solde à régler chez {company_name}. Merci.')+'</div>':
