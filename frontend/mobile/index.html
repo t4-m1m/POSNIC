@@ -69,9 +69,10 @@
 </details>
 <details><summary>Variantes (tailles / couleurs)</summary>
 <label class="check"><input id="item-has-variants" type="checkbox"> Cet article possède des variantes</label>
-<label>Axe (ex. Taille / Couleur)<input id="item-variant-axis" placeholder="Taille"></label>
-<label>Valeurs (séparées par virgules)<input id="item-variant-values" placeholder="S, M, L, XL"></label>
-<p class="muted">Chaque valeur crée sa propre fiche variante avec code-barres et stock. Les prix partagés reprennent les tarifs ci-dessus.</p>
+<div class="two"><label>Axe 1<input id="item-variant-axis" value="Couleur" placeholder="Couleur"></label><label>Valeurs axe 1<input id="item-variant-values" placeholder="Noir, Blanc, Beige"></label></div>
+<div class="two"><label>Axe 2 · facultatif<input id="item-variant-axis-2" value="Taille" placeholder="Taille"></label><label>Valeurs axe 2<input id="item-variant-values-2" placeholder="36, 37, 38, 39"></label></div>
+<p class="muted">La matrice génère automatiquement chaque combinaison couleur × taille. Vous pouvez ajuster le stock, les trois tarifs et le code-barres de chaque SKU avant l’enregistrement.</p>
+<div id="item-variant-matrix" class="variant-matrix" hidden></div>
 </details>
 <details><summary>Dates et description</summary>
 <div class="two"><label>Date fabrication<input id="item-mfg" type="date"></label><label>Date expiration<input id="item-expiry" type="date"></label></div>
