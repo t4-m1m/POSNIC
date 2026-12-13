@@ -60,12 +60,19 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     const password = req.body?.password;
     const deviceId = String(req.body?.deviceId || ('web-' + crypto.randomBytes(18).toString('hex'))).trim().slice(0, 100);
     if (!identifier || typeof password !== 'string' || !password) return fail(res, 400, 'Saisissez votre identifiant et votre mot de passe.');
-    const User = require('../models/user.model');
     const usingUsername = !identifier.includes('@');
-    let user = await User.findOne(usingUsername
+    const userQuery = usingUsername
       ? { $or: [{ username: identifier }, { user_name: identifier }] }
-      : { email: identifier.toLowerCase() }).select('+password +license');
-    if (!user || user.activate === false || (user.status && user.status !== 'active') || !(await user.correctPassword(password, user.password))) {
+      : { email: identifier.toLowerCase() };
+    const user = await req.db.collection('users').findOne(userQuery, { projection: {
+      password: 1, license: 1, branch_id: 1, branch: 1, default_branch_id: 1,
+      branch_access: 1, username: 1, name: 1, email: 1, usertype: 1,
+      role: 1, activate: 1, isActive: 1, access: 1
+    }});
+    const passwordMatches = user && user.password
+      ? await require('../utils/password-match').passwordMatches(password, user.password)
+      : false;
+    if (!user || user.activate === false || user.isActive === false || !passwordMatches) {
       return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
     }
     const branchId = user.branch_id || user.branch || user.default_branch_id || user.branch_access?.[0]?.branch_id;
