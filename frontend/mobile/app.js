@@ -34,7 +34,7 @@ async function requestLabelPrint(itemIds,copies){const ids=Array.isArray(itemIds
 async function pushBasketToPc(options){const opts=options||{},lines=basket.map(row=>({itemId:row.itemId,quantity:Math.max(0,Number(row.quantity||0)-Number(row.sentQuantity||0))})).filter(row=>row.quantity>0);if(!lines.length){if(!opts.silent)showToast('Aucun nouvel article à envoyer.');return;}const button=$('push-basket-pc');button.disabled=true;$('push-basket-status').textContent='Envoi vers le PC…';try{const result=await request('/basket/push',{method:'POST',body:JSON.stringify({lines})});const sent=new Map(lines.map(row=>[row.itemId,row.quantity]));basket.forEach(row=>{const n=sent.get(row.itemId)||0;row.sentQuantity=Math.min(row.quantity,Number(row.sentQuantity||0)+n);});saveBasket();$('push-basket-status').textContent=result.message||'Articles envoyés. Le PC les ajoute à la vente active.';if(!opts.silent)showToast(result.message||'Panier envoyé au PC');}catch(error){$('push-basket-status').textContent=error.message;if(!opts.silent)showToast(error.message);}finally{button.disabled=false;}}
 
 const selectedLabels=new Map();
-let activeCabin=1,cabinRefreshTimer=null;
+let activeCabin=1,cabinRefreshTimer=null,labelRefreshTimer=null;
 function renderLabelSelection(){
   $('label-selected-count').textContent=selectedLabels.size+' article(s) sélectionné(s)';
   $('label-print-selected').disabled=!selectedLabels.size;
@@ -68,9 +68,8 @@ async function addLabelByCode(code){
 async function printSelectedLabels(){
   const button=$('label-print-selected');button.disabled=true;
   try{const copies=Math.max(1,Math.min(999,Number($('label-copies').value)||1));
-    for(const row of selectedLabels.values())await request('/print-jobs',{method:'POST',body:JSON.stringify({itemId:row.id,copies})});
-    showToast(selectedLabels.size+' demande(s) envoyée(s) au PC.');
-    selectedLabels.clear();renderLabelSelection();await loadLabelQueue();
+    let sent=0;for(const row of [...selectedLabels.values()]){await request('/print-jobs',{method:'POST',body:JSON.stringify({itemId:row.id,copies})});selectedLabels.delete(row.id);sent++;renderLabelSelection();}
+    showToast(sent+' demande(s) envoyée(s) au PC.');await loadLabelQueue();
   }catch(error){showToast(error.message);}
   finally{button.disabled=!selectedLabels.size;}
 }
@@ -172,7 +171,7 @@ async function loadTicketHistoryDetail(id){
  }catch(error){host.textContent=error.message;}
 }
 
-function activate(tab){document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab));document.querySelectorAll('.page').forEach(el=>{el.classList.toggle('active',el.id==='page-'+tab);if(el.id==='page-'+tab)el.hidden=false;});if(tab==='dashboard')loadDashboard();if(tab==='owner')loadOwnerSettings();if(tab==='labels'){searchLabelItems($('label-search').value);loadLabelQueue();}if(tab==='cabins'){loadCabins();if(cabinRefreshTimer)clearInterval(cabinRefreshTimer);cabinRefreshTimer=setInterval(()=>{if(!document.hidden&&document.getElementById('page-cabins').classList.contains('active'))loadCabins();},5000);}if(tab==='closure')loadClosure();if(tab==='tickets')loadTicketHistory();if(tab==='scanner'){const active=document.querySelector('.tab.active');openCamera(active?.dataset.scanTarget||'catalogue');}}
+function activate(tab){document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab));document.querySelectorAll('.page').forEach(el=>{el.classList.toggle('active',el.id==='page-'+tab);if(el.id==='page-'+tab)el.hidden=false;});if(tab!=='labels'&&labelRefreshTimer){clearInterval(labelRefreshTimer);labelRefreshTimer=null;}if(tab!=='cabins'&&cabinRefreshTimer){clearInterval(cabinRefreshTimer);cabinRefreshTimer=null;}if(tab==='dashboard')loadDashboard();if(tab==='owner')loadOwnerSettings();if(tab==='labels'){searchLabelItems($('label-search').value);loadLabelQueue();if(labelRefreshTimer)clearInterval(labelRefreshTimer);labelRefreshTimer=setInterval(()=>{if(!document.hidden&&document.getElementById('page-labels').classList.contains('active'))loadLabelQueue();},5000);}if(tab==='cabins'){loadCabins();if(cabinRefreshTimer)clearInterval(cabinRefreshTimer);cabinRefreshTimer=setInterval(()=>{if(!document.hidden&&document.getElementById('page-cabins').classList.contains('active'))loadCabins();},5000);}if(tab==='closure')loadClosure();if(tab==='tickets')loadTicketHistory();if(tab==='scanner'){const active=document.querySelector('.tab.active');openCamera(active?.dataset.scanTarget||'catalogue');}}
 function dashboardMoney(n){return money(n);}
 function localDateKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
 function reportDateRange(){const now=new Date(),today=localDateKey(now),mode=$('report-period').value;let start=today,end=today;if(mode==='yesterday'){const d=new Date(now);d.setDate(d.getDate()-1);start=end=localDateKey(d);}else if(mode==='7'||mode==='30'){const d=new Date(now);d.setDate(d.getDate()-(Number(mode)-1));start=localDateKey(d);}else if(mode==='month'){start=localDateKey(new Date(now.getFullYear(),now.getMonth(),1));}else if(mode==='custom'){start=$('report-start').value;end=$('report-end').value;}return {start,end};}
