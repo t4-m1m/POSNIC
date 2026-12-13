@@ -131,13 +131,28 @@ async function loadClosure(){
  const range=closureRange();if(!range.start||!range.end){$('closure-error').textContent='Sélectionnez les deux dates.';return;}
  try{
   const data=await request('/reports?starting_date='+encodeURIComponent(range.start)+'&ending_date='+encodeURIComponent(range.end)),r=data.data||data;
-  const products=r.product_details||[],payments=r.payment_details||[];
-  const gross=products.reduce((sum,p)=>sum+Number(p.product_total||0),0);
-  const discounts=Number(r.extra_discount?.total_extra_discount||0)+Number(r.extra_discount?.total_sale_extra_discount||0);
-  const rows=[['Ventes brutes',gross],['Remises',discounts],['Ventes nettes',gross-discounts],['Coût des articles',Number(r.cost_of_goods_total||0)],['Espèces ventes',payments.filter(p=>/cash|esp[eè]ces?/i.test(p.payment_mode||'')).reduce((s,p)=>s+Number(p.sale_payment||0),0)],['Crédits à recevoir',Number(r.outstanding_amount||0)],['Recouvrements dettes',Number(r.debt_payment_total||0)],['Versements reçus',Number(r.versement_payment_total||0)],['Dépenses',Number(r.expenses_total||0)],['Nombre de ventes',Number(r.sales_count||0)]];
-  rows.forEach(([label,value])=>appendMetric(host,label,value,typeof value==='number'&&Number.isInteger(value)&&label==='Nombre de ventes'));
-  const pay=$('closure-payments');pay.replaceChildren();payments.forEach(p=>{const line=document.createElement('div');line.className='daily-card-head';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=p.payment_mode||'Autre';b.textContent=money(p.sale_payment||0);line.append(a,b);pay.append(line);});
-  const moves=$('closure-movements');moves.replaceChildren();[['Dépenses caisse',r.expenses_total],['Primes',r.salary_primes_total],['Acomptes',r.salary_advances_total],['Salaires',r.salary_payments_total],['Encaissements dettes',r.debt_payment_total],['Versements',r.versement_payment_total]].forEach(([label,value])=>{const line=document.createElement('div');line.className='daily-card-head';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=money(value||0);line.append(a,b);moves.append(line);});
+  const metric=(label,value,count=false)=>{
+   const card=document.createElement('div');card.className='metric';
+   const caption=document.createElement('small');caption.textContent=label;
+   const amount=document.createElement('b');amount.textContent=value===null||value===undefined?'Données incomplètes':count?String(value):money(value);
+   card.append(caption,amount);host.append(card);
+  };
+  metric('Ventes brutes',r.gross_sales_total);metric('Remises',r.discount_total);metric('Ventes nettes',r.sales_total);
+  metric('Coût des articles',r.cost_of_goods_total);metric('Espèces attendues',r.cash_expected);
+  metric('Espèces ventes',r.sales_cash_total);metric('Différences modifications',r.sale_edit_cash_difference_total);
+  metric('Recouvrements dettes · cash',r.credit_cash_collections_total);metric('Versements · cash',r.versement_cash_collected_total);
+  metric('Dépenses',r.expenses_total);metric('Acomptes employés',r.salary_advances_total);metric('Primes',r.salary_primes_total);
+  metric('Solde ouverture caisse',r.cash_opening_balance);metric('Autres mouvements caisse',r.cash_other_movements_net_outflow);
+  metric('Tickets comptabilisés',r.sales_count,true);metric('ZR COD · hors ventes',r.delivery_cod_sales_total);
+  const pay=$('closure-payments');pay.replaceChildren();
+  const sections=[['Paiements ventes',r.payment_details||[]],['Recouvrements clients',r.debt_payment_details||[]],['Versements',r.versement_payment_details||[]]];
+  sections.forEach(([title,rows])=>{const block=document.createElement('div'),heading=document.createElement('b');heading.textContent=title;block.append(heading);
+   if(!rows.length){const p=document.createElement('p');p.textContent='Aucun mouvement';block.append(p);}
+   rows.forEach(p=>{const line=document.createElement('div');line.className='daily-card-head';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=p.payment_mode||'Autre';b.textContent=money(p.sale_payment??p.amount??0);line.append(a,b);block.append(line);});pay.append(block);});
+  const moves=$('closure-movements');moves.replaceChildren();
+  [['Dépenses caisse',r.expenses_total],['Salaires',r.salary_payments_total],['Acomptes',r.salary_advances_total],['Primes',r.salary_primes_total],['Encaissements dettes',r.debt_payment_total],['Versements',r.versement_payment_total],['Remboursements espèces',r.cash_refunds_total],['Différence de modifications',r.sale_edit_cash_difference_total]].forEach(([label,value])=>{const line=document.createElement('div');line.className='daily-card-head';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=value===null||value===undefined?'Données incomplètes':money(value);line.append(a,b);moves.append(line);});
+  const warnings=[...(r.cash_data_warnings||[]),...(r.cost_data_warnings||[]),...(r.outstanding_data_warnings||[])];
+  $('closure-error').textContent=[r.cash_data_complete===false?'Calcul des espèces incomplet.':'',r.cost_data_complete===false?'COGS incomplet.':'',r.sales_data_complete===false?'Ventes ou remises incomplètes.':'',...warnings].filter(Boolean).join(' ');
  }catch(error){$('closure-error').textContent=error.message;}
 }
 async function loadTicketHistory(){
@@ -162,7 +177,36 @@ function dashboardMoney(n){return money(n);}
 function localDateKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
 function reportDateRange(){const now=new Date(),today=localDateKey(now),mode=$('report-period').value;let start=today,end=today;if(mode==='yesterday'){const d=new Date(now);d.setDate(d.getDate()-1);start=end=localDateKey(d);}else if(mode==='7'||mode==='30'){const d=new Date(now);d.setDate(d.getDate()-(Number(mode)-1));start=localDateKey(d);}else if(mode==='month'){start=localDateKey(new Date(now.getFullYear(),now.getMonth(),1));}else if(mode==='custom'){start=$('report-start').value;end=$('report-end').value;}return {start,end};}
 function appendMetric(host,label,value,isCount){const card=document.createElement('article');card.className='metric';const small=document.createElement('small'),b=document.createElement('b');small.textContent=label;b.textContent=isCount?String(value||0):money(value);card.append(small,b);host.append(card);}
-async function loadDashboard(){const host=$('dashboard-cards');host.replaceChildren();$('dashboard-error').textContent='';const range=reportDateRange();if(!range.start||!range.end){$('dashboard-error').textContent='Choisissez les deux dates de la période.';return;}try{const query='starting_date='+encodeURIComponent(range.start)+'&ending_date='+encodeURIComponent(range.end),response=await request('/reports?'+query),report=response.data||response,purchaseResponse=await request('/reports/purchases?'+query),purchaseRows=purchaseResponse.data||[],purchasesReceived=purchaseRows.reduce((n,row)=>n+Number(row.receiving_payment_received||0),0),purchasesOpen=purchaseRows.reduce((n,row)=>n+Number(row.receiving_payment_open||0),0),products=report.product_details||[],payments=report.payment_details||[],revenue=products.reduce((n,p)=>n+Number(p.product_total||0),0),cash=payments.filter(p=>/cash|esp[eè]ces?/i.test(p.payment_mode||'')).reduce((n,p)=>n+Number(p.sale_payment||0),0),electronic=payments.filter(p=>/tpe|baridimob|card|bank/i.test(p.payment_mode||'')).reduce((n,p)=>n+Number(p.sale_payment||0),0),collections=Number(report.debt_payment_total||0)+Number(report.versement_payment_total||0),gross=Number(report.gross_profit_total||0),expenses=Number(report.expenses_total||0),salary=Number(report.salary_payments_total||0)+Number(report.salary_advances_total||0)+Number(report.salary_primes_total||0),discounts=Number(report.extra_discount?.total_extra_discount||0)+Number(report.extra_discount?.total_sale_extra_discount||0),net=gross-expenses-salary;appendMetric(host,'Chiffre d’affaires',revenue);appendMetric(host,'Bénéfice net estimé',net);appendMetric(host,'Espèces',cash);appendMetric(host,'TPE / BaridiMob',electronic);appendMetric(host,'Crédits à recevoir',report.outstanding_amount);appendMetric(host,'Recouvrements (séparés)',collections);appendMetric(host,'Dépenses caisse',expenses);appendMetric(host,'Remises',discounts);appendMetric(host,'Ventes',report.sales_count,true);appendMetric(host,'Coût des articles',report.cost_of_goods_total);appendMetric(host,'Achats reçus',purchasesReceived);appendMetric(host,'Achats ouverts',purchasesOpen);appendMetric(host,'ZR COD encaissé',report.delivery_payout_cash_total);renderReportPayments(report);renderTopItems(products);await loadReportTickets(range);$('dashboard-error').textContent='';}catch(error){$('dashboard-error').textContent=error.message;}}
+async function loadDashboard(){
+ const host=$('dashboard-cards');host.replaceChildren();$('dashboard-error').textContent='';
+ const range=reportDateRange();if(!range.start||!range.end){$('dashboard-error').textContent='Choisissez les deux dates de la période.';return;}
+ try{
+  const query='starting_date='+encodeURIComponent(range.start)+'&ending_date='+encodeURIComponent(range.end);
+  const response=await request('/reports?'+query),report=response.data||response;
+  let purchaseRows=[];try{const p=await request('/reports/purchases?'+query);purchaseRows=p.data||p.rows||[];}catch(_){}
+  const purchasesReceived=purchaseRows.reduce((n,row)=>n+Number(row.receiving_payment_received||0),0);
+  const purchasesOpen=purchaseRows.reduce((n,row)=>n+Number(row.receiving_payment_open||0),0);
+  appendMetric(host,'Ventes brutes',report.gross_sales_total);
+  appendMetric(host,'Ventes nettes',report.sales_total);
+  appendMetric(host,'Remises',report.discount_total);
+  appendMetric(host,'Bénéfice net',report.net_profit_total);
+  appendMetric(host,'Espèces attendues',report.cash_expected);
+  appendMetric(host,'Espèces ventes',report.sales_cash_total);
+  appendMetric(host,'Encaissements dettes',report.credit_cash_collections_total);
+  appendMetric(host,'Versements encaissés',report.versement_cash_collected_total);
+  appendMetric(host,'Crédits à recevoir',report.outstanding_amount);
+  appendMetric(host,'Dépenses caisse',report.expenses_total);
+  appendMetric(host,'Coût des articles',report.cost_of_goods_total);
+  appendMetric(host,'Ventes',report.sales_count,true);
+  appendMetric(host,'ZR COD · hors ventes',report.delivery_cod_sales_total);
+  appendMetric(host,'Achats reçus',purchasesReceived);
+  appendMetric(host,'Achats ouverts',purchasesOpen);
+  renderReportPayments(report);renderTopItems(report.product_details||[]);await loadReportTickets(range);
+  const warnings=[...(report.cash_data_warnings||[]),...(report.cost_data_warnings||[]),...(report.outstanding_data_warnings||[])];
+  if(report.cash_data_complete===false||report.cost_data_complete===false||report.sales_data_complete===false||report.outstanding_data_complete===false)
+   $('dashboard-error').textContent='Attention : certaines données du rapport sont incomplètes. '+warnings.join(' ');
+ }catch(error){$('dashboard-error').textContent=error.message;}
+}
 function renderReportPayments(report){const host=$('report-payment-breakdown');host.replaceChildren();const sections=[['Paiements des ventes',report.payment_details||[]],['Recouvrements clients',report.debt_payment_details||[]],['Versements',report.versement_payment_details||[]]];sections.forEach(([title,rows])=>{const block=document.createElement('div'),heading=document.createElement('b');heading.textContent=title;block.append(heading);if(!rows.length){const p=document.createElement('p');p.textContent='Aucun mouvement';block.append(p);}rows.forEach(row=>{const line=document.createElement('div');line.className='daily-card-head';const label=document.createElement('span'),value=document.createElement('strong');label.textContent=row.payment_mode||'Autre';value.textContent=money(row.sale_payment??row.amount);line.append(label,value);block.append(line);});host.append(block);});}
 function renderTopItems(rows){const host=$('report-top-items');host.replaceChildren();rows.slice().sort((a,b)=>Number(b.product_qty||0)-Number(a.product_qty||0)).slice(0,15).forEach(row=>{const line=document.createElement('div');line.className='daily-card-head';const label=document.createElement('span'),value=document.createElement('strong');label.textContent=(row.product_name||'Article')+' · '+Number(row.product_qty||0)+' unité(s)';value.textContent=money(row.product_total);line.append(label,value);host.append(line);});if(!host.children.length)host.textContent='Aucun article vendu sur cette période.';}
 async function loadReportTickets(range){const host=$('report-tickets');host.textContent='Chargement…';$('ticket-details').hidden=true;try{const data=await request('/reports/tickets?starting_date='+encodeURIComponent(range.start)+'&ending_date='+encodeURIComponent(range.end)),rows=data.rows||[];host.replaceChildren();if(!rows.length){host.textContent='Aucun ticket sur cette période.';return;}rows.forEach(row=>{const card=document.createElement('article');card.className='daily-card';const head=document.createElement('div');head.className='daily-card-head';const label=document.createElement('b'),total=document.createElement('strong');label.textContent='#'+row.number+' · '+row.customer;total.textContent=money(row.total);const button=document.createElement('button');button.className='secondary';button.type='button';button.textContent='Détail ticket';button.onclick=()=>loadTicketDetail(row.id);card.append(head,label,total,button);host.append(card);});}catch(error){host.textContent=error.message;}}
