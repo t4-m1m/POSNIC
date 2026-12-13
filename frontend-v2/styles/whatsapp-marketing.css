@@ -1,0 +1,50 @@
+/* WhatsApp Marketing Center v3 */
+.whatsapp-marketing-v3{--wm-ink:#16243a;--wm-muted:#77869a;--wm-line:#e2e8f0;display:flex;flex-direction:column;gap:13px;min-height:0;padding:18px 20px 22px;color:var(--wm-ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.whatsapp-marketing-v3 *{box-sizing:border-box}
+.wm-header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:4px 2px 13px;border-bottom:1px solid var(--wm-line)}
+.wm-brand{display:flex;align-items:center;gap:13px;min-width:0}.wm-brand-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:#eaf2ff;color:#2563eb}.wm-brand-icon svg{width:23px;height:23px}
+.wm-eyebrow{display:flex;align-items:center;gap:7px;color:#7d8ca1;font-size:9px;font-weight:850;letter-spacing:.12em}.wm-eyebrow i{width:3px;height:3px;border-radius:50%;background:#b5c0ce}
+.wm-header h1{margin:4px 0 3px;font-size:23px;font-weight:820;letter-spacing:-.04em;color:#17253b}.wm-header p{margin:0;color:#8190a3;font-size:11px}
+.wm-header-actions{display:flex;align-items:center;gap:10px}.wm-header-actions>button,.wm-audience-tools>button{height:34px;padding:0 11px;border:1px solid #dce4ed;border-radius:7px;background:#fff;color:#4b5d75;font-size:10px;font-weight:700}
+.wm-connection{display:flex;align-items:center;gap:7px;color:#66788e;font-size:10px;font-weight:700}.wm-connection i{width:7px;height:7px;border-radius:50%;background:#16a36a;box-shadow:0 0 0 3px #e4f7ed}
+.wm-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.wm-metrics article{display:flex;flex-direction:column;gap:7px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.wm-metrics article>span{display:flex;align-items:center;gap:7px;color:#697b91;font-size:10px;font-weight:750}.wm-metrics svg{width:14px;height:14px;color:#3971ce}
+.wm-metrics article>b{font-size:22px;line-height:1;font-weight:850;letter-spacing:-.04em;color:#1b2a40;font-variant-numeric:tabular-nums}.wm-metrics article>small{color:#8a97a8;font-size:9px}
+.wm-nav{display:flex;align-items:center;gap:5px;padding:4px;border:1px solid #e4eaf1;border-radius:9px;background:#f0f4f9;width:max-content;max-width:100%}
+.wm-nav button{display:flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:#65768c;font-size:10px;font-weight:750}.wm-nav button svg{width:13px;height:13px}
+.wm-nav button.active{background:#fff;color:#2057b5;box-shadow:0 1px 3px #17253b16}
+.wm-workspace{display:grid;grid-template-columns:minmax(330px,.95fr) minmax(380px,1.05fr);gap:12px;min-height:480px;align-items:stretch}
+.wm-panel,.wm-history{min-width:0;padding:14px;border:1px solid #e1e7ef;border-radius:11px;background:#fff}
+.wm-audience,.wm-composer{display:flex;flex-direction:column;min-height:0}
+.wm-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.wm-panel-heading h2{margin:0;color:#1b2a40;font-size:13px;font-weight:800}.wm-panel-heading p{margin:4px 0 0;color:#8492a4;font-size:9px}
+.wm-step{padding:5px 7px;border:1px solid #e6edf5;border-radius:5px;background:#f8fafc;color:#6e7f95;font-size:8px;font-weight:850;letter-spacing:.08em;white-space:nowrap}
+.wm-segment-row{display:flex;align-items:end;justify-content:space-between;gap:10px;margin-bottom:10px}
+.wm-segment-row label{display:flex;flex:1;flex-direction:column;gap:5px;color:#607189;font-size:9px;font-weight:750}
+.wm-segment-row select,.wm-form-label input,.wm-form-label textarea{width:100%;border:1px solid #dfe6ef;border-radius:7px;background:#fbfcfe;color:#2c3d55;font:11px Inter,sans-serif;outline:0}
+.wm-segment-row select{height:34px;padding:0 9px}
+.wm-audience-count{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}.wm-audience-count b{font-size:18px;color:#2259b7}.wm-audience-count small{font-size:8px;color:#8996a7}
+.wm-audience-tools{display:flex;align-items:center;gap:6px;margin-bottom:8px}.wm-search{display:flex;align-items:center;gap:7px;flex:1;min-width:0;height:34px;padding:0 9px;border:1px solid #dfe6ef;border-radius:7px;background:#fbfcfe;color:#8997a9}.wm-search svg{width:14px;height:14px;flex:none}.wm-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#33445b;font-size:10px}
+.wm-audience-tools>button{height:32px;padding:0 8px;font-size:9px;white-space:nowrap}
+.wm-recipient-list{display:flex;flex-direction:column;gap:5px;min-height:180px;max-height:410px;overflow:auto;padding-right:2px}
+.wm-recipient{display:flex;align-items:center;gap:8px;min-height:46px;padding:6px 8px;border:1px solid #e9eef4;border-radius:7px;background:#fff;cursor:pointer}
+.wm-recipient:hover{border-color:#bfd1ef;background:#f9fbff}.wm-recipient input{width:14px;height:14px;flex:none;accent-color:#2563eb}
+.wm-recipient-main{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}.wm-recipient-main b{overflow:hidden;color:#2c3d55;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.wm-recipient-main small{color:#8b98a9;font-size:9px}
+.wm-recipient-tags{display:flex;gap:4px}.wm-recipient-tags i{padding:3px 5px;border-radius:4px;background:#f1f5f9;color:#6c7b90;font-size:8px;font-style:normal;font-weight:750}.wm-recipient-tags i.vip{background:#fff5df;color:#9b6a17}
+.wm-consent{padding:3px 5px;border-radius:4px;font-size:8px;font-weight:750;white-space:nowrap}.wm-consent.yes{background:#eaf8f0;color:#218257}.wm-consent.no{background:#f3f4f6;color:#929cac}.wm-recipient.is-ineligible{background:#fafbfc;opacity:.78}
+.wm-audience-foot{display:flex;justify-content:space-between;gap:8px;padding-top:9px;margin-top:auto;border-top:1px solid #edf1f5;color:#718198;font-size:9px}
+.wm-form-label{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;color:#5f7087;font-size:10px;font-weight:750}
+.wm-form-label input{height:36px;padding:0 10px}.wm-form-label textarea{min-height:178px;padding:10px;resize:vertical;line-height:1.5}
+.wm-form-label input:focus,.wm-form-label textarea:focus{border-color:#91b4f1;background:#fff;box-shadow:0 0 0 3px #2563eb12}
+.wm-variables{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px}.wm-variables b{color:#687a90;font-size:9px}.wm-variables code{padding:4px 6px;border:1px solid #e5eaf1;border-radius:5px;background:#f8fafc;color:#3566ad;font-size:9px}.wm-variables span{color:#8a97a8;font-size:8px}
+.wm-preview{padding:10px 12px;border:1px solid #dceee3;border-radius:8px;background:#f5fbf7}.wm-preview>span{color:#6c8c79;font-size:8px;font-weight:850;letter-spacing:.1em}.wm-preview p{margin:6px 0 0;color:#395448;font-size:10px;line-height:1.5;white-space:pre-wrap}
+.wm-send-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:12px}.wm-send-bar>span{color:#75849a;font-size:10px;font-weight:700}.wm-send-bar button{display:flex;align-items:center;gap:7px;height:38px;padding:0 13px;border:1px solid #1d4ed8;border-radius:8px;background:#2563eb;color:#fff;font-size:10px;font-weight:800}.wm-send-bar button:disabled{opacity:.4;cursor:not-allowed}.wm-send-bar svg{width:14px;height:14px}
+.wm-template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.wm-template{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.wm-template-title{display:flex;justify-content:space-between;gap:8px}.wm-template-title>div{display:flex;flex-direction:column;gap:4px}.wm-template-title b{font-size:11px;color:#273850}.wm-template-title small{font-size:9px;color:#8a97a8}.wm-tag{padding:4px 6px;border-radius:5px;background:#f3f5f8;color:#7b8798;font-size:8px;font-weight:800;white-space:nowrap}.wm-tag.is-saved{background:#eaf8f0;color:#238158}
+.wm-template textarea{width:100%;min-height:150px;padding:10px;border:1px solid #dfe6ef;border-radius:7px;background:#fbfcfe;color:#2d3e55;font:10px/1.5 Inter,sans-serif;resize:vertical}
+.wm-template-foot{display:flex;flex-direction:column;gap:8px;margin-top:auto}.wm-template-foot small{color:#8996a7;font-size:8px}.wm-template-foot button{height:33px;border:1px solid #dbe4ef;border-radius:7px;background:#f8fafc;color:#3b5f98;font-size:9px;font-weight:750}
+.wm-history{display:flex;flex-direction:column;gap:9px}.wm-campaign-row,.wm-result-row{display:grid;grid-template-columns:100px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 8px;border-top:1px solid #edf1f5;font-size:10px}.wm-campaign-row b,.wm-result-row b{color:#34465f}.wm-campaign-row small,.wm-result-row small{color:#8996a7}.wm-campaign-row strong{font-size:9px;color:#2e7b58}.wm-campaign-status{padding:4px 6px;border-radius:5px;background:#f1f5f9;color:#64748b;font-size:8px;font-weight:800}.wm-result-row{grid-template-columns:58px minmax(0,1fr) minmax(0,1fr)}.wm-result-row .good{color:#238158;font-weight:800}.wm-result-row .bad{color:#c34c44;font-weight:800}
+.wm-empty{display:grid;place-items:center;min-height:100px;color:#9aa5b3;font-size:10px}
+@media(max-width:1050px){.wm-workspace{grid-template-columns:1fr}.wm-recipient-list{max-height:280px}.wm-template-grid{grid-template-columns:1fr 1fr}.wm-metrics{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:650px){.whatsapp-marketing-v3{padding:12px}.wm-header{align-items:flex-start;flex-direction:column}.wm-template-grid{grid-template-columns:1fr}.wm-audience-tools{flex-wrap:wrap}.wm-search{flex-basis:100%}}
