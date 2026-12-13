@@ -606,6 +606,18 @@ class ItemsController extends BaseController {
 
       const axes = Array.isArray(parent.axes) ? parent.axes : ['Couleur', 'Taille'];
       const axis1 = String(axes[0] || 'Couleur'), axis2 = String(axes[1] || 'Taille');
+      const base = req.body?.base && typeof req.body.base === 'object' ? req.body.base : {};
+      const parentName = String(base.name || parent.name || template?.name || 'Article').trim();
+      const commonKeys = [
+        'category_id','category_name','brand','brand_abbreviation','article_type','model_reference','reference_date',
+        'tags','unit','purchase_unit','conversion_factor','reorder_point','negative_stock','open_price',
+        'item_weight_machine_based','track_inventory','inventory','position','description','hsn_code','hsn_description',
+        'items_mfg_date','items_expiry_date','image','multi_image','cover_image','tax_id','tax_name','tax','tax_type',
+        'purchase_price_eur','purchase_exchange_rate','purchase_extra_cost_dzd','purchase_base_dzd','purchase_vat_dzd',
+        'purchase_cost_dzd','purchase_cost_manual_override'
+      ];
+      const commonSet = {};
+      for (const key of commonKeys) if (Object.prototype.hasOwnProperty.call(base, key)) commonSet[key] = base[key];
       const axisKind = value => { const key = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return /couleur|color|colour|coloris|teinte|shade/.test(key) ? 'color' : /taille|size|pointure|dimension/.test(key) ? 'size' : ''; };
       const axisValue = (axis, color, size, fallback) => axisKind(axis) === 'size' ? size : axisKind(axis) === 'color' ? color : fallback;
       const now = new Date(), updated = [];
@@ -620,7 +632,7 @@ class ItemsController extends BaseController {
         const set = {
           variant_value: String(row.label || [color, size].filter(Boolean).join(' / ')).trim(),
           variant_axis: axes.join(' / '),
-          variant_parent_name: parent.name,
+          variant_parent_name: parentName,
           variant_attributes: attributes,
           variant_value_1: value1,
           variant_axis_1: axis1,
@@ -635,7 +647,7 @@ class ItemsController extends BaseController {
           selling_price_3: Math.max(0, Number(row.selling_price_3) || 0),
           updated_date: now,
         };
-        await items.updateOne({ _id: itemId, ...itemScope }, { $set: set });
+        await items.updateOne({ _id: itemId, ...itemScope }, { $set: { ...commonSet, ...set } });
         updated.push({
           ...row, item_id: itemId, variantId: String(itemId), color, size,
           colorHex: String(row.colorHex || '#D6C7B2'), qty,
@@ -654,14 +666,15 @@ class ItemsController extends BaseController {
         const qty = Math.max(0, Number(row.qty ?? row.quantity) || 0);
         const payload = {
           ...template,
-          name: String(parent.name || template.name || 'Article') + ' · ' + label,
+          ...commonSet,
+          name: parentName + ' · ' + label,
           itemid: String(template.itemid || ''),
           barcode_id: String(row.barcode_id || ''),
           variant_group_id: parent.variant_group_id || parent._id,
           variant_axis: axes.join(' / '),
           variant_axis_1: axis1, variant_value_1: value1,
           variant_axis_2: axis2, variant_value_2: value2,
-          variant_value: label, variant_parent_name: parent.name,
+          variant_value: label, variant_parent_name: parentName,
           variant_attributes: attributes,
           variant_options: [{ axis: axis1, value: value1 }, { axis: axis2, value: value2 }],
           available_quantity: qty, quantity: qty,
@@ -669,7 +682,7 @@ class ItemsController extends BaseController {
           selling_price: Math.max(0, Number(row.sellingPrice ?? row.selling_price) || 0),
           selling_price_2: Math.max(0, Number(row.selling_price_2) || 0),
           selling_price_3: Math.max(0, Number(row.selling_price_3) || 0),
-          track_inventory: template.track_inventory !== false,
+          track_inventory: commonSet.track_inventory !== undefined ? commonSet.track_inventory !== false : template.track_inventory !== false,
         };
         const created = await this.service.addItem({ data: payload, branchId: branch, licenseId: license, user: req.user || {} });
         const createdId = created?.status === true && created.data && (created.data._id || created.data.id || created.data);
@@ -685,7 +698,7 @@ class ItemsController extends BaseController {
 
       const total = updated.reduce((sum, row) => sum + Math.max(0, Number(row.qty ?? row.quantity) || 0), 0);
       await families.updateOne(scope, { $set: {
-        hasVariations: true, variants: updated, quantity: total,
+        ...commonSet, name: parentName, hasVariations: true, variants: updated, quantity: total,
         colors: Array.isArray(req.body.colors) ? req.body.colors : parent.colors || [],
         sizes: Array.isArray(req.body.sizes) ? req.body.sizes : parent.sizes || [],
         updated_at: now,
