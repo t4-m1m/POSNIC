@@ -8,6 +8,9 @@ const ExpenseService = require('../services/expense.service');
 const expenseService = new ExpenseService();
 const itemService = new ItemService();
 const { runWithRequestContext } = require('../utils/request-context');
+const { withBranchScope } = require('../services/branch-scope');
+const dataSharing = require('../services/data-sharing');
+const demoData = require('../services/demo-data');
 const router = express.Router();
 const hash = value => crypto.createHash('sha256').update(String(value)).digest('hex');
 const oid = value => ObjectId.isValid(String(value || '')) ? new ObjectId(String(value)) : null;
@@ -400,34 +403,45 @@ router.use(companionAuth);
 router.get('/customers', async (req, res) => {
   try {
     const c = req.companion, q = String(req.query.q || '').trim().slice(0, 100);
-    const filter = { ...branchFilter(c.branchId), ...licenseFilter(c.session.license), is_deleted: { $ne: true } };
+    const branchScope = await dataSharing.scopeBranch('customers', c.branchId, { licenseId: c.session.license, branchId: c.branchId });
+    let filter = { ...licenseFilter(c.session.license), is_deleted: { $ne: true }, ...(await demoData.filterCurrent('customers')) };
+    filter = withBranchScope(filter, branchScope);
     if (q) {
-      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, character => '\\' + character);
+      const safe = q.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
       const rx = new RegExp(safe, 'i');
-      filter.$or = [{ name: rx }, { customer_name: rx }, { phone: rx }, { email: rx }];
+      filter.$or = [{ name: rx }, { customer_name: rx }, { phone: rx }, { alternatePhone: rx }, { email: rx }];
     }
     const rows = await req.db.collection('customers').find(filter, {
-      projection: { name: 1, customer_name: 1, phone: 1, email: 1, loyalty: 1, vip: 1, is_vip: 1, creditLimit: 1, total_purchases: 1, last_purchase: 1, branch_id: 1 }
-    }).sort({ name: 1 }).limit(50).toArray();
+      projection: { name: 1, customer_name: 1, phone: 1, alternatePhone: 1, email: 1, loyalty: 1, vip: 1, is_vip: 1, customer_status: 1, creditLimit: 1, currentBalance: 1, total_purchases: 1, totalPurchases: 1, totalSpent: 1, last_purchase: 1, lastPurchaseDate: 1, branch_id: 1, branch_access: 1 }
+    }).sort({ name: 1 }).limit(100).toArray();
     const ids = rows.map(row => row._id);
-    const sales = ids.length ? await req.db.collection('sales').find({
-      customer_id: { $in: ids }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
+    const customerIds = [...ids, ...ids.map(sid)];
+    const sales = customerIds.length ? await req.db.collection('sales').find({
+      customer_id: { $in: customerIds }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
       is_deleted: { $ne: true }, ...require('../helpers/reportable-sales')()
-    }, { projection: { customer_id: 1, sales_total: 1, total: 1, grand_total: 1, due_amount: 1, payment_pending: 1, pending: 1, balance: 1, paid_amount: 1, payment_paid: 1, created_date: 1, date: 1, sales_id: 1, invoice_number: 1 } }).sort({ created_date: -1 }).limit(5000).toArray() : [];
+    }, { projection: { customer_id: 1, sales_total: 1, total: 1, grand_total: 1, items_total: 1, due_amount: 1, payment_pending: 1, pending: 1, balance: 1, paid_amount: 1, payment_paid: 1, created_date: 1, date: 1, sales_id: 1, invoice_number: 1 } }).sort({ created_date: -1 }).limit(10000).toArray() : [];
     const totals = new Map();
     for (const sale of sales) {
       const key = sid(sale.customer_id), t = totals.get(key) || { lifetime: 0, due: 0, count: 0, lastPurchase: null };
       const positive = values => { for (const value of values) { const number = Number(value); if (Number.isFinite(number) && number > 0) return number; } return 0; };
       const total = positive([sale.sales_total, sale.total, sale.grand_total, sale.items_total]);
       const due = positive([sale.due_amount, sale.payment_pending, sale.pending, sale.balance]);
-      t.lifetime += total; t.due += Math.max(0, due); t.count++;
+      t.lifetime += total; t.due += due; t.count++;
       const date = sale.created_date || sale.date;
       if (date && (!t.lastPurchase || new Date(date) > new Date(t.lastPurchase))) t.lastPurchase = date;
       totals.set(key, t);
     }
     return res.set('Cache-Control', 'no-store').json({ rows: rows.map(row => {
-      const t = totals.get(sid(row._id)) || { lifetime: Number(row.total_purchases) || 0, due: 0, count: 0, lastPurchase: row.last_purchase || null };
-      return { id: sid(row._id), name: row.name || row.customer_name || 'Client', phone: row.phone || '', email: row.email || '', vip: row.vip === true || row.is_vip === true, points: Number(row.loyalty?.points) || 0, lifetime: Math.round(t.lifetime * 100) / 100, due: Math.round(t.due * 100) / 100, purchases: t.count, lastPurchase: t.lastPurchase };
+      const t = totals.get(sid(row._id)) || {};
+      return {
+        id: sid(row._id), name: row.name || row.customer_name || 'Client', phone: row.phone || row.alternatePhone || '',
+        email: row.email || '', vip: row.vip === true || row.is_vip === true || row.customer_status === 'VIP',
+        points: Number(row.loyalty?.points) || 0,
+        lifetime: Math.round((Number.isFinite(t.lifetime) ? t.lifetime : Number(row.totalSpent ?? row.total_purchases) || 0) * 100) / 100,
+        due: Math.round(Math.max(0, Number.isFinite(t.due) ? t.due : Number(row.currentBalance) || 0) * 100) / 100,
+        purchases: Number.isFinite(t.count) ? t.count : Number(row.totalPurchases ?? row.total_purchases) || 0,
+        lastPurchase: t.lastPurchase || row.lastPurchaseDate || row.last_purchase || null
+      };
     }) });
   } catch (error) {
     console.error('[Samarina Companion] customer search failed:', error);
@@ -438,22 +452,24 @@ router.get('/customers/:id', async (req, res) => {
   try {
     const c = req.companion, id = oid(req.params.id);
     if (!id) return fail(res, 400, 'Identifiant client invalide.');
-    const customer = await req.db.collection('customers').findOne({
-      _id: id, ...branchFilter(c.branchId), ...licenseFilter(c.session.license), is_deleted: { $ne: true }
-    }, { projection: { name: 1, customer_name: 1, phone: 1, email: 1, loyalty: 1, vip: 1, is_vip: 1, creditLimit: 1, total_purchases: 1, last_purchase: 1, address: 1, notes: 1 } });
+    const branchScope = await dataSharing.scopeBranch('customers', c.branchId, { licenseId: c.session.license, branchId: c.branchId });
+    let customerFilter = { _id: id, ...licenseFilter(c.session.license), is_deleted: { $ne: true }, ...(await demoData.filterCurrent('customers')) };
+    customerFilter = withBranchScope(customerFilter, branchScope);
+    const customer = await req.db.collection('customers').findOne(customerFilter, { projection: { name: 1, customer_name: 1, phone: 1, alternatePhone: 1, email: 1, loyalty: 1, vip: 1, is_vip: 1, customer_status: 1, creditLimit: 1, currentBalance: 1, totalSpent: 1, totalPurchases: 1, total_purchases: 1, last_purchase: 1, lastPurchaseDate: 1, address: 1, notes: 1 } });
     if (!customer) return fail(res, 404, 'Client introuvable dans ce magasin.');
+    const customerIds = [id, sid(id)];
     const sales = await req.db.collection('sales').find({
-      customer_id: { $in: [id, sid(id)] }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
+      customer_id: { $in: customerIds }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
       is_deleted: { $ne: true }, ...require('../helpers/reportable-sales')()
-    }, { projection: { sales_id: 1, invoice_number: 1, created_date: 1, date: 1, sales_total: 1, total: 1, grand_total: 1, payment_pending: 1, due_amount: 1, pending: 1, balance: 1, payment_mode: 1, payments: 1, items: 1 } }).sort({ created_date: -1 }).limit(100).toArray();
+    }, { projection: { sales_id: 1, invoice_number: 1, created_date: 1, date: 1, sales_total: 1, total: 1, grand_total: 1, items_total: 1, payment_pending: 1, due_amount: 1, pending: 1, balance: 1, payment_mode: 1, payments: 1, items: 1 } }).sort({ created_date: -1 }).limit(100).toArray();
     const ledger = await req.db.collection('transaction').find({
-      customer_id: { $in: [id, sid(id)] }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
-    }, { projection: { sale_id: 1, sale_total: 1, pending: 1, description: 1, created_date: 1, updated_date: 1 } }).sort({ created_date: -1 }).limit(100).toArray();
+      customer_id: { $in: customerIds }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
+    }, { projection: { sale_id: 1, sale_total: 1, pending: 1, description: 1, created_date: 1, updated_date: 1 } }).sort({ created_date: -1 }).limit(100).toArray().catch(() => []);
     const positive = values => { for (const value of values) { const number = Number(value); if (Number.isFinite(number) && number > 0) return number; } return 0; };
     const total = sales.reduce((sum, sale) => sum + positive([sale.sales_total, sale.total, sale.grand_total, sale.items_total]), 0);
-    const due = ledger.reduce((sum, row) => sum + Math.max(0, Number(row.pending) || 0), 0);
+    const due = ledger.length ? ledger.reduce((sum, row) => sum + Math.max(0, Number(row.pending) || 0), 0) : Math.max(0, Number(customer.currentBalance) || 0);
     return res.set('Cache-Control', 'no-store').json({
-      customer: { id: sid(customer._id), name: customer.name || customer.customer_name || 'Client', phone: customer.phone || '', email: customer.email || '', address: customer.address || '', notes: customer.notes || '', vip: customer.vip === true || customer.is_vip === true, points: Number(customer.loyalty?.points) || 0, creditLimit: Number(customer.creditLimit) || 0, lifetime: Math.round(total * 100) / 100, due: Math.round(due * 100) / 100, purchases: sales.length },
+      customer: { id: sid(customer._id), name: customer.name || customer.customer_name || 'Client', phone: customer.phone || customer.alternatePhone || '', email: customer.email || '', address: customer.address || '', notes: customer.notes || '', vip: customer.vip === true || customer.is_vip === true || customer.customer_status === 'VIP', points: Number(customer.loyalty?.points) || 0, creditLimit: Number(customer.creditLimit) || 0, lifetime: Math.round((sales.length ? total : Number(customer.totalSpent ?? customer.total_purchases) || 0) * 100) / 100, due: Math.round(due * 100) / 100, purchases: sales.length || Number(customer.totalPurchases ?? customer.total_purchases) || 0 },
       sales: sales.map(sale => ({ id: sid(sale._id), number: sale.invoice_number || sale.sales_id || sid(sale._id).slice(-7), date: sale.created_date || sale.date || null, total: Number(sale.sales_total ?? sale.total ?? sale.grand_total) || 0, due: Number(sale.payment_pending ?? sale.due_amount ?? sale.pending ?? sale.balance) || 0, payment: sale.payment_mode || '', items: Array.isArray(sale.items) ? sale.items.length : 0 })),
       payments: ledger.map(row => ({ date: row.created_date || row.updated_date || null, sale: sid(row.sale_id), amount: Number(row.sale_total) || 0, due: Number(row.pending) || 0, description: row.description || 'Crédit' }))
     });
@@ -1001,28 +1017,63 @@ router.get('/dashboard', async (req, res) => {
 router.get('/dashboard/daily', async (req, res) => {
   try {
     if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Tableau de bord réservé au propriétaire ou administrateur.');
-    const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
-    const start = new Date(); start.setHours(0,0,0,0); start.setDate(start.getDate()-days+1);
-    const branchId = oid(req.companion.branchId) || req.companion.branchId;
-    const sales = await req.db.collection('sales').find({ branch_id: branchId, $or: [{created_date:{$gte:start}},{date:{$gte:start}}] }).limit(15000).toArray();
-    const grouped = new Map();
-    for (const sale of sales) {
-      const raw = sale.created_date || sale.date || sale.createdAt, date = raw ? new Date(raw) : null;
-      if (!date || Number.isNaN(date.getTime())) continue;
-      const key = [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
-      if (!grouped.has(key)) grouped.set(key,{date:key,revenue:0,cash:0,electronic:0,debt:0,discounts:0,salesCount:0,voids:0});
-      const day=grouped.get(key),state=String(sale.sale_status||sale.status||'').toLowerCase();
-      if(state.includes('void')||state.includes('cancel')){day.voids++;continue;}
-      day.salesCount++;
-      const total=Number(sale.sales_total??sale.total??sale.grand_total??0)||0;day.revenue+=total;
-      const payments=Array.isArray(sale.payments)?sale.payments:[];let paid=0;
-      if(payments.length) payments.forEach(p=>{const method=String(p.method||'').toLowerCase(),amount=Number(p.amount||0);if(method==='cash')day.cash+=amount;else if(['card','tpe','bank_transfer','baridimob','baridi mob','baridi_mob'].includes(method))day.electronic+=amount;if(method!=='credit')paid+=amount;});
-      else {paid=Number(sale.paid_amount??sale.amount_paid??sale.total_paid??0)||0;const method=String(sale.payment_method||sale.payment_mode||'').toLowerCase();if(method==='cash')day.cash+=paid;else if(['card','tpe','bank_transfer','baridimob','baridi mob','baridi_mob'].includes(method))day.electronic+=paid;}
-      day.debt+=Math.max(0,Number(sale.payment_pending??sale.pending??(total-paid))||0);
-      day.discounts+=Number(sale.discount_amount??sale.discount??sale.discount_total??0)||0;
+    const c = req.companion, moment = require('moment-timezone');
+    const timezone = c.branch.time_zone && moment.tz.zone(c.branch.time_zone) ? c.branch.time_zone : 'Africa/Algiers';
+    const today = moment().tz(timezone).format('YYYY-MM-DD');
+    let endDay = moment.tz(String(req.query.ending_date || today), 'YYYY-MM-DD', true, timezone);
+    if (!endDay.isValid()) return fail(res, 400, 'Date de fin invalide.');
+    let startDay;
+    if (req.query.starting_date) {
+      startDay = moment.tz(String(req.query.starting_date), 'YYYY-MM-DD', true, timezone);
+      if (!startDay.isValid()) return fail(res, 400, 'Date de début invalide.');
+    } else {
+      const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
+      startDay = endDay.clone().subtract(days - 1, 'days');
     }
-    return res.json({days:Array.from(grouped.values()).sort((a,b)=>b.date.localeCompare(a.date)),period:days,currency:req.companion.branch.currency||'DA'});
-  } catch(error) { console.error('[Samarina Companion] daily dashboard report failed:',error); return fail(res,500,'Impossible de charger le rapport détaillé par jour.'); }
+    if (startDay.isAfter(endDay, 'day')) return fail(res, 400, 'La date de début doit précéder la date de fin.');
+    if (endDay.diff(startDay, 'days') > 89) startDay = endDay.clone().subtract(89, 'days');
+    const start = startDay.clone().startOf('day').toDate(), end = endDay.clone().endOf('day').toDate();
+    const sales = await req.db.collection('sales').find({
+      ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
+      $and: [
+        { $or: [{ created_date: { $gte: start, $lte: end } }, { date: { $gte: start, $lte: end } }] },
+        require('../helpers/reportable-sales')()
+      ]
+    }).limit(30000).toArray();
+    const grouped = new Map();
+    for (let cursor = startDay.clone(); cursor.isSameOrBefore(endDay, 'day'); cursor.add(1, 'day')) {
+      const key = cursor.format('YYYY-MM-DD');
+      grouped.set(key, { date: key, revenue: 0, cash: 0, electronic: 0, debt: 0, discounts: 0, salesCount: 0, voids: 0 });
+    }
+    for (const sale of sales) {
+      const raw = sale.created_date || sale.date || sale.createdAt;
+      if (!raw) continue;
+      const key = moment(raw).tz(timezone).format('YYYY-MM-DD'), day = grouped.get(key);
+      if (!day) continue;
+      const gross = Number(sale.sales_total ?? sale.total ?? sale.grand_total ?? 0) || 0;
+      const returns = Number(sale.items_return_total ?? sale.return_total ?? 0) || 0;
+      const total = Math.max(0, gross - returns);
+      day.salesCount++;
+      day.revenue += total;
+      day.discounts += Number(sale.sale_extra_discount ?? sale.extra_discount ?? sale.discount ?? sale.discount_amount ?? 0) || 0;
+      const payments = Array.isArray(sale.payments) ? sale.payments : [];
+      let paid = 0;
+      const addTender = (methodValue, amountValue) => {
+        const method = String(methodValue || '').toLowerCase().replace(/[ _-]/g, '');
+        const amount = Math.max(0, Number(amountValue) || 0);
+        if (method === 'cash' || method.includes('espèce')) day.cash += amount;
+        else if (['card','tpe','banktransfer','baridimob'].includes(method) || method.includes('baridi')) day.electronic += amount;
+        if (method !== 'credit' && method !== 'crédit') paid += amount;
+      };
+      if (payments.length) payments.forEach(payment => addTender(payment.method || payment.payment_method || payment.payment_mode, payment.amount ?? payment.paid_amount ?? payment.value));
+      else addTender(sale.payment_method || sale.payment_mode, sale.paid_amount ?? sale.amount_paid ?? sale.total_paid);
+      day.debt += Math.max(0, Number(sale.payment_pending ?? sale.pending ?? (total - paid)) || 0);
+    }
+    return res.set('Cache-Control', 'no-store').json({ days: Array.from(grouped.values()), period: grouped.size, currency: c.branch.currency || 'DA', timezone });
+  } catch (error) {
+    console.error('[Samarina Companion] daily dashboard report failed:', error);
+    return fail(res, 500, 'Impossible de charger le rapport détaillé par jour.');
+  }
 });
 
 router.get('/owner/settings', async (req, res) => {
