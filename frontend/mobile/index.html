@@ -10,7 +10,7 @@
 <title>SamarinaPOS · Companion</title>
 <link rel="manifest" href="/mobile/manifest.webmanifest">
 <link rel="icon" href="/mobile/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/mobile/mobile.css?v=mobile-20261213-r13">
+<link rel="stylesheet" href="/mobile/mobile.css?v=mobile-20261213-r14">
 </head>
 <body>
 <div class="app" id="app">
@@ -29,6 +29,10 @@
  <button class="quick-action" data-go="scanner"><span class="quick-icon violet"><i data-lucide="scan-line"></i></span><b>Scanner</b><small>Lecture continue</small></button>
  <button class="quick-action" data-go="receiving"><span class="quick-icon teal"><i data-lucide="package-plus"></i></span><b>Réception</b><small>File vers le PC</small></button>
  <button class="quick-action" data-go="cabins"><span class="quick-icon amber"><i data-lucide="door-open"></i></span><b>Cabines</b><small>Essayages</small></button>
+ <button class="quick-action" data-go="customers"><span class="quick-icon teal"><i data-lucide="users"></i></span><b>Clients 360</b><small>Historique & crédit</small></button>
+ <button class="quick-action" data-go="price-check"><span class="quick-icon blue"><i data-lucide="badge-euro"></i></span><b>Prix rapide</b><small>Vérifier un tarif</small></button>
+ <button class="quick-action" data-go="batch"><span class="quick-icon violet"><i data-lucide="scan-barcode"></i></span><b>Scan par lot</b><small>Comptage rapide</small></button>
+ <button class="quick-action" data-go="compare"><span class="quick-icon amber"><i data-lucide="columns-3"></i></span><b>Comparer</b><small>Articles sélectionnés</small></button>
  </div></div>
  <div class="panel"><div class="panel-heading"><div><h3>État de la synchronisation</h3><p id="last-sync">Vérification du serveur…</p></div><span class="state-pill" id="sync-state">En cours</span></div><div class="sync-details"><span><i data-lucide="store"></i><span id="sync-branch">Magasin</span></span><span><i data-lucide="user"></i><span id="sync-user">Équipe</span></span></div></div>
 </section>
@@ -71,6 +75,27 @@
  <div class="cabin-summary" id="cabin-summary">Synchronisation des cabines…</div><div class="cabin-grid" id="cabin-grid"></div>
  <form class="searchbar" id="cabin-add"><i data-lucide="barcode"></i><input id="cabin-code" placeholder="Code article à ajouter"><button class="search-submit"><i data-lucide="plus"></i></button></form>
  <div class="cabin-picker" id="cabin-picker"><span>Ajouter dans</span><button type="button" data-cabin="1" class="selected">Cabine 1</button><button type="button" data-cabin="2">2</button><button type="button" data-cabin="3">3</button><button type="button" data-cabin="4">4</button><button type="button" id="cabin-camera"><i data-lucide="camera"></i></button></div>
+</section>
+<section class="view" id="view-customers" data-title="Clients 360">
+ <div class="view-heading"><div><span class="eyebrow">RELATION CLIENT</span><h2>Clients 360</h2><p>Historique réel des achats, fidélité et crédit du magasin.</p></div><span class="heading-icon"><i data-lucide="users"></i></span></div>
+ <form class="searchbar" id="customers-search"><i data-lucide="search"></i><input id="customers-query" placeholder="Nom, téléphone ou e-mail"><button class="search-submit"><i data-lucide="arrow-right"></i></button></form>
+ <div id="customers-list" class="queue-list"><span class="muted">Recherchez un client.</span></div><div class="panel" id="customer-detail" hidden></div>
+</section>
+<section class="view" id="view-price-check" data-title="Prix rapide">
+ <div class="view-heading"><div><span class="eyebrow">OUTIL COMPTOIR</span><h2>Vérificateur de prix</h2><p>Scannez un code ou recherchez une référence pour afficher les tarifs POS.</p></div><span class="heading-icon"><i data-lucide="badge-euro"></i></span></div>
+ <form class="searchbar" id="price-check-form"><i data-lucide="barcode"></i><input id="price-check-query" placeholder="Code-barres, SKU ou nom" autocomplete="off"><button class="search-submit"><i data-lucide="arrow-right"></i></button></form>
+ <div class="toolbar"><button class="soft-button" id="price-check-scan"><i data-lucide="scan-line"></i> Scanner</button></div><div id="price-check-result" class="product-list"></div>
+</section>
+<section class="view" id="view-compare" data-title="Comparaison">
+ <div class="view-heading"><div><span class="eyebrow">AIDE À LA VENTE</span><h2>Comparer les articles</h2><p>Sélectionnez des produits depuis le catalogue. Jusqu’à quatre articles.</p></div><span class="heading-icon"><i data-lucide="columns-3"></i></span></div>
+ <div class="toolbar"><span id="compare-count">0 / 4 sélectionnés</span><button class="text-button" id="compare-clear">Effacer</button></div><div id="compare-list" class="product-list"></div>
+ <button class="soft-button full-width" data-go="catalogue">Ajouter depuis le catalogue</button>
+</section>
+<section class="view" id="view-batch" data-title="Scan par lot">
+ <div class="view-heading"><div><span class="eyebrow">LECTURE MULTIPLE</span><h2>Scan par lot</h2><p>Scannez plusieurs références ; chaque nouvelle lecture augmente sa quantité.</p></div><span class="heading-icon"><i data-lucide="scan-barcode"></i></span></div>
+ <div class="toolbar"><span id="batch-summary">0 référence · 0 unité</span><button class="text-button" id="batch-export">Exporter CSV</button><button class="text-button danger-text" id="batch-clear">Effacer</button></div>
+ <form class="searchbar" id="batch-form"><i data-lucide="barcode"></i><input id="batch-code" placeholder="Code-barres à ajouter" autocomplete="off"><button class="search-submit"><i data-lucide="plus"></i></button></form>
+ <button class="primary-button full-width" id="batch-start"><i data-lucide="camera"></i> Démarrer le scan continu</button><div id="batch-list" class="queue-list"></div>
 </section>
 <section class="view admin-view" id="view-dashboard" data-title="Rapports">
  <div class="view-heading"><div><span class="eyebrow">PILOTAGE MAGASIN</span><h2>Rapports & performance</h2><p>Chiffres du rapport officiel SamarinaPOS, en lecture seule.</p></div><span class="heading-icon"><i data-lucide="chart-line"></i></span></div>
@@ -119,7 +144,7 @@
  <button class="nav-item" id="more-nav"><i data-lucide="grid-2x2"></i><span>Plus</span></button>
 </nav>
 <div class="more-sheet" id="more-sheet" hidden><div class="more-backdrop" id="more-close"></div><div class="more-content"><div class="sheet-handle"></div><div class="panel-heading"><div><h3>Outils magasin</h3><p>Fonctions et rapports selon vos autorisations.</p></div><button class="icon-button" id="more-x"><i data-lucide="x"></i></button></div><div class="more-grid" id="more-grid">
- <button data-view="receiving"><i data-lucide="package-plus"></i><span>Réception</span></button><button data-view="labels"><i data-lucide="tags"></i><span>Étiquettes</span></button><button data-view="cabins"><i data-lucide="door-open"></i><span>Cabines</span></button>
+ <button data-view="customers"><i data-lucide="users"></i><span>Clients 360</span></button><button data-view="price-check"><i data-lucide="badge-euro"></i><span>Prix rapide</span></button><button data-view="batch"><i data-lucide="scan-barcode"></i><span>Scan par lot</span></button><button data-view="compare"><i data-lucide="columns-3"></i><span>Comparer</span></button><button data-view="receiving"><i data-lucide="package-plus"></i><span>Réception</span></button><button data-view="labels"><i data-lucide="tags"></i><span>Étiquettes</span></button><button data-view="cabins"><i data-lucide="door-open"></i><span>Cabines</span></button>
  <button class="admin-tool" data-view="dashboard"><i data-lucide="chart-line"></i><span>Rapports</span></button><button class="admin-tool" data-view="closure"><i data-lucide="wallet"></i><span>Clôture</span></button><button class="admin-tool" data-view="tickets"><i data-lucide="receipt"></i><span>Tickets</span></button><button class="admin-tool" data-view="products"><i data-lucide="package"></i><span>Produits</span></button><button class="admin-tool" data-view="settings"><i data-lucide="settings"></i><span>Réglages</span></button>
  </div></div></div>
 <div class="action-dialog" id="action-dialog" hidden><div class="dialog-backdrop" id="dialog-backdrop"></div><form class="dialog-card" id="dialog-form"><span class="eyebrow" id="dialog-eyebrow">ACTION MAGASIN</span><h3 id="dialog-title">Confirmer</h3><p id="dialog-description"></p><label id="dialog-label" for="dialog-value">Valeur</label><input id="dialog-value" autocomplete="off" required><div class="dialog-actions"><button class="soft-button" type="button" id="dialog-cancel">Annuler</button><button class="primary-button" type="submit" id="dialog-confirm">Confirmer</button></div></form></div>
@@ -152,5 +177,5 @@
 <symbol id="i-zap" viewBox="0 0 24 24"><path d="m13 2-3 9h7l-6 11 2-9H6z"/></symbol><symbol id="i-switch-camera" viewBox="0 0 24 24"><path d="M20 7V4l-3 3 3 3V7a8 8 0 0 0-14-2M4 17v3l3-3-3-3v3a8 8 0 0 0 14 2"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
 </svg>
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer crossorigin="anonymous"></script>
-<script src="/mobile/app.js?v=mobile-20261213-r11" defer></script>
+<script src="/mobile/app.js?v=mobile-20261213-r12" defer></script>
 </body></html>
