@@ -36,8 +36,8 @@
 <button id="new-item" class="primary">＋ Nouvel article</button>
 <form id="item-form" class="form-card mobile-item-sheet" hidden>
 <input id="item-id" type="hidden">
-<div class="sheet-heading"><div><span class="eyebrow">FICHE ARTICLE POSNIC</span><h3>Ajouter / Modifier Article</h3></div><button id="cancel-item" class="secondary" type="button">Fermer</button></div>
-<label>Nom POSNIC généré<input id="item-name" readonly required maxlength="200"></label><small class="muted">Le nom est composé automatiquement à partir du type, de la marque, de la date et de la référence.</small>
+<div class="sheet-heading"><div><span class="eyebrow">FICHE ARTICLE SamarinaPOS</span><h3>Ajouter / Modifier Article</h3></div><button id="cancel-item" class="secondary" type="button">Fermer</button></div>
+<label>Nom SamarinaPOS généré<input id="item-name" readonly required maxlength="200"></label><small class="muted">Le nom est composé automatiquement à partir du type, de la marque, de la date et de la référence.</small>
 <div class="two"><label>Prix de vente (DA) *<input id="item-price" type="number" min="0" step="any" required inputmode="decimal"></label><label>Prix de gros / tarif 2<input id="item-price-2" type="number" min="0" step="any" inputmode="decimal"></label></div>
 <div class="two"><label>Prix tarif 3 / promotion<input id="item-price-3" type="number" min="0" step="any" inputmode="decimal"></label></div>
 <details open><summary>Coût d’achat et stock</summary>
@@ -98,7 +98,7 @@
 <button class="primary full" type="submit">Enregistrer la dépense</button><p id="expense-status" class="status" role="status"></p>
 </form></section>
 <section id="page-dashboard" class="page owner-only" hidden>
-<div class="heading"><div><h2>Rapports POSNIC</h2><p>Calculs repris du rapport journalier du logiciel de caisse.</p></div></div>
+<div class="heading"><div><h2>Rapports SamarinaPOS</h2><p>Calculs repris du rapport journalier du logiciel de caisse.</p></div></div>
 <div class="report-filters"><select id="report-period"><option value="today">Aujourd’hui</option><option value="yesterday">Hier</option><option value="7">7 jours</option><option value="30">30 jours</option><option value="month">Ce mois</option><option value="custom">Dates personnalisées</option></select><input id="report-start" type="date" hidden><input id="report-end" type="date" hidden><button id="reload-dashboard" class="secondary" type="button">Actualiser</button></div>
 <div id="dashboard-cards" class="metrics"><div class="metric"><small>Chiffre d’affaires</small><b>—</b></div></div>
 <div class="daily-report"><h3>Encaissements et mouvements</h3><div id="report-payment-breakdown" class="daily-list">Chargement…</div></div>
