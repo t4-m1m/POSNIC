@@ -76,6 +76,7 @@ async function ensureCloudflared(userDataPath) {
         temporary
       );
       if (fs.statSync(temporary).size < 5 * 1024 * 1024) throw new Error('Downloaded cloudflared file is unexpectedly small.');
+      fs.rmSync(executable, { force: true });
       fs.renameSync(temporary, executable);
     } catch (error) {
       try { fs.rmSync(temporary, { force: true }); } catch (_) {}
