@@ -163,7 +163,7 @@ async function loadCabins(){
 }
 async function addCabinByCode(code){
   const value=String(code||'').trim();if(!value)return;
-  try{const data=await request('/catalogue?q='+encodeURIComponent(value));const row=(data.rows||[]).find(x=>[x.barcode,x.sku].some(v=>String(v||'').trim().toLowerCase()===value.toLowerCase()));
+  try{const rows=await loadCatalogue(value,$('catalogue-results'),false);const row=rows.find(x=>[x.barcode,x.sku].some(v=>String(v||'').trim().toLowerCase()===value.toLowerCase()));
     if(!row)throw new Error('Article introuvable.');await request('/fitting-rooms/events',{method:'POST',body:JSON.stringify({eventId:'mob-'+crypto.randomUUID(),cabinId:activeCabin,eventType:'cabin_add',itemId:row.id,sku:row.barcode||row.sku||row.id,name:row.name,variant:row.variantValue||'',timestamp:new Date().toISOString()})});
     $('cabin-code').value='';await loadCabins();showToast(row.name+' ajouté à la cabine '+activeCabin);
   }catch(error){$('cabin-status').textContent=error.message;showToast(error.message);}
