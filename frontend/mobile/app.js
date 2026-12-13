@@ -1,5 +1,6 @@
 (function(){
 'use strict';
+if('serviceWorker' in navigator && window.isSecureContext){navigator.serviceWorker.register('/mobile/sw.js',{scope:'/mobile/'}).catch(error=>console.warn('[Samarina Companion] offline shell registration failed:',error));}
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.hash.slice(1));
 let apiBase=localStorage.getItem('samarina_server')||params.get('server')||(location.origin+'/api/samarina/v1');
