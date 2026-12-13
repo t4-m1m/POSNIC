@@ -27,7 +27,7 @@ Existing POS report controllers, ticket history, fitting-room events, receiving 
 
 ## Camera
 
-The scanner requests camera access only after a user gesture. It uses `BarcodeDetector` when supported and falls back to ZXing continuous video decoding using the already-open camera stream. Safari camera access requires HTTPS (or a browser-trusted secure context); the UI retains manual code entry when camera access is unavailable.
+The scanner requests camera access only after a user gesture. It uses `BarcodeDetector` when supported and falls back to ZXing continuous video decoding using the already-open camera stream. Safari camera access requires HTTPS (or a browser-trusted secure context). The desktop starts a local HTTPS companion listener on the next port and issues a LAN certificate. On iPhone, first open the HTTP Companion login page, use **QR du PC → Télécharger le certificat HTTPS pour Safari**, install the downloaded profile in iOS Settings, and enable full trust under **Settings → General → About → Certificate Trust Settings**. Then scan a fresh HTTPS pairing QR from the PC. The scanner retains manual code entry if camera access is unavailable.
 
 ## Validation
 
