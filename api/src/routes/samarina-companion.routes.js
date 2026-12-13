@@ -16,8 +16,9 @@ const activeBranchId = req => req.body?.branch_id || req.query?.branch_id || req
 const fail = (res, status, message) => res.status(status).json({ error: { message } });
 function userCanAccessBranch(user, branchId) {
   const target = sid(branchId);
-  const role = String(user?.usertype || user?.user_type || user?.role || '').toLowerCase();
-  if (['super_admin', 'superadmin', 'super admin'].includes(role)) return true;
+  const roles = [user?.usertype,user?.user_type,user?.role,user?.role_name,user?.userType]
+    .map(value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g,''));
+  if (roles.some(role => ['superadmin','superadministrator'].includes(role))) return true;
   if ([user?.branch_id, user?.branch, user?.default_branch_id].some(value => sid(value?._id || value) === target)) return true;
   return Array.isArray(user?.branch_access) && user.branch_access.some(entry => sid(entry?.branch_id || entry?._id) === target);
 }
