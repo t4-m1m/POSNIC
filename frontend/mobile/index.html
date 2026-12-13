@@ -111,17 +111,17 @@
 </section>
 </main>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Navigation mobile">
- <button class="nav-item active" data-view="home"><svg><use href="#i-home"/></svg><span>Accueil</span></button>
- <button class="nav-item" data-view="catalogue"><svg><use href="#i-search"/></svg><span>Catalogue</span></button>
- <button class="nav-item scan-nav" data-view="scanner"><span class="scan-nav-icon"><svg><use href="#i-scan"/></svg></span><span>Scanner</span></button>
- <button class="nav-item" data-view="basket"><svg><use href="#i-shopping-bag"/></svg><span>Panier</span><i class="nav-count" id="basket-badge" hidden>0</i></button>
- <button class="nav-item" id="more-nav"><svg><use href="#i-grid"/></svg><span>Plus</span></button>
+ <button class="nav-item active" data-view="home"><i data-lucide="house"></i><span>Accueil</span></button>
+ <button class="nav-item" data-view="catalogue"><i data-lucide="search"></i><span>Catalogue</span></button>
+ <button class="nav-item scan-nav" data-view="scanner"><span class="scan-nav-icon"><i data-lucide="scan-line"></i></span><span>Scanner</span></button>
+ <button class="nav-item" data-view="basket"><i data-lucide="shopping-bag"></i><span>Panier</span><i class="nav-count" id="basket-badge" hidden>0</i></button>
+ <button class="nav-item" id="more-nav"><i data-lucide="grid-2x2"></i><span>Plus</span></button>
 </nav>
 <div class="more-sheet" id="more-sheet" hidden><div class="more-backdrop" id="more-close"></div><div class="more-content"><div class="sheet-handle"></div><div class="panel-heading"><div><h3>Outils magasin</h3><p>Fonctions et rapports selon vos autorisations.</p></div><button class="icon-button" id="more-x"><svg><use href="#i-x"/></svg></button></div><div class="more-grid" id="more-grid">
  <button data-view="receiving"><svg><use href="#i-package-plus"/></svg><span>Réception</span></button><button data-view="labels"><svg><use href="#i-tags"/></svg><span>Étiquettes</span></button><button data-view="cabins"><svg><use href="#i-door-open"/></svg><span>Cabines</span></button>
  <button class="admin-tool" data-view="dashboard"><svg><use href="#i-chart"/></svg><span>Rapports</span></button><button class="admin-tool" data-view="closure"><svg><use href="#i-wallet"/></svg><span>Clôture</span></button><button class="admin-tool" data-view="tickets"><svg><use href="#i-receipt"/></svg><span>Tickets</span></button><button class="admin-tool" data-view="products"><svg><use href="#i-package"/></svg><span>Produits</span></button><button class="admin-tool" data-view="settings"><svg><use href="#i-settings"/></svg><span>Réglages</span></button>
  </div></div></div>
-<div class="camera-layer" id="camera-layer" hidden><div class="camera-top"><button class="camera-close" id="camera-close" aria-label="Fermer"><svg><use href="#i-x"/></svg></button><div><b>Scanner continu</b><small id="camera-hint">Cadrez un code-barres</small></div><button class="camera-flash" id="camera-flash" aria-label="Lampe torche"><svg><use href="#i-zap"/></svg></button></div><div class="camera-viewport"><video id="camera-video" autoplay muted playsinline webkit-playsinline></video><div class="scan-frame"><i></i></div></div><div class="camera-bottom"><span id="camera-message">Initialisation de la caméra…</span><div class="camera-controls"><button id="camera-switch"><svg><use href="#i-switch-camera"/></svg> Changer caméra</button><button id="camera-pause"><svg><use href="#i-pause"/></svg> Pause</button></div></div></div>
+<div class="camera-layer" id="camera-layer" hidden><div class="camera-top"><button class="camera-close" id="camera-close" aria-label="Fermer"><svg><use href="#i-x"/></svg></button><div><b>Scanner continu</b><small id="camera-hint">Cadrez un code-barres</small></div><button class="camera-flash" id="camera-flash" aria-label="Lampe torche" hidden><svg><use href="#i-zap"/></svg></button></div><div class="camera-viewport"><video id="camera-video" autoplay muted playsinline webkit-playsinline></video><div class="scan-frame"><i></i></div></div><div class="camera-bottom"><span id="camera-message">Initialisation de la caméra…</span><div class="camera-controls"><button id="camera-switch"><svg><use href="#i-switch-camera"/></svg> Changer caméra</button><button id="camera-pause"><svg><use href="#i-pause"/></svg> Pause</button></div></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <footer> SAMARINAPOS · COMPANION <span id="app-version">2026</span></footer>
 </div>
@@ -149,5 +149,6 @@
 <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 10V5h18v5M4 10v11h16V10M2 10h20M9 21v-7h6v7"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
 <symbol id="i-zap" viewBox="0 0 24 24"><path d="m13 2-3 9h7l-6 11 2-9H6z"/></symbol><symbol id="i-switch-camera" viewBox="0 0 24 24"><path d="M20 7V4l-3 3 3 3V7a8 8 0 0 0-14-2M4 17v3l3-3-3-3v3a8 8 0 0 0 14 2"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
 </svg>
-<script src="/mobile/app.js?v=mobile-20261213-r2" defer></script>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer crossorigin="anonymous"></script>
+<script src="/mobile/app.js?v=mobile-20261213-r3" defer></script>
 </body></html>
