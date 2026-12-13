@@ -9,7 +9,7 @@ function cleanBase(value){let v=String(value||'').trim().replace(/\/+$/,'');if(!
 function showToast(message){$('toast').textContent=message;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400);}
 async function request(path,options){const opts=options||{},headers=Object.assign({},opts.headers||{}),timeoutMs=Number(opts.timeoutMs)||0,fetchOptions=Object.assign({credentials:'include',cache:'no-store'},opts,{headers});delete fetchOptions.timeoutMs;if(token&&token!=='__cookie__')headers.Authorization='Bearer '+token;if(opts.body&&!(opts.body instanceof FormData))headers['Content-Type']='application/json';let timer=null,controller=null;if(timeoutMs&&window.AbortController){controller=new AbortController();fetchOptions.signal=controller.signal;timer=setTimeout(()=>controller.abort(),timeoutMs);}let response;try{response=await fetch(apiBase+path,fetchOptions);}catch(error){if(error&&error.name==='AbortError')throw new Error('Le PC met trop de temps à répondre. Vérifiez que POSNIC est ouvert et que le téléphone utilise le même Wi-Fi, puis réessayez.');throw new Error('Serveur inaccessible. Vérifiez le Wi-Fi du téléphone et l’accès réseau de POSNIC sur Windows.');}finally{if(timer)clearTimeout(timer);}const data=await response.json().catch(()=>({}));if(!response.ok){if(response.status===401){token='';localStorage.removeItem('samarina_token');localStorage.removeItem('samarina_authenticated');}throw new Error(data.error?.message||data.message||'Erreur serveur '+response.status);}return data;}
 function setOnline(value){$('network').textContent=value===true?'En ligne':value===false?'Hors connexion':'Connexion…';$('network').classList.toggle('online',value===true);$('live-text').textContent=value===true?'Synchronisé':value===false?'Connexion interrompue':'Connexion…';$('connection-retry').hidden=value!==false;}
-function showWorkspace(){ $('workspace').hidden=false;$('logout').hidden=false;$('quick-expense-open').hidden=false;$('quick-items-open').hidden=false;$('hello').textContent='Bonjour '+(profile?.staffName||'');$('branch').textContent=profile?.branchName||'Magasin';document.querySelectorAll('.owner-only').forEach(el=>el.hidden=!profile?.isOwner); }
+function showWorkspace(){ $('workspace').hidden=false;$('logout').hidden=false;$('quick-expense-open').hidden=true;$('quick-items-open').hidden=true;$('quick-owner-open').hidden=true;$('hello').textContent='Bonjour '+(profile?.staffName||'');$('branch').textContent=profile?.branchName||'Magasin';document.querySelectorAll('.owner-only,.admin-only').forEach(el=>el.hidden=!profile?.isOwner);}
 async function bootstrap(){profile=await request('/bootstrap',{timeoutMs:12000});localStorage.setItem('samarina_profile',JSON.stringify(profile));showWorkspace();setOnline(true);$('connection-error').hidden=true;loadCatalogue('');}
 async function restore(){try{apiBase=cleanBase(apiBase);}catch(error){token='';localStorage.removeItem('samarina_token');location.replace('/mobile/login');return;}const cached=localStorage.getItem('samarina_profile');if(token){try{profile=cached?JSON.parse(cached):{staffName:'',branchName:'Magasin',isOwner:false,currency:'DA'};showWorkspace();setOnline(null);const rows=localStorage.getItem('samarina_catalogue_');if(rows){try{renderRows(JSON.parse(rows),$('catalogue-results'),false);}catch(_){}}}catch(_){profile=null;}}try{if(!token){location.replace('/mobile/login'+(location.hash||''));return;}await bootstrap();}catch(error){if(!token){location.replace('/mobile/login'+(location.hash||''));return;}if(!profile){profile={staffName:'',branchName:'Magasin',isOwner:false,currency:'DA'};showWorkspace();}setOnline(false);$('connection-error').textContent=error.message;$('connection-error').hidden=false;}}
 function money(value){return (Number(value)||0).toLocaleString('fr-DZ',{maximumFractionDigits:2})+' '+(profile?.currency||'DA');}
@@ -32,7 +32,132 @@ async function saveItem(event){event.preventDefault();syncMobileItemName();const
 async function saveQuickExpense(event){event.preventDefault();const amount=Number($('expense-amount').value),category=$('expense-category').value,description=$('expense-description').value.trim()||('Dépense mobile · '+category),paymentSource=$('expense-source').value;$('expense-status').textContent='Enregistrement…';try{let receiptPhoto='';const file=$('expense-receipt').files[0];if(file){$('expense-photo-state').textContent='Compression du reçu…';const compressed=await compressPhoto(file),upload=await request('/items/photo',{method:'POST',body:JSON.stringify({items_image:[compressed]})}),rows=Array.isArray(upload.data)?upload.data:upload.data?.data||[];if(!rows[0]?.name)throw Error('Photo du reçu non enregistrée.');receiptPhoto=rows[0].name;}$('expense-photo-state').textContent=receiptPhoto?'Reçu ajouté.':'';await request('/expenses/quick',{method:'POST',body:JSON.stringify({amount,category,description,paymentSource,receiptPhoto})});$('quick-expense-form').reset();$('expense-status').textContent=paymentSource==='personal'?'Avance personnelle enregistrée, hors caisse.':'Dépense débitée de la caisse et ajoutée à la clôture.';showToast('Dépense enregistrée');}catch(error){$('expense-status').textContent=error.message;}}
 async function requestLabelPrint(itemIds,copies){const ids=Array.isArray(itemIds)?itemIds:[itemIds];try{let count=0;for(const itemId of ids){if(!itemId)continue;await request('/print-jobs',{method:'POST',body:JSON.stringify({itemId,copies:Number(copies)||1})});count++;}showToast(count+' demande(s) d’impression envoyée(s) au PC.');}catch(error){showToast(error.message);}}
 async function pushBasketToPc(options){const opts=options||{},lines=basket.map(row=>({itemId:row.itemId,quantity:Math.max(0,Number(row.quantity||0)-Number(row.sentQuantity||0))})).filter(row=>row.quantity>0);if(!lines.length){if(!opts.silent)showToast('Aucun nouvel article à envoyer.');return;}const button=$('push-basket-pc');button.disabled=true;$('push-basket-status').textContent='Envoi vers le PC…';try{const result=await request('/basket/push',{method:'POST',body:JSON.stringify({lines})});const sent=new Map(lines.map(row=>[row.itemId,row.quantity]));basket.forEach(row=>{const n=sent.get(row.itemId)||0;row.sentQuantity=Math.min(row.quantity,Number(row.sentQuantity||0)+n);});saveBasket();$('push-basket-status').textContent=result.message||'Articles envoyés. Le PC les ajoute à la vente active.';if(!opts.silent)showToast(result.message||'Panier envoyé au PC');}catch(error){$('push-basket-status').textContent=error.message;if(!opts.silent)showToast(error.message);}finally{button.disabled=false;}}
-function activate(tab){document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab));document.querySelectorAll('.page').forEach(el=>el.classList.toggle('active',el.id==='page-'+tab));if(tab==='dashboard')loadDashboard();if(tab==='owner')loadOwnerSettings();if(tab==='scanner')openCamera('basket');}
+
+const selectedLabels=new Map();
+let activeCabin=1,cabinRefreshTimer=null;
+function renderLabelSelection(){
+  $('label-selected-count').textContent=selectedLabels.size+' article(s) sélectionné(s)';
+  $('label-print-selected').disabled=!selectedLabels.size;
+}
+function renderLabelRows(rows){
+  const host=$('label-results');host.replaceChildren();host.className='results'+(!rows.length?' empty':'');
+  if(!rows.length){host.textContent='Aucun article trouvé.';return;}
+  rows.forEach(row=>{
+    const card=document.createElement('article');card.className='product label-product';
+    if(row.image){const img=document.createElement('img');img.className='product-photo';img.src=row.image.startsWith('http')?row.image:(location.origin+(row.image.startsWith('/')?'':'/uploads/')+row.image);img.alt=row.name;card.append(img);}
+    const body=document.createElement('div');body.className='product-body';
+    const name=document.createElement('strong');name.textContent=row.name;
+    const meta=document.createElement('small');meta.textContent=(row.barcode||row.sku||'Sans code')+' · Stock '+Number(row.quantity||0);
+    const pick=document.createElement('button');pick.className=selectedLabels.has(row.id)?'primary':'secondary';pick.type='button';pick.textContent=selectedLabels.has(row.id)?'✓ Sélectionné':'Sélectionner';
+    pick.onclick=()=>{if(selectedLabels.has(row.id))selectedLabels.delete(row.id);else selectedLabels.set(row.id,row);renderLabelRows(rows);renderLabelSelection();};
+    body.append(name,meta,pick);card.append(body);host.append(card);
+  });
+}
+async function searchLabelItems(query){
+  $('label-results').textContent='Recherche…';
+  try{const data=await request('/catalogue?q='+encodeURIComponent(query||''));renderLabelRows(data.rows||[]);}
+  catch(error){$('label-results').textContent=error.message;}
+}
+async function addLabelByCode(code){
+  const value=String(code||'').trim();if(!value)return;
+  try{const data=await request('/catalogue?q='+encodeURIComponent(value));const row=(data.rows||[]).find(x=>[x.barcode,x.sku].some(v=>String(v||'').trim().toLowerCase()===value.toLowerCase()));
+    if(!row)throw new Error('Aucun article ne correspond exactement à ce code.');
+    selectedLabels.set(row.id,row);renderLabelRows([row]);renderLabelSelection();showToast('Article ajouté aux étiquettes : '+row.name);
+  }catch(error){showToast(error.message);}
+}
+async function printSelectedLabels(){
+  const button=$('label-print-selected');button.disabled=true;
+  try{const copies=Math.max(1,Math.min(999,Number($('label-copies').value)||1));
+    for(const row of selectedLabels.values())await request('/print-jobs',{method:'POST',body:JSON.stringify({itemId:row.id,copies})});
+    showToast(selectedLabels.size+' demande(s) envoyée(s) au PC.');
+    selectedLabels.clear();renderLabelSelection();await loadLabelQueue();
+  }catch(error){showToast(error.message);}
+  finally{button.disabled=!selectedLabels.size;}
+}
+async function loadLabelQueue(){
+  const host=$('label-queue');try{const data=await request('/print-jobs/status');host.replaceChildren();const title=document.createElement('b');title.textContent='File d’impression';host.append(title);
+    const rows=data.rows||[];if(!rows.length){const p=document.createElement('p');p.textContent='Aucune demande récente.';host.append(p);return;}
+    rows.forEach(row=>{const line=document.createElement('div');line.className='queue-status-row';const label=document.createElement('span');label.textContent=row.name||'Article';const status=document.createElement('b');status.textContent=({pending:'En attente',processing:'En cours',printed:'Imprimé',failed:'Échec'}[row.state]||row.state);line.append(label,status);host.append(line);});
+  }catch(error){host.textContent='File indisponible : '+error.message;}
+}
+function renderCabins(rows){
+  const host=$('cabin-grid');host.replaceChildren();
+  for(let n=1;n<=4;n++){
+    const cabin=rows.find(x=>Number(x.cabinId)===n)||{cabinId:n,items:[]},items=Array.isArray(cabin.items)?cabin.items:[];
+    const card=document.createElement('article');card.className='cabin-card'+(items.length?' occupied':'');
+    const head=document.createElement('div');head.className='cabin-head';
+    const title=document.createElement('b');title.textContent='Cabine '+n;
+    const status=document.createElement('span');status.className='cabin-state';status.textContent=items.length?items.length+' article(s)':'Libre';
+    head.append(title,status);card.append(head);
+    const list=document.createElement('div');list.className='cabin-items';
+    if(!items.length){const p=document.createElement('p');p.textContent='Prête à accueillir';list.append(p);}
+    items.forEach(item=>{
+      const line=document.createElement('div');line.className='cabin-item';
+      const name=document.createElement('span');name.textContent=item.name+(item.variant?' · '+item.variant:'');
+      const actions=document.createElement('div');
+      [['Vendu','sold'],['Refusé','rejected'],['Retirer','remove']].forEach(([label,outcome])=>{const btn=document.createElement('button');btn.type='button';btn.className='mini-action';btn.textContent=label;btn.onclick=()=>finishCabinItem(n,item.eventId,outcome);actions.append(btn);});
+      line.append(name,actions);list.append(line);
+    });
+    card.append(list);
+    const add=document.createElement('button');add.className='secondary';add.type='button';add.textContent='＋ Ajouter un article';add.onclick=()=>{$('cabin-code').focus();activeCabin=n;showToast('Scanner pour la cabine '+n);};card.append(add);
+    host.append(card);
+  }
+}
+async function loadCabins(){
+  try{const data=await request('/fitting-rooms');renderCabins(data.cabins||[]);$('cabin-status').textContent='Synchronisé · '+new Date().toLocaleTimeString('fr-DZ');}
+  catch(error){$('cabin-status').textContent='Synchronisation indisponible : '+error.message;}
+}
+async function addCabinByCode(code){
+  const value=String(code||'').trim();if(!value)return;
+  try{const data=await request('/catalogue?q='+encodeURIComponent(value));const row=(data.rows||[]).find(x=>[x.barcode,x.sku].some(v=>String(v||'').trim().toLowerCase()===value.toLowerCase()));
+    if(!row)throw new Error('Article introuvable.');await request('/fitting-rooms/events',{method:'POST',body:JSON.stringify({eventId:'mob-'+crypto.randomUUID(),cabinId:activeCabin,eventType:'cabin_add',itemId:row.id,sku:row.barcode||row.sku||row.id,name:row.name,variant:row.variantValue||'',timestamp:new Date().toISOString()})});
+    $('cabin-code').value='';await loadCabins();showToast(row.name+' ajouté à la cabine '+activeCabin);
+  }catch(error){$('cabin-status').textContent=error.message;showToast(error.message);}
+}
+async function finishCabinItem(cabinId,eventId,outcome){
+  try{await request('/fitting-rooms/events',{method:'POST',body:JSON.stringify({eventId:'mob-'+crypto.randomUUID(),cabinId,eventType:'cabin_'+outcome,sourceEventId:eventId,timestamp:new Date().toISOString()})});await loadCabins();}
+  catch(error){showToast(error.message);}
+}
+function closureRange(){
+ const now=new Date(),today=localDateKey(now),mode=$('closure-period').value;let start=today,end=today;
+ if(mode==='yesterday'){const d=new Date(now);d.setDate(d.getDate()-1);start=end=localDateKey(d);}
+ else if(mode==='7'||mode==='30'){const d=new Date(now);d.setDate(d.getDate()-Number(mode)+1);start=localDateKey(d);}
+ else if(mode==='month')start=localDateKey(new Date(now.getFullYear(),now.getMonth(),1));
+ else if(mode==='custom'){start=$('closure-start').value;end=$('closure-end').value;}
+ return {start,end};
+}
+async function loadClosure(){
+ const host=$('closure-metrics');host.replaceChildren();$('closure-error').textContent='';
+ const range=closureRange();if(!range.start||!range.end){$('closure-error').textContent='Sélectionnez les deux dates.';return;}
+ try{
+  const data=await request('/reports?starting_date='+encodeURIComponent(range.start)+'&ending_date='+encodeURIComponent(range.end)),r=data.data||data;
+  const products=r.product_details||[],payments=r.payment_details||[];
+  const gross=products.reduce((sum,p)=>sum+Number(p.product_total||0),0);
+  const discounts=Number(r.extra_discount?.total_extra_discount||0)+Number(r.extra_discount?.total_sale_extra_discount||0);
+  const rows=[['Ventes brutes',gross],['Remises',discounts],['Ventes nettes',gross-discounts],['Coût des articles',Number(r.cost_of_goods_total||0)],['Espèces ventes',payments.filter(p=>/cash|esp[eè]ces?/i.test(p.payment_mode||'')).reduce((s,p)=>s+Number(p.sale_payment||0),0)],['Crédits à recevoir',Number(r.outstanding_amount||0)],['Recouvrements dettes',Number(r.debt_payment_total||0)],['Versements reçus',Number(r.versement_payment_total||0)],['Dépenses',Number(r.expenses_total||0)],['Nombre de ventes',Number(r.sales_count||0)]];
+  rows.forEach(([label,value])=>appendMetric(host,label,value,typeof value==='number'&&Number.isInteger(value)&&label==='Nombre de ventes'));
+  const pay=$('closure-payments');pay.replaceChildren();payments.forEach(p=>{const line=document.createElement('div');line.className='daily-card-head';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=p.payment_mode||'Autre';b.textContent=money(p.sale_payment||0);line.append(a,b);pay.append(line);});
+  const moves=$('closure-movements');moves.replaceChildren();[['Dépenses caisse',r.expenses_total],['Primes',r.salary_primes_total],['Acomptes',r.salary_advances_total],['Salaires',r.salary_payments_total],['Encaissements dettes',r.debt_payment_total],['Versements',r.versement_payment_total]].forEach(([label,value])=>{const line=document.createElement('div');line.className='daily-card-head';const a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=money(value||0);line.append(a,b);moves.append(line);});
+ }catch(error){$('closure-error').textContent=error.message;}
+}
+async function loadTicketHistory(){
+ const host=$('ticket-history');host.textContent='Chargement…';
+ const start=$('ticket-start').value,end=$('ticket-end').value;
+ try{const data=await request('/reports/tickets?starting_date='+encodeURIComponent(start||localDateKey(new Date()))+'&ending_date='+encodeURIComponent(end||start||localDateKey(new Date())));host.replaceChildren();
+  const rows=data.rows||[];if(!rows.length){host.textContent='Aucun ticket sur cette période.';return;}
+  rows.forEach(row=>{const card=document.createElement('article');card.className='daily-card';const head=document.createElement('div');head.className='daily-card-head';const label=document.createElement('b');label.textContent='#'+row.number+' · '+row.customer;const total=document.createElement('strong');total.textContent=money(row.total);head.append(label,total);const meta=document.createElement('small');meta.textContent=new Date(row.date).toLocaleString('fr-DZ')+' · '+row.itemCount+' ligne(s)';const open=document.createElement('button');open.className='secondary';open.type='button';open.textContent='Voir ticket';open.onclick=()=>loadTicketHistoryDetail(row.id);card.append(head,meta,open);host.append(card);});
+ }catch(error){host.textContent=error.message;}
+}
+async function loadTicketHistoryDetail(id){
+ const host=$('ticket-history-detail');host.hidden=false;host.textContent='Chargement…';
+ try{const data=await request('/reports/tickets/'+encodeURIComponent(id)),t=data.ticket||{};host.replaceChildren();const h=document.createElement('h3');h.textContent='Ticket #'+t.number+' · '+money(t.total);host.append(h);
+  const p=document.createElement('p');p.textContent=(t.customer||'Client')+' · '+new Date(t.date).toLocaleString('fr-DZ');host.append(p);
+  (t.items||[]).forEach(item=>{const line=document.createElement('div');line.className='daily-card-head';const n=document.createElement('span'),v=document.createElement('strong');n.textContent=(item.item_name||item.name||'Article')+' × '+Number(item.quantity||item.item_quantity||1);v.textContent=money(item.total||item.subtotal||item.item_price||item.price||0);line.append(n,v);host.append(line);});
+  const payments=document.createElement('p');payments.textContent='Paiements : '+JSON.stringify(t.payments||[]);host.append(payments);
+ }catch(error){host.textContent=error.message;}
+}
+
+function activate(tab){document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab));document.querySelectorAll('.page').forEach(el=>{el.classList.toggle('active',el.id==='page-'+tab);if(el.id==='page-'+tab)el.hidden=false;});if(tab==='dashboard')loadDashboard();if(tab==='owner')loadOwnerSettings();if(tab==='labels'){searchLabelItems($('label-search').value);loadLabelQueue();}if(tab==='cabins'){loadCabins();if(cabinRefreshTimer)clearInterval(cabinRefreshTimer);cabinRefreshTimer=setInterval(()=>{if(!document.hidden&&document.getElementById('page-cabins').classList.contains('active'))loadCabins();},5000);}if(tab==='closure')loadClosure();if(tab==='tickets')loadTicketHistory();if(tab==='scanner'){const active=document.querySelector('.tab.active');openCamera(active?.dataset.scanTarget||'catalogue');}}
 function dashboardMoney(n){return money(n);}
 function localDateKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
 function reportDateRange(){const now=new Date(),today=localDateKey(now),mode=$('report-period').value;let start=today,end=today;if(mode==='yesterday'){const d=new Date(now);d.setDate(d.getDate()-1);start=end=localDateKey(d);}else if(mode==='7'||mode==='30'){const d=new Date(now);d.setDate(d.getDate()-(Number(mode)-1));start=localDateKey(d);}else if(mode==='month'){start=localDateKey(new Date(now.getFullYear(),now.getMonth(),1));}else if(mode==='custom'){start=$('report-start').value;end=$('report-end').value;}return {start,end};}
@@ -50,10 +175,10 @@ async function openCamera(target){scanTarget=target||'basket';const id=++cameraR
 async function captureBarcodePhoto(file){if(!file)return;try{const url=URL.createObjectURL(file);let code='';try{if('BarcodeDetector'in window){const bitmap=await createImageBitmap(file),reader=new BarcodeDetector({formats:['ean_13','ean_8','code_128','code_39','upc_a','upc_e','qr_code']}),found=await reader.detect(bitmap);bitmap.close();if(found.length)code=found[0].rawValue;}if(!code&&window.ZXingBrowser?.BrowserMultiFormatReader){const reader=new ZXingBrowser.BrowserMultiFormatReader(),result=await reader.decodeFromImageUrl(url);if(result)code=result.getText();}}finally{URL.revokeObjectURL(url);}if(code){handleDetectedCode(code);showToast('Code détecté : '+code);}else showToast('Aucun code détecté. Saisissez-le manuellement.');}catch(error){showToast('Lecture photo impossible. Saisissez le code manuellement.');}}
 async function toggleTorch(){const track=cameraStream&&cameraStream.getVideoTracks()[0];if(!track||!track.applyConstraints)return;try{torchOn=!torchOn;await track.applyConstraints({advanced:[{torch:torchOn}]});$('camera-torch').textContent=torchOn?'Éteindre lampe':'Lampe';}catch(_){torchOn=false;showToast('Lampe non prise en charge par cette caméra.');}}
 async function switchCamera(){cameraFacing=cameraFacing==='environment'?'user':'environment';closeCamera();openCamera(scanTarget);}
-function handleDetectedCode(value){const code=String(value||'').trim();if(!code)return;const now=Date.now();if(recentScans[code]&&now-recentScans[code]<1800)return;recentScans[code]=now;$('camera-status').textContent='Dernier scan : '+code+' · lecture toujours active';if(scanTarget==='item'){$('item-barcode').value=code;showToast('Code-barres ajouté à la fiche article');return;}addBasketByCode(code,true);}
+function handleDetectedCode(value){const code=String(value||'').trim();if(!code)return;const now=Date.now();if(recentScans[code]&&now-recentScans[code]<1800)return;recentScans[code]=now;$('camera-status').textContent='Dernier scan : '+code+' · lecture toujours active';if(scanTarget==='item'){$('item-barcode').value=code;showToast('Code-barres ajouté à la fiche article');return;}if(scanTarget==='labels'){addLabelByCode(code);return;}if(scanTarget==='cabin'){addCabinByCode(code);return;}if(scanTarget==='catalogue'){loadCatalogue(code,$('catalogue-results'),false);return;}addBasketByCode(code,true);}
 async function scanLoop(){if($('camera').hidden||!detector)return;if(scanBusy){scanFrame=requestAnimationFrame(scanLoop);return;}scanBusy=true;try{const codes=await detector.detect($('video'));if(codes.length){const values=[...new Set(codes.map(item=>String(item.rawValue||'').trim()).filter(Boolean))];values.forEach(handleDetectedCode);}}catch(_){}finally{scanBusy=false;}if(!$('camera').hidden&&detector)scanFrame=requestAnimationFrame(scanLoop);}
 function closeCamera(){cameraRequestId++;scanBusy=false;cancelAnimationFrame(scanFrame);if(zxingControls){try{zxingControls.stop();}catch(_){}zxingControls=null;}if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;detector=null;torchOn=false;$('video').srcObject=null;$('camera').hidden=true;}
-$('connection-retry').onclick=()=>{$('connection-error').hidden=true;setOnline(null);restore();};document.querySelectorAll('.tab').forEach(el=>el.addEventListener('click',()=>activate(el.dataset.tab)));
+$('connection-retry').onclick=()=>{$('connection-error').hidden=true;setOnline(null);restore();};document.querySelectorAll('.tab').forEach(el=>el.addEventListener('click',()=>activate(el.dataset.tab)));$('label-search-form').addEventListener('submit',e=>{e.preventDefault();searchLabelItems($('label-search').value);});$('label-scan').onclick=()=>openCamera('labels');$('label-print-selected').onclick=printSelectedLabels;$('cabin-scan-form').addEventListener('submit',e=>{e.preventDefault();addCabinByCode($('cabin-code').value);});$('cabin-camera').onclick=()=>openCamera('cabin');$('closure-period').onchange=()=>{const custom=$('closure-period').value==='custom';$('closure-start').hidden=!custom;$('closure-end').hidden=!custom;loadClosure();};$('closure-start').onchange=loadClosure;$('closure-end').onchange=loadClosure;$('closure-refresh').onclick=loadClosure;$('ticket-refresh').onclick=loadTicketHistory;
 $('search-form').addEventListener('submit',e=>{e.preventDefault();loadCatalogue($('search').value.trim());});
 $('refresh').onclick=()=>loadCatalogue($('search').value.trim());
 $('scan-catalogue').onclick=()=>openCamera('basket');$('scan-basket').onclick=()=>openCamera('basket');
