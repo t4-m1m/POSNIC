@@ -65,8 +65,6 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     let user = await User.findOne(usingUsername
       ? { $or: [{ username: identifier }, { user_name: identifier }] }
       : { email: identifier.toLowerCase() }).select('+password +license');
-    const roles = value => [value?.usertype, value?.role].map(x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
-    const superAdmin = user && roles(user).some(x => x === 'superadmin');
     if (!user || user.activate === false || (user.status && user.status !== 'active') || !(await user.correctPassword(password, user.password))) {
       return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
     }
