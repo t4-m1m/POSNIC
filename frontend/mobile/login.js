@@ -58,7 +58,7 @@
   function enterCompanion(base, data, paired) {
     localStorage.setItem('samarina_server', base);
     localStorage.setItem('samarina_authenticated', '1');
-    if (paired && data.token) localStorage.setItem('samarina_token', data.token);
+    if (data.token) localStorage.setItem('samarina_token', data.token);
     else localStorage.removeItem('samarina_token');
     localStorage.setItem('samarina_profile', JSON.stringify(data.profile || {}));
     const origin = base.slice(0, -'/api/samarina/v1'.length);
