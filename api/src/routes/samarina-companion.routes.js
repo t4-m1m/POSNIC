@@ -397,6 +397,69 @@ router.post('/desktop/print-jobs/:id/ack', protect, async (req, res) => {
 
 router.use(companionAuth);
 /* New mobile app data endpoints. All reads and writes remain branch/license scoped. */
+router.get('/customers', async (req, res) => {
+  try {
+    const c = req.companion, q = String(req.query.q || '').trim().slice(0, 100);
+    const filter = { ...branchFilter(c.branchId), ...licenseFilter(c.session.license), is_deleted: { $ne: true } };
+    if (q) {
+      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, character => '\\' + character);
+      const rx = new RegExp(safe, 'i');
+      filter.$or = [{ name: rx }, { customer_name: rx }, { phone: rx }, { email: rx }];
+    }
+    const rows = await req.db.collection('customers').find(filter, {
+      projection: { name: 1, customer_name: 1, phone: 1, email: 1, loyalty: 1, vip: 1, is_vip: 1, creditLimit: 1, total_purchases: 1, last_purchase: 1, branch_id: 1 }
+    }).sort({ name: 1 }).limit(50).toArray();
+    const ids = rows.map(row => row._id);
+    const sales = ids.length ? await req.db.collection('sales').find({
+      customer_id: { $in: ids }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
+      is_deleted: { $ne: true }, ...require('../helpers/reportable-sales')()
+    }, { projection: { customer_id: 1, sales_total: 1, total: 1, grand_total: 1, due_amount: 1, payment_pending: 1, pending: 1, balance: 1, paid_amount: 1, payment_paid: 1, created_date: 1, date: 1, sales_id: 1, invoice_number: 1 } }).sort({ created_date: -1 }).limit(5000).toArray() : [];
+    const totals = new Map();
+    for (const sale of sales) {
+      const key = sid(sale.customer_id), t = totals.get(key) || { lifetime: 0, due: 0, count: 0, lastPurchase: null };
+      const total = Number(sale.sales_total ?? sale.total ?? sale.grand_total ?? 0) || 0;
+      const due = Number(sale.due_amount ?? sale.payment_pending ?? sale.pending ?? sale.balance ?? 0) || 0;
+      t.lifetime += total; t.due += Math.max(0, due); t.count++;
+      const date = sale.created_date || sale.date;
+      if (date && (!t.lastPurchase || new Date(date) > new Date(t.lastPurchase))) t.lastPurchase = date;
+      totals.set(key, t);
+    }
+    return res.set('Cache-Control', 'no-store').json({ rows: rows.map(row => {
+      const t = totals.get(sid(row._id)) || { lifetime: Number(row.total_purchases) || 0, due: 0, count: 0, lastPurchase: row.last_purchase || null };
+      return { id: sid(row._id), name: row.name || row.customer_name || 'Client', phone: row.phone || '', email: row.email || '', vip: row.vip === true || row.is_vip === true, points: Number(row.loyalty?.points) || 0, lifetime: Math.round(t.lifetime * 100) / 100, due: Math.round(t.due * 100) / 100, purchases: t.count, lastPurchase: t.lastPurchase };
+    }) });
+  } catch (error) {
+    console.error('[Samarina Companion] customer search failed:', error);
+    return fail(res, 500, 'Impossible de charger les clients du magasin.');
+  }
+});
+router.get('/customers/:id', async (req, res) => {
+  try {
+    const c = req.companion, id = oid(req.params.id);
+    if (!id) return fail(res, 400, 'Identifiant client invalide.');
+    const customer = await req.db.collection('customers').findOne({
+      _id: id, ...branchFilter(c.branchId), ...licenseFilter(c.session.license), is_deleted: { $ne: true }
+    }, { projection: { name: 1, customer_name: 1, phone: 1, email: 1, loyalty: 1, vip: 1, is_vip: 1, creditLimit: 1, total_purchases: 1, last_purchase: 1, address: 1, notes: 1 } });
+    if (!customer) return fail(res, 404, 'Client introuvable dans ce magasin.');
+    const sales = await req.db.collection('sales').find({
+      customer_id: { $in: [id, sid(id)] }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
+      is_deleted: { $ne: true }, ...require('../helpers/reportable-sales')()
+    }, { projection: { sales_id: 1, invoice_number: 1, created_date: 1, date: 1, sales_total: 1, total: 1, grand_total: 1, payment_pending: 1, due_amount: 1, pending: 1, balance: 1, payment_mode: 1, payments: 1, items: 1 } }).sort({ created_date: -1 }).limit(100).toArray();
+    const ledger = await req.db.collection('transaction').find({
+      customer_id: { $in: [id, sid(id)] }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
+    }, { projection: { sale_id: 1, sale_total: 1, pending: 1, description: 1, created_date: 1, updated_date: 1 } }).sort({ created_date: -1 }).limit(100).toArray();
+    const total = sales.reduce((sum, sale) => sum + (Number(sale.sales_total ?? sale.total ?? sale.grand_total) || 0), 0);
+    const due = ledger.reduce((sum, row) => sum + Math.max(0, Number(row.pending) || 0), 0);
+    return res.set('Cache-Control', 'no-store').json({
+      customer: { id: sid(customer._id), name: customer.name || customer.customer_name || 'Client', phone: customer.phone || '', email: customer.email || '', address: customer.address || '', notes: customer.notes || '', vip: customer.vip === true || customer.is_vip === true, points: Number(customer.loyalty?.points) || 0, creditLimit: Number(customer.creditLimit) || 0, lifetime: Math.round(total * 100) / 100, due: Math.round(due * 100) / 100, purchases: sales.length },
+      sales: sales.map(sale => ({ id: sid(sale._id), number: sale.invoice_number || sale.sales_id || sid(sale._id).slice(-7), date: sale.created_date || sale.date || null, total: Number(sale.sales_total ?? sale.total ?? sale.grand_total) || 0, due: Number(sale.payment_pending ?? sale.due_amount ?? sale.pending ?? sale.balance) || 0, payment: sale.payment_mode || '', items: Array.isArray(sale.items) ? sale.items.length : 0 })),
+      payments: ledger.map(row => ({ date: row.created_date || row.updated_date || null, sale: sid(row.sale_id), amount: Number(row.sale_total) || 0, due: Number(row.pending) || 0, description: row.description || 'Crédit' }))
+    });
+  } catch (error) {
+    console.error('[Samarina Companion] customer detail failed:', error);
+    return fail(res, 500, 'Impossible de charger la fiche client.');
+  }
+});
 router.get('/catalogue', async (req, res) => {
   try {
     const c = req.companion;
