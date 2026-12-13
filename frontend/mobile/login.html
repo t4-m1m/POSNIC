@@ -27,7 +27,7 @@
    <div class="qr-steps"><span class="qr-step"><i data-lucide="camera"></i></span><div><b>Sur votre téléphone</b><small>Scannez le QR avec l’appareil photo natif. La connexion est automatique.</small></div></div>
    <div class="qr-divider"><span>OU SAISIE MANUELLE</span></div>
    <form id="pair-form"><label for="pair-code">Code de jumelage à 12 caractères</label><div class="input-shell"><i data-lucide="key-square"></i><input id="pair-code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" maxlength="14" placeholder="XXXX-XXXX-XXXX" required></div><button id="pair-submit" class="login-submit" type="submit">Associer ce téléphone <i data-lucide="arrow-right"></i></button></form>
-   <p class="qr-expiry"><i data-lucide="clock-3"></i> Code à usage unique · expiration après 5 minutes</p>
+   <p class="qr-expiry"><i data-lucide="clock-3"></i> Code à usage unique · expiration après 5 minutes</p><a id="certificate-help" class="certificate-link" href="#" hidden><i data-lucide="download"></i> Télécharger le certificat HTTPS pour Safari</a><p class="certificate-instructions" id="certificate-instructions" hidden>Après téléchargement : Réglages iPhone → Profil téléchargé → Installer, puis Réglages → Général → Informations → Réglages des certificats → activer la confiance totale pour Samarina POSNIC Companion. Rechargez ensuite le lien HTTPS du QR.</p>
   </section>
   <p id="connect-error" class="login-error" role="alert" aria-live="polite"></p>
   <div class="login-security"><i data-lucide="shield-check"></i><span>Vos identifiants et autorisations sont vérifiés par votre caisse SamarinaPOS.</span></div>
