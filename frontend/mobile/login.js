@@ -51,7 +51,8 @@
       localStorage.setItem('samarina_authenticated', '1');
       localStorage.removeItem('samarina_token');
       localStorage.setItem('samarina_profile', JSON.stringify(data.profile));
-      location.replace('/mobile/');
+      const serverOrigin = base.slice(0, -'/api/samarina/v1'.length);
+      location.replace(serverOrigin + '/mobile/');
     } catch (err) {
       error.textContent = err.message || 'Connexion impossible. Vérifiez le réseau du magasin.';
       button.disabled = false;
