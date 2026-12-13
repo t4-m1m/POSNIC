@@ -751,7 +751,7 @@ router.get('/fitting-rooms',async(req,res)=>{
     const cabins=[1,2,3,4].map(cabinId=>({cabinId,items:[]}));
     for(const event of events){
       const cabin=cabins.find(x=>x.cabinId===Number(event.cabinId));if(!cabin)continue;
-      if(event.eventType==='cabin_add')cabin.items.push({eventId:event.eventId,itemId:sid(event.itemId),sku:event.sku||'',name:event.name||'Article',variant:event.variant||''});
+      if(event.eventType==='cabin_add'||event.eventType==='try_on'&&event.cabinId)cabin.items.push({eventId:event.eventId,itemId:sid(event.itemId),sku:event.sku||'',name:event.name||'Article',variant:event.variant||''});
       if(['cabin_remove','cabin_sold','cabin_rejected'].includes(event.eventType)){
         const index=cabin.items.findIndex(x=>x.eventId===event.sourceEventId);
         if(index>=0)cabin.items.splice(index,1);
