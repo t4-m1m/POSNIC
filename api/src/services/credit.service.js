@@ -423,9 +423,36 @@ class CreditService {
       currency: settings.currency || ctx.currency || 'DZD',
       shop: ctx.branchName || settings.branch_name || '',
     });
-    const message = channelOverride === 'whatsapp'
+    let message = channelOverride === 'whatsapp'
       ? baseMessage + '\nAncienneté de la dette : ' + daysOverdue + ' jour(s).\nNous vous invitons cordialement à passer au magasin pour régulariser votre solde. Merci.'
       : baseMessage;
+    if (channelOverride === 'whatsapp') {
+      try {
+        const Template = require('../models/whatsapp-template.model');
+        const template = await Template.findOne({
+          branch_id: oid(branchId),
+          license: BaseModel.license,
+          template_type: 'payment_reminder',
+          is_active: true,
+        }).sort({ updated_at: -1 }).lean();
+        if (template?.message) {
+          const values = {
+            customer_name: cust.name || 'Client',
+            name: cust.name || 'Client',
+            company_name: ctx.branchName || settings.branch_name || 'SamarinaPOS',
+            outstanding_amount: Number(due).toLocaleString('fr-DZ', { maximumFractionDigits: 2 }),
+            due: Number(due).toLocaleString('fr-DZ', { maximumFractionDigits: 2 }),
+            days_overdue: String(daysOverdue),
+            currency: settings.currency || ctx.currency || 'DZD',
+          };
+          message = String(template.message).replace(/\{([a-z_]+)\}/gi, (match, key) =>
+            Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match
+          );
+        }
+      } catch (templateError) {
+        console.warn('[Credit] WhatsApp reminder template lookup failed; using configured credit reminder:', templateError.message);
+      }
+    }
     const dayKey = (now ? new Date(now) : new Date()).toISOString().slice(0, 10);
 
     let status = 'skipped_nophone';
