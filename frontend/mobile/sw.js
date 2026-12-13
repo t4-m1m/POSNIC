@@ -1,28 +1,24 @@
 'use strict';
-const CACHE = 'samarina-companion-shell-v4';
-const SHELL = ['/mobile/','/mobile/index.html','/mobile/mobile.css','/mobile/app.js','/mobile/login.html','/mobile/login.js','/mobile/login.css','/mobile/manifest.webmanifest','/mobile/icon.svg'];
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+const CACHE='samarina-companion-shell-v6';
+const SCANNER_CACHE='samarina-companion-scanner-v1';
+const SHELL=['/mobile/','/mobile/index.html','/mobile/login.html','/mobile/mobile.css','/mobile/login.css','/mobile/app.js','/mobile/login.js','/mobile/manifest.webmanifest','/mobile/icon.svg'];
+const SCANNER='https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/index.min.js';
+self.addEventListener('install',event=>{
+ event.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll(SHELL).catch(()=>{});
+  try{const response=await fetch(SCANNER,{mode:'cors',cache:'reload'});if(response.ok)(await caches.open(SCANNER_CACHE)).put(SCANNER,response.clone());}catch(_){}
+  await self.skipWaiting();
+ })());
 });
-self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+self.addEventListener('activate',event=>{
+ event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith('samarina-companion-')&&k!==CACHE&&k!==SCANNER_CACHE).map(k=>caches.delete(k)));await self.clients.claim();})());
 });
-self.addEventListener('fetch', event => {
-  const request = event.request;
-  if (request.method !== 'GET') return;
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/samarina/')) return;
-  if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then(response => {
-      if (response.ok) caches.open(CACHE).then(cache => cache.put('/mobile/', response.clone()));
-      return response;
-    }).catch(() => caches.match('/mobile/')));
-    return;
-  }
-  if (SHELL.includes(url.pathname)) {
-    event.respondWith(fetch(request).then(response => {
-      if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
-      return response;
-    }).catch(() => caches.match(request)));
-  }
+self.addEventListener('fetch',event=>{
+ const request=event.request;if(request.method!=='GET')return;
+ const url=new URL(request.url);
+ if(url.href===SCANNER){event.respondWith((async()=>{const cache=await caches.open(SCANNER_CACHE);const cached=await cache.match(SCANNER);if(cached)return cached;try{const response=await fetch(request);if(response.ok)cache.put(SCANNER,response.clone());return response;}catch(_){return new Response('Barcode scanner library unavailable offline.',{status:503,headers:{'Content-Type':'text/plain'}});}})());return;}
+ if(url.origin!==self.location.origin)return;
+ if(request.mode==='navigate'&&url.pathname==='/mobile/'){event.respondWith(fetch(request).then(response=>{const copy=response.clone();caches.open(CACHE).then(c=>c.put('/mobile/',copy));return response;}).catch(()=>caches.match('/mobile/')));return;}
+ if(url.pathname.startsWith('/mobile/'))event.respondWith(caches.match(request).then(cached=>cached||fetch(request).then(response=>{if(response.ok)caches.open(CACHE).then(c=>c.put(request,response.clone()));return response;})));
 });
