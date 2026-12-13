@@ -512,6 +512,27 @@ router.post('/items/createFamily', async (req, res) => {
     return fail(res, 500, 'Impossible de créer la famille d’articles.');
   }
 });
+
+router.get('/items/family',async(req,res)=>{
+ try{
+  if(!ownerAllowed(req.companion.user))return fail(res,403,'Consultation des matrices réservée à un administrateur.');
+  const groupId=oid(req.query.group_id);if(!groupId)return fail(res,400,'Famille de variantes invalide.');
+  const scope={variant_group_id:groupId,...branchFilter(req.companion.branchId),...licenseFilter(req.companion.session.license)};
+  const [family,variants]=await Promise.all([
+   req.db.collection('item_families').findOne({_id:groupId,...branchFilter(req.companion.branchId),...licenseFilter(req.companion.session.license)}),
+   req.db.collection('items').find(scope).sort({variant_value_1:1,variant_value_2:1,name:1}).limit(500).toArray()
+  ]);
+  return res.json({family:family?{name:family.name,axes:family.axes||[],colors:family.colors||[],sizes:family.sizes||[],variant_group_id:sid(family.variant_group_id||family._id)}:null,variants:variants.map(row=>({...row,id:sid(row._id)}))});
+ }catch(error){console.error('[Samarina Companion] variant family read failed:',error);return fail(res,500,'Impossible de charger la matrice de variantes.');}
+});
+router.put('/items/family/:group_id',async(req,res)=>{
+ try{
+  if(!ownerAllowed(req.companion.user))return fail(res,403,'Modification des matrices réservée à un administrateur.');
+  req.user=req.companion.user;
+  return require('../controllers/items.controller').updateFamily(req,res);
+ }catch(error){console.error('[Samarina Companion] variant family update failed:',error);return fail(res,500,'Impossible de modifier la matrice de variantes.');}
+});
+
 router.get('/items/:id', async (req, res) => {
   try {
     const id = oid(req.params.id);
