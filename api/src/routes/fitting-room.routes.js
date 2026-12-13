@@ -22,7 +22,7 @@ router.get('/cabins',async(req,res)=>{
     const index=cabin.items.findIndex(x=>x.eventId===event.sourceEventId);if(index>=0)cabin.items.splice(index,1);
    }
   }
-  res.json({cabins,eventsCount:events.length,cabinEventsCount:events.filter(x=>Number(x.cabinId)>0&&['cabin_add','try_on','cabin_remove','cabin_sold','cabin_rejected'].includes(x.eventType)).length,updatedAt:new Date().toISOString()});
+  res.json({cabins,eventsCount:events.length,cabinEventsCount:events.filter(x=>Number(x.cabinId)>0&&['cabin_add','try_on','cabin_remove','cabin_sold','cabin_rejected'].includes(x.eventType)).length,knownEventIds:events.filter(x=>Number(x.cabinId)>0&&['cabin_add','try_on'].includes(x.eventType)).map(x=>x.eventId),updatedAt:new Date().toISOString()});
  }catch(e){res.status(e.status||500).json({type:'error',message:e.message||'Could not load live fitting rooms.'});}
 });
 
