@@ -556,7 +556,6 @@ try {
 let apiServer;
 let companionRemote = null;
 global.companionRemoteUrl = null;
-process.env.POSNIC_COMPANION_REMOTE_URL = '';
 let hardwareManager;
 let kotManager;
 let billManager;
@@ -5554,7 +5553,6 @@ function startServer() {
             // Expose the current live Quick Tunnel URL to Hardware Manager so it
             // remains visible and copyable for the entire desktop session.
             global.companionRemoteUrl = remoteUrl;
-            process.env.POSNIC_COMPANION_REMOTE_URL = remoteUrl;
             const choice = await dialog.showMessageBox({
               type: 'info',
               title: 'SamarinaPOS — accès mobile à distance',

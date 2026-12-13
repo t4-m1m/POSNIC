@@ -1094,7 +1094,7 @@
                             <div id="mobileRemoteStatus" style="font-size:12px;color:#15803d;margin-top:2px;">Waiting for secure tunnel…</div></div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                            <a id="mobileRemoteUrl" href="#" target="_blank" rel="noopener" style="flex:1;min-width:220px;display:block;background:#fff;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;font-size:13px;color:#166534;font-weight:700;text-decoration:underline;user-select:all;overflow-wrap:anywhere;">Cloudflare link will appear when ready</a>
+                            <code id="mobileRemoteUrl" style="flex:1;min-width:220px;background:#fff;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;font-size:13px;color:#166534;font-weight:700;user-select:all;overflow-wrap:anywhere;">Cloudflare link will appear when ready</code>
                             <button id="mobileRemoteCopyBtn" onclick="copyRemoteUrl(this)" disabled style="padding:10px 16px;border:0;border-radius:8px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;opacity:.55;">📋 Copy HTTPS link</button>
                         </div>
                         <div style="font-size:11px;color:#64748b;margin-top:8px;line-height:1.5;">Scan this separate QR code when the phone is outside the shop Wi-Fi. The temporary Cloudflare address changes after each POS restart; this panel always shows the current address.</div>
@@ -3327,8 +3327,6 @@
                 window._samarinaRemoteCompanionUrl = remoteUrl;
                 if (remoteUrl && /^https:\/\//i.test(remoteUrl)) {
                     remoteEl.textContent = remoteUrl;
-                    remoteEl.href = remoteUrl;
-                    remoteEl.style.pointerEvents = 'auto';
                     remoteStatus.textContent = '● Secure remote link active · HTTPS';
                     remoteCopy.disabled = false;
                     remoteCopy.style.opacity = '1';
@@ -3337,7 +3335,6 @@
                     remoteQrEmpty.hidden = true;
                 } else {
                     remoteEl.textContent = 'Cloudflare link will appear when ready';
-                    remoteEl.removeAttribute('href');
                     remoteStatus.textContent = 'Tunnel is starting or unavailable on this PC.';
                     remoteCopy.disabled = true;
                     remoteCopy.style.opacity = '.55';
@@ -3491,39 +3488,6 @@
                 catch (e) { btn.textContent = 'Copy failed'; setTimeout(() => { if (btn.isConnected) btn.textContent = label; }, 1600); }
             }
         }
-
-
-        /* Poll because the Quick Tunnel is created asynchronously after the POS API. */
-        async function refreshRemoteCompanionStatus() {
-            try {
-                if (!window.electronAPI?.mobile?.getInfo) return;
-                const info = await window.electronAPI.mobile.getInfo();
-                const remoteUrl = String(info.remoteUrl || '').trim();
-                const remoteEl = document.getElementById('mobileRemoteUrl');
-                const remoteStatus = document.getElementById('mobileRemoteStatus');
-                const remoteCopy = document.getElementById('mobileRemoteCopyBtn');
-                const remoteQr = document.getElementById('mobileRemoteQr');
-                const remoteQrEmpty = document.getElementById('mobileRemoteQrEmpty');
-                if (!remoteEl || !remoteStatus || !remoteCopy || !remoteQr || !remoteQrEmpty) return;
-                if (remoteUrl && /^https:\/\//i.test(remoteUrl)) {
-                    if (window._samarinaRemoteCompanionUrl === remoteUrl && !remoteQr.hidden) return;
-                    window._samarinaRemoteCompanionUrl = remoteUrl;
-                    remoteEl.textContent = remoteUrl; remoteEl.href = remoteUrl;
-                    remoteStatus.textContent = '● Secure remote link active · HTTPS';
-                    remoteCopy.disabled = false; remoteCopy.style.opacity = '1';
-                    remoteQr.src = 'https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=' + encodeURIComponent(remoteUrl);
-                    remoteQr.hidden = false; remoteQrEmpty.hidden = true;
-                } else {
-                    window._samarinaRemoteCompanionUrl = '';
-                    remoteEl.textContent = 'Cloudflare link will appear when ready'; remoteEl.removeAttribute('href');
-                    remoteStatus.textContent = 'Tunnel is starting or unavailable on this PC.';
-                    remoteCopy.disabled = true; remoteCopy.style.opacity = '.55';
-                    remoteQr.removeAttribute('src'); remoteQr.hidden = true; remoteQrEmpty.hidden = false;
-                }
-            } catch (_) {}
-        }
-        refreshRemoteCompanionStatus();
-        setInterval(refreshRemoteCompanionStatus, 4000);
 
         function copyApiUrl(btn) {
             if (!_mobileApiUrl) return;

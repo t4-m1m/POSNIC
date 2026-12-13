@@ -36,8 +36,8 @@ const ownerAllowed = user => {
   return roles.some(role => ['owner','admin','administrator','manager','superadmin','super_admin','superadminuser'].includes(role))
     || user?.access?.settings?.write === true || user?.access?.branch?.write === true;
 };
-const branchFilter = branchId => ({ branch_id: { $in: [oid(branchId), sid(branchId)].filter(Boolean) } });
-const licenseFilter = license => license ? { license: { $in: [oid(license), sid(license)].filter(Boolean) } } : {};
+const branchFilter = branchId => ({ branch_id: oid(branchId) || branchId });
+const licenseFilter = license => license ? { license: oid(license) || license } : {};
 const bearer = req => {
   const value = String(req.headers.authorization || '');
   if (/^Bearer\s+/i.test(value)) return value.replace(/^Bearer\s+/i, '').trim();
@@ -204,7 +204,7 @@ router.get('/setup/status', protect, async (req, res) => {
   const branch = await findBranch(req, branchId);
   if (!branch) return fail(res, 404, 'Magasin introuvable.');
   const connectedPhones = await req.db.collection('samarina_companion_sessions').countDocuments({ branchId: oid(branchId) || branchId, expiresAt: { $gt: new Date() }, lastSeenAt: { $gt: new Date(Date.now() - 90000) }, revokedAt: null });
-  return res.set('Cache-Control', 'no-store').json({ branch: branch.branch_name || branch.name || 'Magasin', canPair: ownerAllowed(req.user), connectedPhones, remoteUrl: String(process.env.POSNIC_COMPANION_REMOTE_URL || '').trim() });
+  return res.json({ branch: branch.branch_name || branch.name || 'Magasin', canPair: ownerAllowed(req.user), connectedPhones });
 });
 
 /* Desktop setup is protected by the ordinary POSNIC login, but issues its own
@@ -232,12 +232,7 @@ router.post('/setup/pairing-code', protect, async (req, res) => {
     const secureTargets = httpsPort ? addresses.map(entry => ({
       url: `https://${entry.address}:${httpsPort}/api`, label: entry.address, secure: true
     })) : [];
-    const remoteUrl = String(process.env.POSNIC_COMPANION_REMOTE_URL || '').trim();
-    const remoteOrigin = remoteUrl ? new URL(remoteUrl).origin : '';
-    const remoteTargets = remoteOrigin && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(remoteOrigin)
-      ? [{ url: remoteOrigin, label: 'Cloudflare · accès partout', secure: true, remote: true }]
-      : [];
-    const allTargets = [...remoteTargets, ...secureTargets, ...targets];
+    const allTargets = [...secureTargets, ...targets];
     const qrcode = require('qrcode');
     const pairingQr = await Promise.all(allTargets.map(async target => {
       const origin = new URL(target.url).origin;
@@ -246,8 +241,7 @@ router.post('/setup/pairing-code', protect, async (req, res) => {
       url.hash = new URLSearchParams({ server: api, code }).toString();
       return {
         url: origin, protocol: origin.startsWith('https:') ? 'https' : 'http',
-        certificateUrl: target.secure && !target.remote ? 'http://' + new URL(target.url).hostname + ':' + (process.env.PORT || 5555) + '/api/samarina/v1/certificate' : '',
-        remote: target.remote === true,
+        certificateUrl: target.secure ? 'http://' + new URL(target.url).hostname + ':' + (process.env.PORT || 5555) + '/api/samarina/v1/certificate' : '',
         qr: await qrcode.toDataURL(url.toString(), { width: 280, margin: 2 })
       };
     }));
@@ -410,7 +404,7 @@ router.get('/customers', async (req, res) => {
   try {
     const c = req.companion, q = String(req.query.q || '').trim().slice(0, 100);
     const branchScope = await dataSharing.scopeBranch('customers', c.branchId, { licenseId: c.session.license, branchId: c.branchId });
-    let filter = { ...licenseFilter(c.session.license), is_deleted: { $ne: true }, ...(await demoData.filterFor('customers', { licenseId: c.session.license, branchId: c.branchId })) };
+    let filter = { ...licenseFilter(c.session.license), is_deleted: { $ne: true }, ...(await demoData.filterCurrent('customers')) };
     filter = withBranchScope(filter, branchScope);
     if (q) {
       const safe = q.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
@@ -424,7 +418,7 @@ router.get('/customers', async (req, res) => {
     const customerIds = [...ids, ...ids.map(sid)];
     const sales = customerIds.length ? await req.db.collection('sales').find({
       customer_id: { $in: customerIds }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
-      is_deleted: { $ne: true }, ...require('../helpers/reportable-sales').reportableSales()
+      is_deleted: { $ne: true }, ...require('../helpers/reportable-sales')()
     }, { projection: { customer_id: 1, sales_total: 1, total: 1, grand_total: 1, items_total: 1, due_amount: 1, payment_pending: 1, pending: 1, balance: 1, paid_amount: 1, payment_paid: 1, created_date: 1, date: 1, sales_id: 1, invoice_number: 1 } }).sort({ created_date: -1 }).limit(10000).toArray() : [];
     const totals = new Map();
     for (const sale of sales) {
@@ -450,7 +444,7 @@ router.get('/customers', async (req, res) => {
       };
     }) });
   } catch (error) {
-    console.error('[Samarina Companion] customer search failed:', error?.stack || error);
+    console.error('[Samarina Companion] customer search failed:', error);
     return fail(res, 500, 'Impossible de charger les clients du magasin.');
   }
 });
@@ -466,7 +460,7 @@ router.get('/customers/:id', async (req, res) => {
     const customerIds = [id, sid(id)];
     const sales = await req.db.collection('sales').find({
       customer_id: { $in: customerIds }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
-      is_deleted: { $ne: true }, ...require('../helpers/reportable-sales').reportableSales()
+      is_deleted: { $ne: true }, ...require('../helpers/reportable-sales')()
     }, { projection: { sales_id: 1, invoice_number: 1, created_date: 1, date: 1, sales_total: 1, total: 1, grand_total: 1, items_total: 1, payment_pending: 1, due_amount: 1, pending: 1, balance: 1, payment_mode: 1, payments: 1, items: 1 } }).sort({ created_date: -1 }).limit(100).toArray();
     const ledger = await req.db.collection('transaction').find({
       customer_id: { $in: customerIds }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
@@ -654,7 +648,7 @@ router.get('/reports/tickets', async (req, res) => {
     if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Accès aux rapports réservé au propriétaire ou responsable.');
     const { period } = companionReportPeriod(req), c = req.companion;
     const match = { $and: [
-      require('../helpers/reportable-sales').reportableSales(),
+      require('../helpers/reportable-sales')(),
       period.match('date', period.start),
       { branch_id: oid(c.branchId) || c.branchId },
       ...(c.session.license ? [{ license: oid(c.session.license) || c.session.license }] : [])
@@ -683,7 +677,7 @@ router.get('/reports/tickets/:id', async (req, res) => {
     const sale = await req.db.collection('sales').findOne({
       _id: id, branch_id: oid(c.branchId) || c.branchId,
       ...(c.session.license ? { license: oid(c.session.license) || c.session.license } : {}),
-      ...require('../helpers/reportable-sales').reportableSales()
+      ...require('../helpers/reportable-sales')()
     });
     if (!sale) return fail(res, 404, 'Ticket introuvable.');
     return res.json({ ticket: {
@@ -1043,21 +1037,18 @@ router.get('/dashboard/daily', async (req, res) => {
       ...branchFilter(c.branchId), ...licenseFilter(c.session.license),
       $and: [
         { $or: [{ created_date: { $gte: start, $lte: end } }, { date: { $gte: start, $lte: end } }] },
-        require('../helpers/reportable-sales').reportableSales()
+        require('../helpers/reportable-sales')()
       ]
     }).limit(30000).toArray();
     const grouped = new Map();
-    const dayCount = endDay.diff(startDay, 'days') + 1;
-    for (let offset = 0; offset < dayCount; offset++) {
-      const key = startDay.clone().add(offset, 'days').format('YYYY-MM-DD');
+    for (let cursor = startDay.clone(); cursor.isSameOrBefore(endDay, 'day'); cursor.add(1, 'day')) {
+      const key = cursor.format('YYYY-MM-DD');
       grouped.set(key, { date: key, revenue: 0, cash: 0, electronic: 0, debt: 0, discounts: 0, salesCount: 0, voids: 0 });
     }
     for (const sale of sales) {
       const raw = sale.created_date || sale.date || sale.createdAt;
       if (!raw) continue;
-      const parsedDate = raw instanceof Date ? raw : new Date(raw);
-      if (Number.isNaN(parsedDate.getTime())) continue;
-      const key = moment.tz(parsedDate, timezone).format('YYYY-MM-DD'), day = grouped.get(key);
+      const key = moment(raw).tz(timezone).format('YYYY-MM-DD'), day = grouped.get(key);
       if (!day) continue;
       const gross = Number(sale.sales_total ?? sale.total ?? sale.grand_total ?? 0) || 0;
       const returns = Number(sale.items_return_total ?? sale.return_total ?? 0) || 0;
@@ -1080,7 +1071,7 @@ router.get('/dashboard/daily', async (req, res) => {
     }
     return res.set('Cache-Control', 'no-store').json({ days: Array.from(grouped.values()), period: grouped.size, currency: c.branch.currency || 'DA', timezone });
   } catch (error) {
-    console.error('[Samarina Companion] daily dashboard report failed:', error?.stack || error);
+    console.error('[Samarina Companion] daily dashboard report failed:', error);
     return fail(res, 500, 'Impossible de charger le rapport détaillé par jour.');
   }
 });
