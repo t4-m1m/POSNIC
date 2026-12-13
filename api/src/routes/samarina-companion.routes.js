@@ -132,7 +132,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
       authMethod: 'pos-credentials'
     });
     setCompanionCookie(res, req, token, 30 * 86400);
-    return res.json({ ok: true, expiresAt, profile: {
+    return res.json({ ok: true, token, expiresAt, profile: {
       staffName: user.username || user.user_name || user.name || user.email || 'Équipe',
       branchName: branch.branch_name || branch.name || 'Magasin',
       branchId: sid(branch._id), currency: branch.currency || 'DA',
