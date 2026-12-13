@@ -127,6 +127,7 @@
       "api/src/kitchen-board/i18n.js",
       "api/src/kitchen-board/locales/*.json",
       "src/handset-reachability.js",
+      "src/companion-remote.js",
       "src/sync-agent-manager.js",
       "src/asset-updater.js",
       "src/asset-channel.js",
