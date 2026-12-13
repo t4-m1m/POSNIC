@@ -115,7 +115,7 @@ async function startZXing(video){
   if(!window.ZXingBrowser){
    await new Promise((resolve,reject)=>{
     const s=document.createElement('script');
-    s.src='https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js';
+    s.src='https://unpkg.com/@zxing/browser@0.1.5';
     s.crossOrigin='anonymous';s.onload=resolve;s.onerror=()=>reject(Error('Lecteur de codes indisponible. Vérifiez la connexion Internet.'));
     document.head.appendChild(s);
    });
