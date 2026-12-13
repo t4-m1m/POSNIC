@@ -3,7 +3,7 @@ import{normalizeCashierVariantFamily,makeCashierVariantLine,resolveCashierColorR
 import{api,get,post,put,patch,persistAdminRecord}from'./api.js?v=admin-record-crud-independent-20261210c';
 import{installAdminRecordCrudController}from'./admin-record-crud-controller.js?v=independent-submit-20261210c';
 import{state,basket,money,total,subtotal}from'./store.js';
-import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=admin-shortcuts-20261210';
+import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=clients-whatsapp-marketing-20261213a';
 import{installKeyboard}from'./keyboard.js';
 import{renderHR,handleHRAction,handleHRSubmit,cleanupHRState,closeHRWorkerEditor}from'./hr.js?v=hr-admin-record-crud-20261210a';
 import{toast}from'./toast.js';
