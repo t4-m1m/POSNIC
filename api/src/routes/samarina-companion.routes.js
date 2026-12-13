@@ -462,6 +462,7 @@ router.post('/logout', async (req, res) => {
   res.json({ ok: true });
 });
 router.post('/basket/push', async (req, res) => {
+  return fail(res, 410, 'Le compagnon mobile ne possède pas de panier ni de fonction d’encaissement. Utilisez la caisse PC.');
   try {
     const lines = Array.isArray(req.body?.lines) ? req.body.lines : [];
     if (!lines.length || lines.length > 50) return fail(res, 400, 'Le panier doit contenir entre 1 et 50 lignes.');
@@ -490,6 +491,7 @@ router.post('/basket/push', async (req, res) => {
   }
 });
 router.post('/expenses/quick', async (req, res) => {
+  return fail(res, 410, 'La saisie des dépenses reste réservée à la caisse PC SamarinaPOS.');
   try {
     if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Action réservée à un administrateur.');
     const amount = Number(req.body?.amount);
