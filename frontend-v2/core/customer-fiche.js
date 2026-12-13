@@ -120,7 +120,8 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
           <input type="hidden" name="crm_sms_opt_in" value="${prefs.smsNotifications === true ? 'true' : 'false'}">
           <input type="hidden" name="crm_preferred_communication" value="${esc(prefs.preferredCommunication || 'any')}">
           <div class="cf-consents">
-            <label><input type="checkbox" name="whatsapp_opt_in" ${prefs.whatsappNotifications === true ? 'checked' : ''}><span><b>WhatsApp autorisé</b><small>Messages et nouveautés, avec accord du client.</small></span></label>
+            <input type="hidden" name="crm_whatsapp_notifications" value="${prefs.whatsappNotifications === true ? 'true' : 'false'}">
+            <label><input type="checkbox" name="whatsapp_marketing_opt_in" ${prefs.whatsappMarketingConsent === true ? 'checked' : ''}><span><b>Consentement marketing WhatsApp</b><small>Autorisation explicite pour les nouveautés et campagnes promotionnelles.</small></span></label>
             <label><input type="checkbox" name="email_opt_in" ${prefs.emailNotifications === true ? 'checked' : ''}><span><b>E-mail autorisé</b><small>Offres et informations de boutique.</small></span></label>
           </div>
         </section>
