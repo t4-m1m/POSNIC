@@ -723,6 +723,69 @@ router.post('/receiving/queue', async (req, res) => {
   }
 });
 
+
+router.get('/print-jobs/status',async(req,res)=>{
+  try{
+    const c=req.companion;
+    const rows=await req.db.collection('samarina_companion_print_jobs').find({
+      branchId:oid(c.branchId)||c.branchId,
+      license:oid(c.session.license)||c.session.license
+    }).sort({createdAt:-1}).limit(30).toArray();
+    const ids=rows.map(x=>x.itemId).filter(Boolean);
+    const items=ids.length?await req.db.collection('items').find({_id:{$in:ids}} ,{projection:{name:1}}).toArray():[];
+    const names=new Map(items.map(x=>[sid(x._id),x.name||'Article']));
+    return res.json({rows:rows.map(x=>({id:sid(x._id),name:names.get(sid(x.itemId))||'Article',copies:x.copies,state:x.state,createdAt:x.createdAt,result:x.result||''}))});
+  }catch(error){return fail(res,500,'Impossible de consulter la file d’impression.');}
+});
+router.get('/fitting-rooms',async(req,res)=>{
+  try{
+    const c=req.companion;
+    const events=await req.db.collection('fitting_room_events').find({
+      branch_id:oid(c.branchId)||c.branchId,
+      ...(c.session.license?{license:oid(c.session.license)||c.session.license}:{})
+    }).sort({timestamp:1}).limit(3000).toArray();
+    const cabins=[1,2,3,4].map(cabinId=>({cabinId,items:[]}));
+    for(const event of events){
+      const cabin=cabins.find(x=>x.cabinId===Number(event.cabinId));if(!cabin)continue;
+      if(event.eventType==='cabin_add')cabin.items.push({eventId:event.eventId,itemId:sid(event.itemId),sku:event.sku||'',name:event.name||'Article',variant:event.variant||''});
+      if(['cabin_remove','cabin_sold','cabin_rejected'].includes(event.eventType)){
+        const index=cabin.items.findIndex(x=>x.eventId===event.sourceEventId);
+        if(index>=0)cabin.items.splice(index,1);
+      }
+    }
+    return res.json({cabins,updatedAt:new Date().toISOString()});
+  }catch(error){console.error('[Samarina Companion] cabin state failed:',error);return fail(res,500,'Impossible de charger les cabines.');}
+});
+router.post('/fitting-rooms/events',async(req,res)=>{
+  try{
+    const c=req.companion,cabinId=Number(req.body?.cabinId),eventType=String(req.body?.eventType||''),eventId=String(req.body?.eventId||'').slice(0,100);
+    if(![1,2,3,4].includes(cabinId)||!/^mob-[A-Za-z0-9_-]{8,90}$/.test(eventId))return fail(res,400,'Cabine ou identifiant d’événement invalide.');
+    if(!['cabin_add','cabin_remove','cabin_sold','cabin_rejected'].includes(eventType))return fail(res,400,'Action cabine invalide.');
+    const now=new Date(),collection=req.db.collection('fitting_room_events');
+    await collection.createIndex({branch_id:1,license:1,eventId:1},{unique:true,name:'fitting_room_event_identity'});
+    let item=null;
+    if(eventType==='cabin_add'){
+      const itemId=oid(req.body?.itemId);if(!itemId)return fail(res,400,'Article invalide.');
+      item=await req.db.collection('items').findOne({_id:itemId,...branchFilter(c.branchId),...licenseFilter(c.session.license)},{projection:{name:1,barcode_id:1,itemid:1,variant_axis:1,variant_value:1}});
+      if(!item)return fail(res,404,'Article introuvable dans ce magasin.');
+    }
+    const sourceEventId=String(req.body?.sourceEventId||'').slice(0,100);
+    if(eventType!=='cabin_add'&&!sourceEventId)return fail(res,400,'Article de cabine introuvable.');
+    await collection.updateOne(
+      {branch_id:oid(c.branchId)||c.branchId,license:oid(c.session.license)||c.session.license,eventId},
+      {$setOnInsert:{
+        branch_id:oid(c.branchId)||c.branchId,license:oid(c.session.license)||c.session.license,eventId,cabinId,
+        eventType,sourceEventId:sourceEventId||'',itemId:item?item._id:null,
+        sku:item?(item.barcode_id||item.itemid||sid(item._id)):'',
+        name:item?(item.name||'Article'):'',variant:item?[item.variant_axis,item.variant_value].filter(Boolean).join(' / '):'',
+        timestamp:now,outcome:eventType==='cabin_sold'?'sold':eventType==='cabin_rejected'?'rejected':null,
+        rejectReason:eventType==='cabin_rejected'?'Refus depuis compagnon':'',createdAt:now,source:'mobile-companion'
+      }},{upsert:true}
+    );
+    return res.json({ok:true,accepted:true});
+  }catch(error){console.error('[Samarina Companion] cabin event failed:',error);return fail(res,500,'Impossible de synchroniser cette action cabine.');}
+});
+
 router.get('/dashboard', async (req, res) => {
   try {
     if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Tableau de bord réservé au propriétaire ou administrateur.');
