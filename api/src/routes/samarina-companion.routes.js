@@ -68,7 +68,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     const roles = value => [value?.usertype, value?.role].map(x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
     const superAdmin = user && roles(user).some(x => x === 'superadmin');
     if (usingUsername && !superAdmin) user = null;
-    if (!user || user.activate === false || user.status === 'inactive' || !(await user.correctPassword(password, user.password))) {
+    if (!user || user.activate === false || (user.status && user.status !== 'active') || !(await user.correctPassword(password, user.password))) {
       return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
     }
     const branchId = user.branch_id || user.branch || user.default_branch_id || user.branch_access?.[0]?.branch_id;
@@ -473,6 +473,7 @@ router.post('/basket/push', async (req, res) => {
 });
 router.post('/expenses/quick', async (req, res) => {
   try {
+    if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Action réservée à un administrateur.');
     const amount = Number(req.body?.amount);
     const categories = new Set(['Emballage', 'Transport', 'Fournitures']);
     const category = String(req.body?.category || '');
@@ -549,6 +550,7 @@ router.get('/catalogue', async (req, res) => {
 
 router.post('/items', async (req, res) => {
   try {
+    if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Création d’article réservée à un administrateur.');
     const c = req.companion, data = Object.assign({}, req.body || {});
     data.name = String(data.name || '').trim();
     data.selling_price = Number(data.selling_price);
@@ -575,6 +577,7 @@ router.post('/items', async (req, res) => {
 });
 router.post('/items/createFamily', async (req, res) => {
   try {
+    if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Création de variantes réservée à un administrateur.');
     const c = req.companion, data = req.body || {};
     if (!String(data.variant_parent_name || data.name || '').trim() || !Array.isArray(data.items) || !data.items.length)
       return fail(res, 400, 'Nom du groupe et variantes obligatoires.');
@@ -602,6 +605,7 @@ router.get('/items/:id', async (req, res) => {
 });
 router.put('/items/:id/details', async (req, res) => {
   try {
+    if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Modification d’article réservée à un administrateur.');
     const id = oid(req.params.id), c = req.companion;
     if (!id) return fail(res, 400, 'Référence article invalide.');
     const filter = { _id: id, ...branchFilter(c.branchId), ...licenseFilter(c.session.license) };
@@ -624,6 +628,7 @@ router.put('/items/:id/details', async (req, res) => {
 });
 router.put('/items/:id', async (req, res) => {
   try {
+    if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Modification d’article réservée à un administrateur.');
     const id = oid(req.params.id);
     if (!id) return fail(res, 400, 'Référence article invalide.');
     const c = req.companion;
@@ -677,10 +682,14 @@ router.put('/items/:id', async (req, res) => {
     return fail(res, 500, 'Impossible de modifier cet article.');
   }
 });
-router.post('/items/photo', (req, res, next) => require('../controllers/items.controller').uploadItemMultiImage(req, res, next));
+router.post('/items/photo', (req, res, next) => {
+  if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Gestion des photos réservée à un administrateur.');
+  return require('../controllers/items.controller').uploadItemMultiImage(req, res, next);
+});
 
 router.post('/receiving/queue', async (req, res) => {
   try {
+    if (!ownerAllowed(req.companion.user)) return fail(res, 403, 'Réception réservée à un administrateur.');
     const itemId = oid(req.body?.itemId), quantity = Number(req.body?.quantity);
     if (!itemId || !Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) return fail(res, 400, 'Article ou quantité invalide.');
     const c = req.companion;
