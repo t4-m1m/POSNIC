@@ -627,7 +627,6 @@ router.post('/logout', async (req, res) => {
   setCompanionCookie(res, req, '', 0);
   res.json({ ok: true });
 });
-router.post('/basket/push', (req, res) => fail(res, 410, 'Le compagnon mobile ne possède pas de panier ni de fonction d’encaissement. Utilisez la caisse PC.'));
 router.post('/expenses/quick', (req, res) => fail(res, 410, 'La saisie des dépenses reste réservée à la caisse PC SamarinaPOS.'));
 
 router.post('/items', async (req, res) => {
