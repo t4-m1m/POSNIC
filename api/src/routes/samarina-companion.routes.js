@@ -149,7 +149,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
    short-lived code in its URL fragment; the login page exchanges it here. */
 router.post('/pair', async (req, res) => {
   try {
-    const code = String(req.body?.code || '').replace(/[\\s-]/g, '').toUpperCase();
+    const code = String(req.body?.code || '').split('').filter(character => character !== '-' && character.trim() !== '').join('').toUpperCase();
     const deviceId = String(req.body?.deviceId || '').trim();
     if (!/^[A-F0-9]{12}$/.test(code) || !/^[A-Za-z0-9_-]{12,100}$/.test(deviceId)) {
       return res.status(400).json({ error: { code: 'INVALID_PAIRING_CODE', message: 'Code QR ou identifiant de téléphone invalide.' } });
