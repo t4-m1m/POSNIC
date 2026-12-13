@@ -303,8 +303,9 @@ async function loadOwnerSettings(){try{const data=await request('/owner/settings
 async function saveOwnerSettings(event){event.preventDefault();try{await request('/owner/settings',{method:'PUT',body:JSON.stringify({ownerPhone:$('owner-phone').value.trim(),autoZReport:$('auto-z').checked})});$('owner-status').textContent='Paramètres enregistrés.';}catch(error){$('owner-status').textContent=error.message;}}
 async function sendZ(){try{const result=await request('/owner/z-report',{method:'POST',body:'{}'});$('owner-status').textContent=result.message||'Rapport envoyé.';}catch(error){$('owner-status').textContent=error.message;}}
 async function openCamera(target){
- scanTarget=target||'basket';const id=++cameraRequestId;
+ scanTarget=target||'basket';
  if(cameraStream||zxingControls)closeCamera();
+ const id=++cameraRequestId;
  $('camera').hidden=false;$('retry-camera').hidden=true;$('video').hidden=true;$('camera-torch').hidden=true;
  $('camera-status').textContent='Préparation de la caméra…';torchOn=false;
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){
