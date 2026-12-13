@@ -417,8 +417,9 @@ router.get('/customers', async (req, res) => {
     const totals = new Map();
     for (const sale of sales) {
       const key = sid(sale.customer_id), t = totals.get(key) || { lifetime: 0, due: 0, count: 0, lastPurchase: null };
-      const total = Number(sale.sales_total ?? sale.total ?? sale.grand_total ?? 0) || 0;
-      const due = Number(sale.due_amount ?? sale.payment_pending ?? sale.pending ?? sale.balance ?? 0) || 0;
+      const positive = values => { for (const value of values) { const number = Number(value); if (Number.isFinite(number) && number > 0) return number; } return 0; };
+      const total = positive([sale.sales_total, sale.total, sale.grand_total, sale.items_total]);
+      const due = positive([sale.due_amount, sale.payment_pending, sale.pending, sale.balance]);
       t.lifetime += total; t.due += Math.max(0, due); t.count++;
       const date = sale.created_date || sale.date;
       if (date && (!t.lastPurchase || new Date(date) > new Date(t.lastPurchase))) t.lastPurchase = date;
@@ -448,7 +449,8 @@ router.get('/customers/:id', async (req, res) => {
     const ledger = await req.db.collection('transaction').find({
       customer_id: { $in: [id, sid(id)] }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
     }, { projection: { sale_id: 1, sale_total: 1, pending: 1, description: 1, created_date: 1, updated_date: 1 } }).sort({ created_date: -1 }).limit(100).toArray();
-    const total = sales.reduce((sum, sale) => sum + (Number(sale.sales_total ?? sale.total ?? sale.grand_total) || 0), 0);
+    const positive = values => { for (const value of values) { const number = Number(value); if (Number.isFinite(number) && number > 0) return number; } return 0; };
+    const total = sales.reduce((sum, sale) => sum + positive([sale.sales_total, sale.total, sale.grand_total, sale.items_total]), 0);
     const due = ledger.reduce((sum, row) => sum + Math.max(0, Number(row.pending) || 0), 0);
     return res.set('Cache-Control', 'no-store').json({
       customer: { id: sid(customer._id), name: customer.name || customer.customer_name || 'Client', phone: customer.phone || '', email: customer.email || '', address: customer.address || '', notes: customer.notes || '', vip: customer.vip === true || customer.is_vip === true, points: Number(customer.loyalty?.points) || 0, creditLimit: Number(customer.creditLimit) || 0, lifetime: Math.round(total * 100) / 100, due: Math.round(due * 100) / 100, purchases: sales.length },
