@@ -17,3 +17,5 @@ body.login-page{min-height:100svh;background:#f4f7fc;color:#172554}
 .secure-dot{width:7px;height:7px;border-radius:50%;background:#16a36a}
 .login-caption{text-align:center;font-size:11px;color:#94a3b8}
 @media(max-width:420px){.login-shell{padding-left:17px;padding-right:17px}.login-shell .connect-card{padding:21px}.login-shell h1{font-size:27px}}
+
+.login-brand .brand-mark svg{width:25px;height:25px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
