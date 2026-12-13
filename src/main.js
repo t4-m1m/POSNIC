@@ -5553,7 +5553,7 @@ function startServer() {
               type: 'info',
               title: 'SamarinaPOS — accès mobile à distance',
               message: 'Le Companion est accessible à distance.',
-              detail: remoteUrl + '\\n\\nConnectez-vous avec les identifiants POS habituels. Le lien temporaire changera au prochain redémarrage.',
+              detail: remoteUrl + '\n\nConnectez-vous avec les identifiants POS habituels. Le lien temporaire changera au prochain redémarrage.',
               buttons: ['Copier le lien', 'Fermer'],
               defaultId: 0,
               noLink: true,
