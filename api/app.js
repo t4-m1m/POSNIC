@@ -75,6 +75,8 @@ const cspDirectives = {
     "'self'",
     "'unsafe-inline'", // Allow existing inline scripts in legacy Frontend (login handlers, config)
     "'unsafe-eval'", // Required for ACL functionality in frontend
+    "https://unpkg.com", // ZXing browser decoder for continuous camera scanning on Safari/iOS
+
     /* cdnjs is no longer allowed. print.js used to be loaded from it into
        dashboard.html - which is the main application window, with a preload
        and the whole IPC surface behind it - with no integrity hash, so a bad
@@ -84,7 +86,7 @@ const cspDirectives = {
        frontend/public/script/vendor/print-js/ under its MIT licence. */
   ],
   'script-src-attr': ["'self'", "'unsafe-inline'"],
-  'connect-src': ["'self'"],
+  'connect-src': ["'self'", "https://unpkg.com"],
   'img-src': [
     'blob:', // Authenticated Cash Book receipt previews.
     "'self'",
