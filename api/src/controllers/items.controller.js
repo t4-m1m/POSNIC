@@ -641,7 +641,7 @@ class ItemsController extends BaseController {
           barcode_id: String(row.barcode_id || '').trim(),
           available_quantity: qty,
           quantity: qty,
-          ...(row.buyingPrice !== undefined || row.company_price !== undefined ? { company_price: Math.max(0, Number(row.buyingPrice ?? row.company_price) || 0), cost_price: Math.max(0, Number(row.buyingPrice ?? row.company_price) || 0) } : {}),
+          ...(row.buyingPrice !== undefined || row.company_price !== undefined ? { company_price: Math.max(0, Number(row.buyingPrice ?? row.company_price) || 0), cost_price: Math.max(0, Number(row.buyingPrice ?? row.company_price) || 0), purchase_cost_dzd: Math.max(0, Number(row.buyingPrice ?? row.company_price) || 0), purchase_cost_manual_override: true } : {}),
           selling_price: Math.max(0, Number(row.sellingPrice ?? row.selling_price) || 0),
           selling_price_2: Math.max(0, Number(row.selling_price_2) || 0),
           selling_price_3: Math.max(0, Number(row.selling_price_3) || 0),
