@@ -1,8 +1,8 @@
 {
   "id": "/mobile/",
-  "name": "Samarina Companion",
-  "short_name": "Samarina",
-  "description": "Compagnon mobile autonome pour le magasin Samarina POS.",
+  "name": "SamarinaPOS Companion",
+  "short_name": "SamarinaPOS",
+  "description": "Application mobile sécurisée de gestion du magasin SamarinaPOS.",
   "start_url": "/mobile/",
   "scope": "/mobile/",
   "display": "standalone",
