@@ -112,6 +112,9 @@ jobs:
           node --check src/server.js
           node --check api/app.js
           node --check frontend-v2/core/receipt-designer.mjs
+          node --check frontend/mobile/app.js
+          node --check frontend/mobile/login.js
+          node --check frontend/mobile/sw.js
           $javascriptFiles = @(
             Get-ChildItem -Path frontend-v2 -Recurse -File -Filter *.js
             Get-ChildItem -Path api/src -Recurse -File -Filter *.js
