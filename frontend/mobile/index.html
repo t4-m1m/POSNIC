@@ -31,7 +31,7 @@
 <div id="catalogue-results" class="results empty">Le catalogue du magasin s’affichera ici.</div>
 </section>
 <section id="page-basket" class="page" hidden><div class="heading"><div><h2>Mon panier</h2><p>Les articles scannés sont ajoutés directement ici.</p></div><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h8"/></svg></span></div><form id="basket-form" class="search"><input id="basket-code" placeholder="Code-barres ou référence" autocomplete="off" required><button class="primary">Ajouter</button></form><div class="actions"><button class="secondary" id="scan-basket">Scanner et ajouter</button><button class="secondary" id="clear-basket">Vider le panier</button></div><label class="check direct-send"><input id="direct-send-scan" type="checkbox"> Envoi direct au scan</label><button id="push-basket-pc" class="primary full" type="button">Ajouter au panier PC</button><p id="push-basket-status" class="status" role="status"></p><div id="basket-items" class="results empty">Scannez un article pour commencer.</div><div class="basket-summary"><span id="basket-count">0 article</span><strong id="basket-total">0 DA</strong></div><p id="basket-status" class="status"></p></section>
-<section id="page-items" class="page">
+<section id="page-items" class="page admin-only" hidden>
 <div class="heading"><div><h2>Gestion des articles</h2><p>Créer un article ou modifier sa fiche et sa photo.</p></div><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="m16.5 3.5 4 4L8 20l-5 1 1-5z"/></svg></span></div>
 <button id="new-item" class="primary">＋ Nouvel article</button>
 <form id="item-form" class="form-card mobile-item-sheet" hidden>
