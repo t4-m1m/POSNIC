@@ -342,18 +342,21 @@ function saveFittingRoomData(d){localStorage.setItem('samarina-fitting-rooms-v1'
 async function syncFittingRoomCabinsFromServer(){
  let remote;try{remote=await get('fitting-room/cabins');}catch(_){return false;}
  if(!Array.isArray(remote?.cabins))return false;
- const d=fittingRoomData(),remoteHasCabinEvents=Number(remote.cabinEventsCount||0)>0;
- if(!remoteHasCabinEvents){
-  let migrated=false;
-  d.rooms.forEach((items,index)=>items.forEach(x=>{
-   if((x.eventIds||[]).some(id=>d.events.some(event=>event.eventId===id&&event.eventType==='cabin_add'&&Number(event.cabinId)===index+1)))return;
+ const d=fittingRoomData(),known=new Set(Array.isArray(remote.knownEventIds)?remote.knownEventIds:[]);
+ let migrated=false;
+ d.rooms.forEach((items,index)=>items.forEach(x=>{
+  const eventIds=Array.isArray(x.eventIds)?x.eventIds:[];
+  const knownCount=eventIds.filter(id=>known.has(id)).length;
+  const desiredCount=eventIds.length||Math.max(1,Number(x.quantity)||1);
+  const missing=Math.max(0,desiredCount-knownCount);
+  for(let n=0;n<missing;n++){
    const eventId=globalThis.crypto?.randomUUID?.()||('fr-migrate-'+Date.now()+'-'+Math.random().toString(36).slice(2));
    const event={eventId,sku:String(x.barcode||x.item?.barcode_id||x.itemId||''),variant:[x.color,x.size].filter(Boolean).join(' / '),timestamp:new Date().toISOString(),outcome:null,eventType:'cabin_add',cabinId:index+1,rejectReason:'',itemId:String(x.itemId||''),name:String(x.name||'Article')};
    x.eventIds=[...(x.eventIds||[]),eventId];d.events.push(event);d.pending.push(event);migrated=true;
-  }));
-  if(migrated){saveFittingRoomData(d);await syncFittingRoomEvents();}
-  return false;
- }
+  }
+ }));
+ if(migrated){saveFittingRoomData(d);await syncFittingRoomEvents();try{remote=await get('fitting-room/cabins');}catch(_){return false;}}
+ if(Number(remote.cabinEventsCount||0)===0)return false;
  const next=[[],[],[],[]];
  for(const cabin of remote.cabins){
   const index=Number(cabin.cabinId)-1;if(index<0||index>3)continue;
