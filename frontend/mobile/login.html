@@ -3,41 +3,36 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2563eb"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Samarina">
-<title>Connexion · Samarina Companion</title>
+<title>Connexion · SamarinaPOS Companion</title>
 <link rel="manifest" href="/mobile/manifest.webmanifest"><link rel="icon" href="/mobile/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/mobile/mobile.css?v=mobile-20261213-r3"><link rel="stylesheet" href="/mobile/login.css?v=auth-20261213-r2">
+<link rel="stylesheet" href="/mobile/login.css?v=login-20261213-r3">
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer crossorigin="anonymous"></script>
 </head>
 <body class="login-page">
-<main class="login-shell">
-<div class="login-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h9a5 5 0 0 1 0 10H9"/><path d="M9 10h6a5 5 0 0 1 0 10H5"/><path d="M5 4v16"/></svg></span><span><b>SAMARINAPOS</b><small>COMPANION</small></span></div>
-<section class="connect-card" aria-labelledby="login-title">
-<span class="eyebrow">ACCÈS SÉCURISÉ AU MAGASIN</span>
-<h1 id="login-title">Votre magasin, partout avec vous.</h1>
-<p>Choisissez votre méthode de connexion. Les accès restent ceux de votre compte SamarinaPOS.</p>
-<div class="auth-tabs" role="tablist" aria-label="Méthode de connexion">
-<button id="account-tab" class="auth-tab active" type="button" role="tab" aria-selected="true">Identifiants</button>
-<button id="qr-tab" class="auth-tab" type="button" role="tab" aria-selected="false">QR du PC</button>
-</div>
-<section id="account-panel" class="auth-panel" role="tabpanel" aria-labelledby="account-tab">
-<form id="login-form" autocomplete="on">
-<label>E-mail ou nom d’utilisateur<input id="identifier" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="Identifiant utilisé sur la caisse"></label>
-<label>Mot de passe<input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Votre mot de passe"></label>
-<label class="server-field">Adresse du PC <span>(si nécessaire)</span><input id="server" type="url" inputmode="url" autocomplete="url" placeholder="http://192.168.x.x:5555"></label>
-<button id="login-submit" class="primary full" type="submit">Se connecter</button>
-</form>
-</section>
-<section id="qr-panel" class="auth-panel" role="tabpanel" aria-labelledby="qr-tab" hidden>
-<p class="qr-intro">Sur la caisse, ouvrez <b>Samarina Companion → Générer QR de jumelage</b>. Ouvrez l’appareil photo natif de votre téléphone et scannez le QR : le lien sécurisé ouvrira cette page et vous connectera automatiquement. Le code est personnel, à usage unique et expire après 5 minutes.</p>
-<div class="or-divider"><span>ou saisir le code affiché sur le PC</span></div>
-<form id="pair-form" class="pair-form">
-<label>Code de jumelage<input id="pair-code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" maxlength="14" placeholder="XXXX-XXXX-XXXX" required></label>
-<button id="pair-submit" class="primary full" type="submit">Jumeler ce téléphone</button>
-</form>
-</section>
-<p id="connect-error" class="error" role="alert" aria-live="polite"></p>
-<div class="login-footnote"><span class="secure-dot"></span> Connexion sécurisée · Droits et magasin hérités du compte POS</div>
-</section>
-<p class="login-caption">SamarinaPOS · Companion mobile</p>
+<main class="login-layout">
+ <div class="login-brand"><span class="login-logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5h12a7 7 0 0 1 0 14h-7M12 13h8a7 7 0 0 1 0 14H7M7 5v22"/></svg></span><span><b>SAMARINAPOS</b><small>COMPANION MOBILE</small></span><span class="secure-label"><i data-lucide="shield-check"></i> Connexion sécurisée</span></div>
+ <section class="login-card">
+  <div class="login-intro"><span class="eyebrow">VOTRE ESPACE MAGASIN</span><h1>Connectez-vous<br>à votre boutique.</h1><p>Utilisez votre compte SamarinaPOS ou associez ce téléphone au PC avec un QR temporaire.</p></div>
+  <div class="auth-switch" role="tablist" aria-label="Méthode de connexion"><button id="account-tab" class="auth-tab active" type="button" role="tab" aria-selected="true"><i data-lucide="key-round"></i> Identifiants</button><button id="qr-tab" class="auth-tab" type="button" role="tab" aria-selected="false"><i data-lucide="qr-code"></i> QR du PC</button></div>
+  <section id="account-panel" class="auth-panel" role="tabpanel" aria-labelledby="account-tab">
+   <form id="login-form" autocomplete="on">
+    <label for="identifier">E-mail ou nom d’utilisateur</label><div class="input-shell"><i data-lucide="user-round"></i><input id="identifier" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="Votre identifiant POS"></div>
+    <label for="password">Mot de passe</label><div class="input-shell"><i data-lucide="lock-keyhole"></i><input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Votre mot de passe"></div>
+    <details class="server-details"><summary><i data-lucide="server"></i> Adresse du PC <span>(si nécessaire)</span></summary><div class="input-shell"><i data-lucide="network"></i><input id="server" type="url" inputmode="url" autocomplete="url" placeholder="http://192.168.x.x:5555"></div><small>Si le QR du PC est utilisé, cette adresse est renseignée automatiquement.</small></details>
+    <button id="login-submit" class="login-submit" type="submit">Se connecter <i data-lucide="arrow-right"></i></button>
+   </form>
+  </section>
+  <section id="qr-panel" class="auth-panel" role="tabpanel" aria-labelledby="qr-tab" hidden>
+   <div class="qr-steps"><span class="qr-step"><i data-lucide="monitor"></i></span><div><b>Sur votre PC</b><small>Ouvrez Samarina Companion et générez un QR de jumelage.</small></div></div>
+   <div class="qr-steps"><span class="qr-step"><i data-lucide="camera"></i></span><div><b>Sur votre téléphone</b><small>Scannez le QR avec l’appareil photo natif. La connexion est automatique.</small></div></div>
+   <div class="qr-divider"><span>OU SAISIE MANUELLE</span></div>
+   <form id="pair-form"><label for="pair-code">Code de jumelage à 12 caractères</label><div class="input-shell"><i data-lucide="key-square"></i><input id="pair-code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" maxlength="14" placeholder="XXXX-XXXX-XXXX" required></div><button id="pair-submit" class="login-submit" type="submit">Associer ce téléphone <i data-lucide="arrow-right"></i></button></form>
+   <p class="qr-expiry"><i data-lucide="clock-3"></i> Code à usage unique · expiration après 5 minutes</p>
+  </section>
+  <p id="connect-error" class="login-error" role="alert" aria-live="polite"></p>
+  <div class="login-security"><i data-lucide="shield-check"></i><span>Vos identifiants et autorisations sont vérifiés par votre caisse SamarinaPOS.</span></div>
+ </section>
+ <footer>SAMARINAPOS <span>·</span> COMPANION MOBILE <span>·</span> 2026</footer>
 </main>
-<script src="/mobile/login.js?v=auth-20261213" defer></script>
+<script src="/mobile/login.js?v=login-20261213-r3" defer></script>
 </body></html>
