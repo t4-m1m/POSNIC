@@ -522,7 +522,7 @@ router.get('/items/family',async(req,res)=>{
    req.db.collection('item_families').findOne({_id:groupId,...branchFilter(req.companion.branchId),...licenseFilter(req.companion.session.license)}),
    req.db.collection('items').find(scope).sort({variant_value_1:1,variant_value_2:1,name:1}).limit(500).toArray()
   ]);
-  return res.json({family:family?{name:family.name,axes:family.axes||[],colors:family.colors||[],sizes:family.sizes||[],variant_group_id:sid(family.variant_group_id||family._id)}:null,variants:variants.map(row=>({...row,id:sid(row._id)}))});
+  return res.json({family:family?{name:family.name,axes:family.axes||[],colors:family.colors||[],sizes:family.sizes||[],variant_group_id:sid(family.variant_group_id||family._id)}:null,variants:variants.map(row=>{const safe={...row,id:sid(row._id)};delete safe.license;delete safe.branch_id;delete safe.created_by_id;delete safe.updated_by_id;return safe;})});
  }catch(error){console.error('[Samarina Companion] variant family read failed:',error);return fail(res,500,'Impossible de charger la matrice de variantes.');}
 });
 router.put('/items/family/:group_id',async(req,res)=>{
