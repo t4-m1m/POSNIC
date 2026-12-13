@@ -607,7 +607,7 @@ class ItemsController extends BaseController {
       const axes = Array.isArray(parent.axes) ? parent.axes : ['Couleur', 'Taille'];
       const axis1 = String(axes[0] || 'Couleur'), axis2 = String(axes[1] || 'Taille');
       const base = req.body?.base && typeof req.body.base === 'object' ? req.body.base : {};
-      const parentName = String(base.name || parent.name || template?.name || 'Article').trim();
+      const parentName = String(base.name || parent.name || 'Article').trim();
       const commonKeys = [
         'category_id','category_name','brand','brand_abbreviation','article_type','model_reference','reference_date',
         'tags','unit','purchase_unit','conversion_factor','reorder_point','negative_stock','open_price',
