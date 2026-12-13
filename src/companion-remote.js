@@ -26,7 +26,11 @@ function isAllowedPath(requestUrl) {
   try { pathname = new URL(requestUrl, 'http://localhost').pathname; }
   catch (_) { return false; }
   if (pathname.includes('\0') || pathname.includes('\\')) return false;
-  return ALLOWED_PATHS.some((pattern) => pattern.test(pathname));
+  if (/^\/uploads(?:\/|$)/.test(pathname)) {
+    // Companion product thumbnails only; never expose uploaded documents or other files.
+    return /\.(?:png|jpe?g|webp|gif|svg)$/i.test(pathname);
+  }
+  return ALLOWED_PATHS.some((pattern) => pattern.test(pathname) && !/^\/uploads(?:\/|$)/.test(pathname));
 }
 
 function downloadFile(url, destination, redirects = 0) {
@@ -162,6 +166,7 @@ async function start({ apiPort, userDataPath, log = console.log } = {}) {
         cleanup();
         reject(new Error('cloudflared exited before creating a tunnel (code ' + code + '). ' + output.slice(-1200)));
       } else {
+        try { gateway.server.close(); } catch (_) {}
         log('[Companion Remote] cloudflared exited (' + code + ').');
       }
     });
