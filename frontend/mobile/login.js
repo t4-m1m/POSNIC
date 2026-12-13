@@ -6,7 +6,7 @@
     ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() :
       ('web-' + Date.now() + '-' + Math.random().toString(36).slice(2)));
   localStorage.setItem('samarina_device', deviceId);
-  let cameraControls = null, pairingInProgress = false;
+  let pairingInProgress = false;
 
   function cleanBase(value) {
     let base = String(value || '').trim();
@@ -122,7 +122,6 @@
     setBusy(button, true, 'Jumelage sécurisé…');
     try {
       const result = await postAuth('/pair', { code, deviceId });
-      stopCamera();
       enterCompanion(result.base, result.data, true);
     } catch (error) {
       showError(error.message || 'Le jumelage a échoué. Générez un nouveau QR sur le PC.');
@@ -157,45 +156,6 @@
     void pairWithCode($('pair-code').value);
   }
 
-  async function startCamera() {
-    showError('');
-    if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-      showError('Le navigateur exige HTTPS pour ouvrir la caméra. Sur iPhone, scannez le QR avec l’app Appareil photo : le lien ouvre directement le jumelage.');
-      return;
-    }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showError('Caméra indisponible. Utilisez l’appareil photo du téléphone ou saisissez le code affiché sur le PC.');
-      return;
-    }
-    if (!window.ZXingBrowser || !window.ZXingBrowser.BrowserQRCodeReader) {
-      showError('Lecteur QR indisponible. Connectez le téléphone à Internet une première fois ou utilisez le code manuel.');
-      return;
-    }
-    try {
-      $('camera-wrap').hidden = false;
-      $('camera-start').hidden = true;
-      const reader = new window.ZXingBrowser.BrowserQRCodeReader();
-      cameraControls = await reader.decodeFromVideoDevice(undefined, $('qr-video'), result => {
-        if (result && !pairingInProgress) acceptQrPayload(result.getText());
-      });
-    } catch (_) {
-      stopCamera();
-      showError('Impossible d’ouvrir la caméra. Autorisez son accès ou utilisez le code manuel.');
-    }
-  }
-
-  function stopCamera() {
-    try { if (cameraControls && cameraControls.stop) cameraControls.stop(); } catch (_) {}
-    cameraControls = null;
-    try {
-      const video = $('qr-video');
-      if (video && video.srcObject) video.srcObject.getTracks().forEach(track => track.stop());
-      if (video) video.srcObject = null;
-    } catch (_) {}
-    $('camera-wrap').hidden = true;
-    $('camera-start').hidden = false;
-  }
-
   const presetServer = params.get('server') || localStorage.getItem('samarina_server') || '';
   $('server').value = presetServer.toLowerCase().endsWith('/api/samarina/v1')
     ? presetServer.slice(0, -'/api/samarina/v1'.length) : presetServer;
@@ -208,9 +168,6 @@
     event.preventDefault();
     void pairWithCode($('pair-code').value);
   });
-  $('camera-start').addEventListener('click', startCamera);
-  $('camera-stop').addEventListener('click', stopCamera);
-  window.addEventListener('pagehide', stopCamera);
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' }).catch(() => {});
