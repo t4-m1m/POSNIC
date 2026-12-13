@@ -302,7 +302,62 @@ async function loadTicketDetail(id){const host=$('ticket-details');host.hidden=f
 async function loadOwnerSettings(){try{const data=await request('/owner/settings');$('owner-phone').value=data.ownerPhone||'';$('auto-z').checked=data.autoZReport===true;}catch(error){$('owner-status').textContent=error.message;}}
 async function saveOwnerSettings(event){event.preventDefault();try{await request('/owner/settings',{method:'PUT',body:JSON.stringify({ownerPhone:$('owner-phone').value.trim(),autoZReport:$('auto-z').checked})});$('owner-status').textContent='Paramètres enregistrés.';}catch(error){$('owner-status').textContent=error.message;}}
 async function sendZ(){try{const result=await request('/owner/z-report',{method:'POST',body:'{}'});$('owner-status').textContent=result.message||'Rapport envoyé.';}catch(error){$('owner-status').textContent=error.message;}}
-async function openCamera(target){scanTarget=target||'basket';const id=++cameraRequestId;$('camera').hidden=false;$('retry-camera').hidden=true;$('video').hidden=true;$('camera-torch').hidden=true;$('camera-status').textContent='Demande d’autorisation de la caméra…';if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){$('camera-status').textContent='Caméra directe indisponible sur HTTP. Utilisez Photo du code ou la saisie manuelle.';$('retry-camera').hidden=true;return;}try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraFacing},width:{ideal:1280},height:{ideal:720}},audio:false});if(id!==cameraRequestId){stream.getTracks().forEach(t=>t.stop());return;}cameraStream=stream;$('video').srcObject=stream;$('video').hidden=false;await $('video').play();if(id!==cameraRequestId){closeCamera();return;}const track=stream.getVideoTracks()[0],caps=track.getCapabilities?track.getCapabilities():{};$('camera-torch').hidden=!caps.torch;torchOn=false;if('BarcodeDetector'in window){try{const wanted=['ean_13','ean_8','code_128','code_39','code_93','upc_a','upc_e','itf','codabar','qr_code','data_matrix'];const supported=typeof BarcodeDetector.getSupportedFormats==='function'?await BarcodeDetector.getSupportedFormats():wanted;const formats=wanted.filter(format=>supported.includes(format));if(formats.length){detector=new BarcodeDetector({formats});$('camera-status').textContent='Scanner actif · gardez le code dans le viseur pour enchaîner les lectures.';scanLoop();}}catch(_){detector=null;}}if(!detector&&window.ZXingBrowser?.BrowserMultiFormatReader){const reader=new ZXingBrowser.BrowserMultiFormatReader();$('camera-status').textContent='Scanner multi-formats actif · lecture continue.';if(typeof reader.decodeFromVideoElementContinuously==='function'){zxingControls=await reader.decodeFromVideoElementContinuously($('video'),result=>{if(result)handleDetectedCode(result.getText());});}else if(typeof reader.decodeFromVideoDevice==='function'){cameraStream.getTracks().forEach(track=>track.stop());cameraStream=null;zxingControls=await reader.decodeFromVideoDevice(undefined,$('video'),result=>{if(result)handleDetectedCode(result.getText());});cameraStream=$('video').srcObject;}}if(!detector&&!zxingControls){$('camera-status').textContent='Lecteur indisponible. Autorisez la caméra, vérifiez HTTPS ou utilisez la saisie manuelle.';}}catch(error){if(id!==cameraRequestId)return;const n=error?.name;$('camera-status').textContent=n==='NotAllowedError'?'Accès caméra refusé. Autorisez la caméra dans Safari/Chrome puis réessayez.':n==='NotFoundError'?'Aucune caméra disponible.':n==='NotReadableError'?'La caméra est utilisée par une autre application.':'Impossible d’ouvrir la caméra ('+(n||'erreur')+').';$('retry-camera').hidden=false;}}
+async function openCamera(target){
+ scanTarget=target||'basket';const id=++cameraRequestId;
+ if(cameraStream||zxingControls)closeCamera();
+ $('camera').hidden=false;$('retry-camera').hidden=true;$('video').hidden=true;$('camera-torch').hidden=true;
+ $('camera-status').textContent='Préparation de la caméra…';torchOn=false;
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){
+  $('camera-status').textContent='Safari exige une connexion HTTPS pour autoriser la caméra. Ouvrez le lien HTTPS du QR de jumelage ou utilisez la saisie manuelle.';
+  return;
+ }
+ const startZxing=async()=>{
+  if(!window.ZXingBrowser?.BrowserMultiFormatReader)throw new Error('Le moteur de lecture n’a pas été chargé. Rechargez la page avec une connexion Internet.');
+  const reader=new ZXingBrowser.BrowserMultiFormatReader();
+  $('video').hidden=false;$('camera-status').textContent='Scanner continu actif · gardez le code dans le cadre.';
+  const callback=(result,error)=>{
+   if(id!==cameraRequestId||$('camera').hidden)return;
+   if(result){const value=typeof result.getText==='function'?result.getText():result.text;if(value)handleDetectedCode(value);}
+   if(error&&error.name!=='NotFoundException'&&error.name!=='ChecksumException'&&error.name!=='FormatException'){
+    $('camera-status').textContent='Lecture en cours… '+(error.message||'');
+   }
+  };
+  const constraints={audio:false,video:{facingMode:{ideal:cameraFacing},width:{ideal:1280},height:{ideal:720}}};
+  if(typeof reader.decodeFromConstraints==='function')zxingControls=await reader.decodeFromConstraints(constraints,$('video'),callback);
+  else if(typeof reader.decodeFromVideoDevice==='function')zxingControls=await reader.decodeFromVideoDevice(undefined,$('video'),callback);
+  else throw new Error('Version du lecteur incompatible avec Safari.');
+  if(id!==cameraRequestId){try{zxingControls?.stop();}catch(_){}zxingControls=null;return;}
+  cameraStream=$('video').srcObject;
+  const track=cameraStream?.getVideoTracks?.()[0],caps=track?.getCapabilities?track.getCapabilities():{};
+  $('camera-torch').hidden=!caps.torch;
+ };
+ try{
+  if(!('BarcodeDetector'in window)){await startZxing();return;}
+  try{
+   const wanted=['ean_13','ean_8','code_128','code_39','code_93','upc_a','upc_e','itf','codabar','qr_code','data_matrix'];
+   const supported=typeof BarcodeDetector.getSupportedFormats==='function'?await BarcodeDetector.getSupportedFormats():wanted;
+   const formats=wanted.filter(format=>supported.includes(format));
+   if(!formats.length)throw new Error('Formats de codes non pris en charge.');
+   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraFacing},width:{ideal:1280},height:{ideal:720}},audio:false});
+   if(id!==cameraRequestId){stream.getTracks().forEach(track=>track.stop());return;}
+   cameraStream=stream;$('video').srcObject=stream;$('video').hidden=false;await $('video').play();
+   const track=stream.getVideoTracks()[0],caps=track?.getCapabilities?track.getCapabilities():{};
+   $('camera-torch').hidden=!caps.torch;detector=new BarcodeDetector({formats});
+   $('camera-status').textContent='Scanner continu actif · gardez le code dans le cadre.';scanLoop();return;
+  }catch(nativeError){
+   detector=null;
+   if(id!==cameraRequestId)return;
+   if(cameraStream)cameraStream.getTracks().forEach(track=>track.stop());
+   cameraStream=null;$('video').srcObject=null;
+   await startZxing();return;
+  }
+ }catch(error){
+  if(id!==cameraRequestId)return;
+  const n=error?.name;
+  $('camera-status').textContent=n==='NotAllowedError'?'Accès caméra refusé. Dans Réglages iPhone → Safari → Appareil photo, autorisez l’accès puis réessayez.':n==='NotFoundError'?'Aucune caméra disponible.':n==='NotReadableError'?'La caméra est utilisée par une autre application.':(error.message||'Impossible d’ouvrir la caméra.');
+  $('retry-camera').hidden=false;
+ }
+}
 async function captureBarcodePhoto(file){if(!file)return;const url=URL.createObjectURL(file);let code='';try{if('BarcodeDetector'in window){try{const supported=await BarcodeDetector.getSupportedFormats(),formats=['ean_13','ean_8','code_128','code_39','upc_a','upc_e','qr_code'].filter(x=>supported.includes(x));if(formats.length){const bitmap=await createImageBitmap(file),reader=new BarcodeDetector({formats}),found=await reader.detect(bitmap);bitmap.close();if(found.length)code=found[0].rawValue;}}catch(_){}}if(!code&&window.ZXingBrowser?.BrowserMultiFormatReader){try{const reader=new ZXingBrowser.BrowserMultiFormatReader(),result=await reader.decodeFromImageUrl(url);if(result)code=result.getText();}catch(_){}}}finally{URL.revokeObjectURL(url);}if(code){handleDetectedCode(code);showToast('Code détecté : '+code);}else showToast('Aucun code détecté. Saisissez-le manuellement.');}
 async function toggleTorch(){const track=cameraStream&&cameraStream.getVideoTracks()[0];if(!track||!track.applyConstraints)return;try{torchOn=!torchOn;await track.applyConstraints({advanced:[{torch:torchOn}]});$('camera-torch').textContent=torchOn?'Éteindre lampe':'Lampe';}catch(_){torchOn=false;showToast('Lampe non prise en charge par cette caméra.');}}
 async function switchCamera(){cameraFacing=cameraFacing==='environment'?'user':'environment';closeCamera();openCamera(scanTarget);}
