@@ -110,3 +110,10 @@ body{background:#f5f7fb;color:var(--ink);padding-bottom:calc(84px + env(safe-are
 footer{padding:14px 0 8px;font-size:10px;color:#94a3b8}
 @media(min-width:700px){.shell{padding-left:24px;padding-right:24px}.label-toolbar{grid-template-columns:1fr auto}.mobile-nav{left:50%;right:auto;transform:translateX(-50%);width:min(700px,calc(100% - 30px));border:1px solid #e3eaf4;border-bottom:0;border-radius:18px 18px 0 0}.mobile-nav .tab{flex-basis:70px}.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:380px){.cabin-grid{gap:7px}.cabin-card{padding:9px}.mini-action{font-size:9px;padding:5px}.mobile-nav .tab{flex-basis:55px;font-size:9px}}
+
+.variant-matrix{overflow-x:auto;margin:12px 0;border:1px solid #dfe7f2;border-radius:13px;background:#fff}
+.variant-matrix-table{width:100%;min-width:660px;border-collapse:collapse;font-size:11px}
+.variant-matrix-table th{position:sticky;top:0;background:#f1f5fb;color:#475569;text-align:left;padding:9px 7px;font-size:10px;white-space:nowrap}
+.variant-matrix-table td{padding:6px 5px;border-top:1px solid #edf1f6;white-space:nowrap;font-weight:650}
+.variant-matrix-table input{width:88px;min-height:37px;border:1px solid #dbe3ef;border-radius:8px;padding:6px;font-size:12px}
+.variant-matrix-table input[data-variant-field=barcode]{width:135px}
