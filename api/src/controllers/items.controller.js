@@ -679,6 +679,8 @@ class ItemsController extends BaseController {
           variant_options: [{ axis: axis1, value: value1 }, { axis: axis2, value: value2 }],
           available_quantity: qty, quantity: qty,
           company_price: Math.max(0, Number(row.buyingPrice ?? row.company_price ?? template.company_price) || 0),
+          purchase_cost_dzd: Math.max(0, Number(row.buyingPrice ?? row.company_price ?? template.company_price) || 0),
+          purchase_cost_manual_override: true,
           selling_price: Math.max(0, Number(row.sellingPrice ?? row.selling_price) || 0),
           selling_price_2: Math.max(0, Number(row.selling_price_2) || 0),
           selling_price_3: Math.max(0, Number(row.selling_price_3) || 0),
