@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),all=(q,root=document)=>Array.from(root.querySelectorAll(q));
 const state={api:'',token:'',profile:null,view:'home',basket:JSON.parse(localStorage.getItem('samarina_basket_v2')||'[]'),labels:new Map(),productImage:[],scans:[],camera:null,reader:null,detector:null,frame:0,scanBusy:false,scanPurpose:'catalogue',facing:'environment',paused:false,torch:false,activeCabin:1,catalogue:[],lastSync:null,dialogResolve:null};
-const uid=()=>{if(window.crypto?.randomUUID)return window.uid();const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');};
+const uid=()=>{if(window.crypto?.randomUUID)return window.crypto.randomUUID();const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>(Number(n)||0).toLocaleString('fr-DZ',{maximumFractionDigits:2})+' '+(state.profile?.currency||'DA');
 function baseUrl(v){let x=String(v||location.origin).trim().replace(/\/+$/,'');if(!/^https?:\/\//i.test(x))throw Error('Adresse serveur invalide.');x=x.replace(/\/api\/samarina\/v1$/i,'').replace(/\/api$/i,'');return x+'/api/samarina/v1';}
@@ -52,8 +52,90 @@ function newProduct(){state.productImage=[];$('product-form').reset();$('product
 async function saveProduct(e){e.preventDefault();const payload={name:$('product-name').value.trim(),selling_price:Number($('product-price').value),price2:Number($('product-price2').value)||0,price3:Number($('product-price3').value)||0,company_price:Number($('product-cost').value)||0,available_quantity:Number($('product-stock').value)||0,barcode_id:$('product-barcode').value.trim(),sku_id:$('product-sku').value.trim(),category_name:$('product-category').value.trim(),brand:$('product-brand').value.trim(),description:$('product-description').value.trim(),inventory:$('product-track').checked,track_inventory:$('product-track').checked,tax:0,tax_type:'inclusive',image:state.productImage||[],selling_price_2:Number($('product-price2').value)||0,selling_price_3:Number($('product-price3').value)||0};try{const photo=await uploadProductPhoto();if(photo){payload.image=[{name:photo,size:0,cover:'yes'}];state.productImage=payload.image;}const id=$('product-id').value;if(id)await api('/items/'+encodeURIComponent(id)+'/details',{method:'PUT',body:JSON.stringify(payload)});else await api('/items',{method:'POST',body:JSON.stringify(payload)});$('product-feedback').textContent='Article enregistré dans le catalogue.';$('product-form').hidden=true;await searchProducts($('products-query').value);toast('Article enregistré');}catch(e){$('product-feedback').textContent=e.message;}}
 async function compressImage(file){let bitmap;if(window.createImageBitmap)bitmap=await createImageBitmap(file);else bitmap=await new Promise((resolve,reject)=>{const image=new Image(),url=URL.createObjectURL(file);image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};image.onerror=error=>{URL.revokeObjectURL(url);reject(error);};image.src=url;});const scale=Math.min(1,1000/bitmap.width),canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);if(typeof bitmap.close==='function')bitmap.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));if(!blob)throw Error('Compression de la photo impossible.');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});return {name:'samarina-'+Date.now()+'.jpg',size:blob.size,cover:'yes',data};}
 async function uploadProductPhoto(){const file=$('product-photo').files[0];if(!file)return null;const d=await compressImage(file),r=await api('/items/photo',{method:'POST',body:JSON.stringify({items_image:[d]})}),rows=Array.isArray(r.data)?r.data:r.data?.data||[];if(!rows[0]?.name)throw Error('Photo non enregistrée.');return rows[0].name;}
-async function startCamera(purpose){state.scanPurpose=purpose||'catalogue';if(state.camera)stopCamera();const layer=$('camera-layer'),video=$('camera-video');layer.hidden=false;$('camera-https-help').hidden=true;$('camera-message').textContent='Demande d’accès à la caméra…';$('camera-pause').innerHTML='<svg><use href="#i-pause"/></svg> Pause';state.paused=false;if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){$('camera-message').textContent='Safari exige HTTPS pour autoriser la caméra sur le réseau local.';$('camera-https-help').hidden=false;return;}try{state.camera=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:state.facing},width:{ideal:1280},height:{ideal:720}}});video.srcObject=state.camera;video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');await video.play();$('camera-message').textContent='Scanner continu actif · gardez le code dans le cadre.';const track=state.camera.getVideoTracks()[0],caps=track.getCapabilities?.()||{};$('camera-flash').hidden=!caps.torch;if('BarcodeDetector'in window){try{const supported=await BarcodeDetector.getSupportedFormats(),formats=['ean_13','ean_8','code_128','code_39','code_93','upc_a','upc_e','itf','qr_code','data_matrix'].filter(x=>supported.includes(x));if(formats.length){state.detector=new BarcodeDetector({formats});scanFrame();return;}}catch(_){}}await startZXing(video);}catch(e){$('camera-message').textContent=e.name==='NotAllowedError'?'Accès caméra refusé. Autorisez l’appareil photo dans Réglages Safari.':e.name==='NotFoundError'?'Aucune caméra disponible.':e.message||'Impossible d’ouvrir la caméra.';}}
-async function startZXing(video){try{if(!window.ZXingBrowser){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://unpkg.com/@zxing/browser@0.1.5';s.crossOrigin='anonymous';s.onload=resolve;s.onerror=()=>reject(Error('Impossible de charger le lecteur de codes.'));document.head.appendChild(s);});}const Reader=window.ZXingBrowser?.BrowserMultiFormatReader;if(!Reader)throw Error('Lecteur de codes indisponible.');const reader=new Reader(),callback=(result,error)=>{if(state.paused)return;if(result){const code=result.getText?.()||result.text;if(code)onBarcode(code);}};if(typeof reader.decodeFromVideoElement==='function')state.reader=await reader.decodeFromVideoElement(video,callback);else if(typeof reader.decodeFromStream==='function')state.reader=await reader.decodeFromStream(state.camera,video,callback);else{if(state.camera){state.camera.getTracks().forEach(track=>track.stop());state.camera=null;}state.reader=await reader.decodeFromVideoDevice(undefined,video,callback);}$('camera-message').textContent='Scanner continu actif · gardez le code dans le cadre.';}catch(e){$('camera-message').textContent=e.message||'Lecture continue indisponible. Utilisez la saisie manuelle.';}}
+async function startCamera(purpose){
+ state.scanPurpose=purpose||'catalogue';
+ if(state.camera)stopCamera();
+ const layer=$('camera-layer'),video=$('camera-video');
+ layer.hidden=false;
+ $('camera-https-help').hidden=true;
+ $('camera-message').textContent='Demande d’accès à la caméra…';
+ $('camera-pause').innerHTML='<svg><use href="#i-pause"/></svg> Pause';
+ state.paused=false;
+ // iOS Safari needs the video element configured for inline playback BEFORE
+ // attaching/playing a MediaStream. Setting only the HTML attributes later
+ // can leave the preview frozen on a black first frame.
+ video.autoplay=true;video.muted=true;video.playsInline=true;
+ video.setAttribute('playsinline','');video.setAttribute('webkit-playsinline','');
+ video.setAttribute('muted','');video.setAttribute('autoplay','');
+ video.disablePictureInPicture=true;
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){
+  $('camera-message').textContent='Caméra bloquée : cette adresse doit être ouverte en HTTPS sur iPhone (Safari).';
+  $('camera-https-help').hidden=false;return;
+ }
+ try{
+  const preferred={audio:false,video:{facingMode:{ideal:state.facing},width:{ideal:1280},height:{ideal:720}}};
+  try{state.camera=await navigator.mediaDevices.getUserMedia(preferred);}
+  catch(first){state.camera=await navigator.mediaDevices.getUserMedia({audio:false,video:true});}
+  const track=state.camera.getVideoTracks()[0];
+  if(!track)throw new Error('Aucun flux vidéo reçu de la caméra.');
+  video.srcObject=state.camera;
+  await new Promise((resolve,reject)=>{
+   if(video.readyState>=2){resolve();return;}
+   const timer=setTimeout(()=>reject(new Error('La caméra ne fournit aucune image. Vérifiez les autorisations Safari et réessayez.')),9000);
+   video.addEventListener('loadedmetadata',()=>{clearTimeout(timer);resolve();},{once:true});
+   video.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('Safari ne peut pas afficher le flux vidéo.'));},{once:true});
+  });
+  await video.play();
+  $('camera-message').textContent='Caméra active · alignez un code dans le cadre.';
+  const caps=track.getCapabilities?.()||{};
+  $('camera-flash').hidden=!caps.torch;
+  if('BarcodeDetector'in window){
+   try{
+    const supported=await BarcodeDetector.getSupportedFormats();
+    const formats=['ean_13','ean_8','code_128','code_39','code_93','upc_a','upc_e','itf','qr_code','data_matrix'].filter(x=>supported.includes(x));
+    if(formats.length){state.detector=new BarcodeDetector({formats});scanFrame();return;}
+   }catch(_){}
+  }
+  await startZXing(video);
+ }catch(e){
+  if(state.camera){state.camera.getTracks().forEach(t=>t.stop());state.camera=null;}
+  video.srcObject=null;
+  const messages={
+   NotAllowedError:'Accès caméra refusé. Dans Réglages iPhone → Safari → Caméra, choisissez Autoriser, puis rechargez la page.',
+   NotFoundError:'Aucune caméra disponible sur cet appareil.',
+   NotReadableError:'La caméra est déjà utilisée par une autre application. Fermez-la puis réessayez.',
+   OverconstrainedError:'La caméra demandée n’est pas disponible. Réessayez avec la caméra standard.'
+  };
+  $('camera-message').textContent=messages[e.name]||e.message||'Impossible d’ouvrir la caméra.';
+  if(!window.isSecureContext)$('camera-https-help').hidden=false;
+ }
+}
+async function startZXing(video){
+ try{
+  if(!window.ZXingBrowser){
+   await new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js';
+    s.crossOrigin='anonymous';s.onload=resolve;s.onerror=()=>reject(Error('Lecteur de codes indisponible. Vérifiez la connexion Internet.'));
+    document.head.appendChild(s);
+   });
+  }
+  const Reader=window.ZXingBrowser?.BrowserMultiFormatReader;
+  if(!Reader)throw Error('Décodeur continu ZXing indisponible sur ce navigateur.');
+  const reader=new Reader();
+  const callback=(result,error)=>{
+   if(state.paused)return;
+   if(result){const code=result.getText?.()||result.text;if(code)onBarcode(code);}
+  };
+  // Decode the already-open stream. Do not request a second camera stream:
+  // on iOS this can black out or replace the active preview.
+  if(typeof reader.decodeFromVideoElement==='function')state.reader=await reader.decodeFromVideoElement(video,callback);
+  else throw Error('Cette version du lecteur ne prend pas en charge le flux vidéo Safari.');
+  $('camera-message').textContent='Lecture continue active · gardez le code dans le cadre.';
+ }catch(e){
+  $('camera-message').textContent=e.message||'Lecture continue indisponible. Utilisez la saisie manuelle.';
+ }
+}
 function scanFrame(){if(!state.detector||!state.camera||state.paused)return;if(state.scanBusy){state.frame=requestAnimationFrame(scanFrame);return;}state.scanBusy=true;state.detector.detect($('camera-video')).then(codes=>{codes.forEach(x=>x.rawValue&&onBarcode(x.rawValue));}).catch(()=>{}).finally(()=>{state.scanBusy=false;if(state.detector&&state.camera&&!state.paused)state.frame=requestAnimationFrame(scanFrame);});}
 function onBarcode(code){const v=String(code||'').trim();if(!v)return;const now=Date.now();if(state.lastCode===v&&now-state.lastCodeAt<1800)return;state.lastCode=v;state.lastCodeAt=now;$('camera-message').textContent='Code détecté : '+v+' · scanner toujours actif';if(navigator.vibrate)navigator.vibrate(30);lookupAndHandle(v).catch(e=>toast(e.message));}
 function stopCamera(){cancelAnimationFrame(state.frame);state.detector=null;if(state.reader){try{state.reader.stop();}catch(_){}state.reader=null;}if(state.camera){state.camera.getTracks().forEach(t=>t.stop());state.camera=null;}$('camera-video').srcObject=null;$('camera-layer').hidden=true;state.paused=false;}
