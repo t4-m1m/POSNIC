@@ -42,7 +42,7 @@ export const isAdminRole = user => {
 };
 export const allowedTabsFor = (user, module) => {
   if (isAdminRole(user)) return module.tabs.map((label, index) => ({ label, index }));
-  const allowed = module.id === 'caisse' ? [0, 1] : module.id === 'clients' ? [1, 3] : [];
+  const allowed = module.id === 'caisse' ? [0, 1] : module.id === 'clients' ? [1, 3, 4] : [];
   return module.tabs.map((label, index) => ({ label, index })).filter(tab => allowed.includes(tab.index));
 };
 export const canAccessRoute = (user, moduleId, tabIndex = 0) => {
