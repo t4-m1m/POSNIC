@@ -6,3 +6,5 @@
 @media(max-width:700px){input,select,textarea{font-size:16px!important}}
 
 .logo strong{color:#fff;font-size:15px;font-weight:950;letter-spacing:-1px}
+
+.camera-help{display:block;text-align:center;padding:9px;color:#9fc2ff;font-size:10px;font-weight:800;text-decoration:underline}
