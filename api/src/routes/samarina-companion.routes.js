@@ -396,6 +396,122 @@ router.post('/desktop/print-jobs/:id/ack', protect, async (req, res) => {
 });
 
 router.use(companionAuth);
+/* New mobile app data endpoints. All reads and writes remain branch/license scoped. */
+router.get('/catalogue', async (req, res) => {
+  try {
+    const c = req.companion;
+    const q = String(req.query.q || '').trim().slice(0, 120);
+    const filter = { ...branchFilter(c.branchId), ...licenseFilter(c.session.license) };
+    if (q) {
+      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\router.use(companionAuth);');
+      const rx = new RegExp(safe, 'i');
+      filter.$or = [
+        { name: rx }, { barcode_id: rx }, { barcode: rx }, { itemid: rx },
+        { sku: rx }, { sku_id: rx }, { variant_value: rx }, { variantValue: rx }
+      ];
+    }
+    const rows = await req.db.collection('items').find(filter, {
+      projection: {
+        name: 1, barcode_id: 1, barcode: 1, itemid: 1, sku: 1, sku_id: 1,
+        selling_price: 1, price: 1, price2: 1, price3: 1,
+        selling_price_2: 1, selling_price_3: 1, price_2: 1, price_3: 1,
+        company_price: 1, cost_price: 1, available_quantity: 1, quantity: 1,
+        image: 1, cover_image: 1, variant_value: 1, variantValue: 1,
+        variant_axis: 1, variantAxis: 1, track_inventory: 1, inventory: 1,
+        category_name: 1, brand: 1
+      }
+    }).sort({ updated_date: -1, name: 1 }).limit(q ? 80 : 60).toArray();
+    return res.set('Cache-Control', 'no-store').json({
+      rows: rows.map(row => ({
+        id: sid(row._id), name: row.name || 'Article',
+        barcode: row.barcode_id || row.barcode || '',
+        sku: row.sku || row.sku_id || row.itemid || '',
+        selling_price: Number(row.selling_price ?? row.price ?? 0) || 0,
+        price2: Number(row.price2 ?? row.selling_price_2 ?? row.price_2 ?? 0) || 0,
+        price3: Number(row.price3 ?? row.selling_price_3 ?? row.price_3 ?? 0) || 0,
+        company_price: Number(row.company_price ?? row.cost_price ?? 0) || 0,
+        quantity: Number(row.available_quantity ?? row.quantity ?? 0) || 0,
+        image: row.image || row.cover_image || '',
+        variantValue: row.variant_value || row.variantValue || '',
+        variantAxis: row.variant_axis || row.variantAxis || '',
+        track_inventory: row.track_inventory !== false && row.inventory !== false,
+        category_name: row.category_name || '', brand: row.brand || ''
+      }))
+    });
+  } catch (error) {
+    console.error('[Samarina Companion] catalogue query failed:', error);
+    return fail(res, 500, 'Impossible de charger le catalogue du magasin.');
+  }
+});
+router.post('/basket/push', async (req, res) => {
+  try {
+    const c = req.companion, lines = Array.isArray(req.body?.lines) ? req.body.lines : [];
+    if (!lines.length || lines.length > 100) return fail(res, 400, 'Ajoutez entre 1 et 100 lignes au panier.');
+    const jobs = req.db.collection('samarina_companion_basket_jobs'), now = new Date();
+    const accepted = [];
+    for (const line of lines) {
+      const itemId = oid(line?.itemId), quantity = Number(line?.quantity);
+      if (!itemId || !Number.isFinite(quantity) || quantity <= 0 || quantity > 10000)
+        return fail(res, 400, 'Une ligne du panier contient un article ou une quantité invalide.');
+      const item = await req.db.collection('items').findOne({
+        _id: itemId, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
+      }, { projection: { name: 1 } });
+      if (!item) return fail(res, 404, 'Un article du panier est introuvable dans ce magasin.');
+      accepted.push({
+        itemId, quantity, name: item.name || 'Article',
+        branchId: oid(c.branchId) || c.branchId,
+        license: oid(c.session.license) || c.session.license,
+        deviceId: c.session.deviceId, staffId: c.user._id,
+        state: 'pending', createdAt: now, expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000)
+      });
+    }
+    if (accepted.length) await jobs.insertMany(accepted);
+    return res.status(202).json({ ok: true, count: accepted.length, message: 'Sélection envoyée à la file du PC. La caisse reste responsable de la vente et du paiement.' });
+  } catch (error) {
+    console.error('[Samarina Companion] basket push failed:', error);
+    return fail(res, 500, 'Impossible de transmettre la sélection au PC.');
+  }
+});
+router.post('/print-jobs', async (req, res) => {
+  try {
+    const c = req.companion, itemId = oid(req.body?.itemId);
+    const copies = Math.max(1, Math.min(999, Number(req.body?.copies) || 1));
+    if (!itemId) return fail(res, 400, 'Article invalide.');
+    const item = await req.db.collection('items').findOne({
+      _id: itemId, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
+    }, { projection: { _id: 1 } });
+    if (!item) return fail(res, 404, 'Article introuvable dans ce magasin.');
+    const now = new Date();
+    const result = await req.db.collection('samarina_companion_print_jobs').insertOne({
+      itemId, copies, branchId: oid(c.branchId) || c.branchId,
+      license: oid(c.session.license) || c.session.license,
+      deviceId: c.session.deviceId, staffId: c.user._id,
+      state: 'pending', createdAt: now, expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000)
+    });
+    return res.status(202).json({ ok: true, id: sid(result.insertedId), message: 'Demande ajoutée à la file d’impression du PC.' });
+  } catch (error) {
+    console.error('[Samarina Companion] print job creation failed:', error);
+    return fail(res, 500, 'Impossible d’ajouter la demande d’impression.');
+  }
+});
+router.get('/receiving/queue', async (req, res) => {
+  try {
+    const c = req.companion;
+    const rows = await req.db.collection('samarina_receiving_queue').find({
+      branchId: oid(c.branchId) || c.branchId,
+      deviceId: c.session.deviceId,
+      state: 'pending'
+    }).sort({ createdAt: -1 }).limit(100).toArray();
+    return res.json({ rows: rows.map(row => ({
+      id: sid(row._id), itemId: sid(row.itemId), name: row.name || 'Article',
+      barcode: row.barcode || '', quantity: Number(row.quantity) || 0,
+      unit: row.unit || 'unité', state: row.state, createdAt: row.createdAt
+    })) });
+  } catch (error) {
+    return fail(res, 500, 'Impossible de consulter la file de réception.');
+  }
+});
+
 
 /* Companion reports delegate the financial calculation to the exact desktop report controller. */
 router.get('/reports', async (req, res) => {
