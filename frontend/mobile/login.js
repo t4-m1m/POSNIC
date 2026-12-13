@@ -6,12 +6,15 @@
     ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() :
       ('web-' + Date.now() + '-' + Math.random().toString(36).slice(2)));
   localStorage.setItem('samarina_device', deviceId);
-  let cameraControls = null, cameraReader = null, pairingInProgress = false;
+  let cameraControls = null, pairingInProgress = false;
 
   function cleanBase(value) {
-    let base = String(value || '').trim().replace(/\\/+$/, '');
+    let base = String(value || '').trim();
+    while (base.endsWith('/')) base = base.slice(0, -1);
     if (!base) base = location.origin;
-    if (!/^https?:\\/\\//i.test(base)) throw new Error('Adresse du serveur invalide. Exemple : http://192.168.1.10:5555');
+    if (!(base.startsWith('https://') || base.startsWith('http://'))) {
+      throw new Error('Adresse du serveur invalide. Exemple : http://192.168.1.10:5555');
+    }
     const suffix = '/api/samarina/v1';
     if (!base.toLowerCase().endsWith(suffix)) {
       if (base.toLowerCase().endsWith('/api')) base = base.slice(0, -4);
@@ -21,8 +24,8 @@
   }
 
   function currentBase() {
-    const value = $('server').value || params.get('server') || localStorage.getItem('samarina_server') || location.origin;
-    return cleanBase(value);
+    return cleanBase($('server').value || params.get('server') ||
+      localStorage.getItem('samarina_server') || location.origin);
   }
 
   function showError(message) {
@@ -80,7 +83,8 @@
         PAIRING_EXPIRED: 'Le QR code a expiré ou a déjà été utilisé. Générez un nouveau QR sur le PC.',
         PAIRING_ACCESS_REVOKED: 'L’accès du compte ou du magasin a été retiré. Reconnectez-vous depuis la caisse.'
       };
-      throw new Error(messages[error.code] || error.message || data.message || ('Connexion refusée (HTTP ' + response.status + ').'));
+      throw new Error(messages[error.code] || error.message || data.message ||
+        ('Connexion refusée (HTTP ' + response.status + ').'));
     }
     return { base, data };
   }
@@ -105,7 +109,9 @@
 
   async function pairWithCode(rawCode) {
     if (pairingInProgress) return;
-    const code = String(rawCode || '').replace(/[\\s-]/g, '').toUpperCase();
+    const code = String(rawCode || '').split('')
+      .filter(character => character !== '-' && character.trim() !== '')
+      .join('').toUpperCase();
     if (!/^[A-F0-9]{12}$/.test(code)) {
       showError('Le code doit contenir 12 caractères hexadécimaux. Scannez le QR affiché sur le PC ou recopiez le code.');
       return;
@@ -131,10 +137,13 @@
     if (!text) return;
     try {
       const url = new URL(text);
-      const qrParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+      const qrParams = new URLSearchParams(url.hash.slice(1));
       const code = qrParams.get('code') || url.searchParams.get('code');
       const server = qrParams.get('server') || url.searchParams.get('server');
-      if (server) $('server').value = server.replace(/\\/api\\/samarina\\/v1$/i, '');
+      if (server) {
+        $('server').value = server.toLowerCase().endsWith('/api/samarina/v1')
+          ? server.slice(0, -'/api/samarina/v1'.length) : server;
+      }
       if (code) {
         switchMode('qr');
         $('pair-code').value = code;
@@ -142,18 +151,20 @@
         return;
       }
     } catch (_) {}
-    $('pair-code').value = text.replace(/[^a-f0-9-]/gi, '').slice(0, 14);
+    $('pair-code').value = text.split('')
+      .filter(character => 'abcdefABCDEF0123456789-'.includes(character))
+      .slice(0, 14).join('');
     void pairWithCode($('pair-code').value);
   }
 
   async function startCamera() {
     showError('');
     if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-      showError('Le navigateur exige une connexion HTTPS pour ouvrir la caméra. Sur iPhone, scannez le QR avec l’app Appareil photo : le lien ouvrira directement le jumelage.');
+      showError('Le navigateur exige HTTPS pour ouvrir la caméra. Sur iPhone, scannez le QR avec l’app Appareil photo : le lien ouvre directement le jumelage.');
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showError('Caméra indisponible dans ce navigateur. Utilisez l’appareil photo du téléphone ou saisissez le code affiché sur le PC.');
+      showError('Caméra indisponible. Utilisez l’appareil photo du téléphone ou saisissez le code affiché sur le PC.');
       return;
     }
     if (!window.ZXingBrowser || !window.ZXingBrowser.BrowserQRCodeReader) {
@@ -163,11 +174,11 @@
     try {
       $('camera-wrap').hidden = false;
       $('camera-start').hidden = true;
-      cameraReader = new window.ZXingBrowser.BrowserQRCodeReader();
-      cameraControls = await cameraReader.decodeFromVideoDevice(undefined, $('qr-video'), (result) => {
+      const reader = new window.ZXingBrowser.BrowserQRCodeReader();
+      cameraControls = await reader.decodeFromVideoDevice(undefined, $('qr-video'), result => {
         if (result && !pairingInProgress) acceptQrPayload(result.getText());
       });
-    } catch (error) {
+    } catch (_) {
       stopCamera();
       showError('Impossible d’ouvrir la caméra. Autorisez son accès ou utilisez le code manuel.');
     }
@@ -201,8 +212,8 @@
   $('camera-stop').addEventListener('click', stopCamera);
   window.addEventListener('pagehide', stopCamera);
 
-  // The desktop QR already contains a one-time code and server URL. Exchange it
-  // immediately when the camera app opens this link; no extra tap is required.
+  // The desktop QR contains the server URL and a one-use code. Exchange it
+  // immediately when the phone camera opens that URL: no second tap is needed.
   const directCode = params.get('code');
   if (directCode) {
     switchMode('qr');
