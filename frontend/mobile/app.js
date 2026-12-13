@@ -149,7 +149,7 @@ function renderCabins(rows){
       const line=document.createElement('div');line.className='cabin-item';
       const name=document.createElement('span');name.textContent=item.name+(item.variant?' · '+item.variant:'');
       const actions=document.createElement('div');
-      [['Vendu','sold'],['Refusé','rejected'],['Retirer','remove']].forEach(([label,outcome])=>{const btn=document.createElement('button');btn.type='button';btn.className='mini-action';btn.textContent=label;btn.onclick=()=>finishCabinItem(n,item.eventId,outcome);actions.append(btn);});
+      [['Vendu sur PC','sold'],['Refusé','rejected'],['Déplacer','move'],['Retirer','remove']].forEach(([label,outcome])=>{const btn=document.createElement('button');btn.type='button';btn.className='mini-action';btn.textContent=label;btn.onclick=()=>outcome==='move'?moveCabinItem(n,item):finishCabinItem(n,item.eventId,outcome);actions.append(btn);});
       line.append(name,actions);list.append(line);
     });
     card.append(list);
@@ -169,8 +169,15 @@ async function addCabinByCode(code){
   }catch(error){$('cabin-status').textContent=error.message;showToast(error.message);}
 }
 async function finishCabinItem(cabinId,eventId,outcome){
-  try{await request('/fitting-rooms/events',{method:'POST',body:JSON.stringify({eventId:'mob-'+crypto.randomUUID(),cabinId,eventType:'cabin_'+outcome,sourceEventId:eventId,timestamp:new Date().toISOString()})});await loadCabins();}
+  let rejectReason='';if(outcome==='rejected'){rejectReason=window.prompt('Motif du refus (facultatif) :','')||'';}
+  try{await request('/fitting-rooms/events',{method:'POST',body:JSON.stringify({eventId:'mob-'+crypto.randomUUID(),cabinId,eventType:'cabin_'+outcome,sourceEventId:eventId,rejectReason,timestamp:new Date().toISOString()})});await loadCabins();}
   catch(error){showToast(error.message);}
+}
+async function moveCabinItem(fromCabin,item){
+ const target=Number(window.prompt('Déplacer vers la cabine (1 à 4) :',String(fromCabin===4?1:fromCabin+1)));
+ if(!Number.isInteger(target)||target<1||target>4||target===fromCabin)return;
+ try{await request('/fitting-rooms/events',{method:'POST',body:JSON.stringify({eventId:'mob-'+crypto.randomUUID(),cabinId:fromCabin,eventType:'cabin_remove',sourceEventId:item.eventId,timestamp:new Date().toISOString()})});await request('/fitting-rooms/events',{method:'POST',body:JSON.stringify({eventId:'mob-'+crypto.randomUUID(),cabinId:target,eventType:'cabin_add',itemId:item.itemId,timestamp:new Date().toISOString()})});activeCabin=target;await loadCabins();}
+ catch(error){showToast(error.message);}
 }
 function closureRange(){
  const now=new Date(),today=localDateKey(now),mode=$('closure-period').value;let start=today,end=today;
