@@ -316,18 +316,39 @@ class CustomerRepository extends BaseModel {
       $convert: { input: field, to: 'double', onError: 0, onNull: 0 },
     });
     const payable = {
-      $ifNull: [
-        '$sales_total',
-        { $ifNull: ['$total', { $ifNull: ['$grand_total', { $ifNull: ['$items_total', 0] }] }] },
+      $cond: [
+        { $gt: [asNumber('$sales_total'), 0] },
+        asNumber('$sales_total'),
+        {
+          $cond: [
+            { $gt: [asNumber('$total'), 0] },
+            asNumber('$total'),
+            {
+              $cond: [
+                { $gt: [asNumber('$grand_total'), 0] },
+                asNumber('$grand_total'),
+                asNumber('$items_total'),
+              ],
+            },
+          ],
+        },
       ],
     };
     const due = {
-      $max: [
-        0,
+      $cond: [
+        { $gt: [asNumber('$due_amount'), 0] },
+        asNumber('$due_amount'),
         {
-          $ifNull: [
-            '$due_amount',
-            { $ifNull: ['$payment_pending', { $ifNull: ['$pending', '$balance'] }] },
+          $cond: [
+            { $gt: [asNumber('$payment_pending'), 0] },
+            asNumber('$payment_pending'),
+            {
+              $cond: [
+                { $gt: [asNumber('$pending'), 0] },
+                asNumber('$pending'),
+                asNumber('$balance'),
+              ],
+            },
           ],
         },
       ],
@@ -348,12 +369,19 @@ class CustomerRepository extends BaseModel {
           __crmPaid: {
             $max: [
               0,
-              asNumber({
-                $ifNull: [
-                  '$paid_amount',
-                  { $ifNull: ['$payment_paid', { $subtract: [payable, due] }] },
+              {
+                $cond: [
+                  { $gt: [asNumber('$paid_amount'), 0] },
+                  asNumber('$paid_amount'),
+                  {
+                    $cond: [
+                      { $gt: [asNumber('$payment_paid'), 0] },
+                      asNumber('$payment_paid'),
+                      { $subtract: [payable, due] },
+                    ],
+                  },
                 ],
-              }),
+              },
             ],
           },
         },
