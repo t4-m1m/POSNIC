@@ -631,6 +631,7 @@ class ItemsController extends BaseController {
         const qty = Math.max(0, Number(row.qty ?? row.quantity) || 0);
         const set = {
           variant_value: String(row.label || [color, size].filter(Boolean).join(' / ')).trim(),
+          name: parentName + ' · ' + String(row.label || [color, size].filter(Boolean).join(' / ')).trim(),
           variant_axis: axes.join(' / '),
           variant_parent_name: parentName,
           variant_attributes: attributes,
