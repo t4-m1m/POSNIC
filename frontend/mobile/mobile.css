@@ -8,3 +8,5 @@
 .logo strong{color:#fff;font-size:15px;font-weight:950;letter-spacing:-1px}
 
 .camera-help{display:block;text-align:center;padding:9px;color:#9fc2ff;font-size:10px;font-weight:800;text-decoration:underline}
+
+.catalogue-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 12px}.catalogue-tools select{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dfe7f2;border-radius:10px;background:#fff;color:#52627a;font-size:10px;font-weight:750;outline:0}.catalogue-tools select:focus{border-color:#8bb0ff;box-shadow:0 0 0 3px #2563eb14}
