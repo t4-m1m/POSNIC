@@ -1,12 +1,12 @@
 'use strict';
-const CACHE='samarina-companion-shell-v11';
+const CACHE='samarina-companion-shell-v12';
 const SCANNER_CACHE='samarina-companion-scanner-v1';
 const SHELL=['/mobile/','/mobile/index.html','/mobile/login.html','/mobile/mobile.css','/mobile/login.css','/mobile/app.js','/mobile/login.js','/mobile/manifest.webmanifest','/mobile/icon.svg'];
 const SCANNER='https://unpkg.com/@zxing/browser@0.1.5';
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
-  await cache.addAll(SHELL).catch(()=>{});
+  await Promise.all(SHELL.map(async path=>{try{const response=await fetch(path,{cache:'reload'});if(response.ok)await cache.put(path,response.clone());}catch(_){}}));
   try{const response=await fetch(SCANNER,{mode:'cors',cache:'reload'});if(response.ok)(await caches.open(SCANNER_CACHE)).put(SCANNER,response.clone());}catch(_){}
   await self.skipWaiting();
  })());
