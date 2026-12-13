@@ -27,9 +27,7 @@
 </form>
 </section>
 <section id="qr-panel" class="auth-panel" role="tabpanel" aria-labelledby="qr-tab" hidden>
-<p class="qr-intro">Sur la caisse, ouvrez <b>Samarina Companion → Générer QR de jumelage</b>, puis scannez le QR avec votre téléphone. Le code est personnel, à usage unique et expire après 5 minutes.</p>
-<button id="camera-start" class="secondary full" type="button">Ouvrir la caméra et scanner le QR</button>
-<div id="camera-wrap" class="camera-wrap" hidden><video id="qr-video" playsinline muted></video><button id="camera-stop" class="secondary full" type="button">Arrêter le scanner</button></div>
+<p class="qr-intro">Sur la caisse, ouvrez <b>Samarina Companion → Générer QR de jumelage</b>. Ouvrez l’appareil photo natif de votre téléphone et scannez le QR : le lien sécurisé ouvrira cette page et vous connectera automatiquement. Le code est personnel, à usage unique et expire après 5 minutes.</p>
 <div class="or-divider"><span>ou saisir le code affiché sur le PC</span></div>
 <form id="pair-form" class="pair-form">
 <label>Code de jumelage<input id="pair-code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" maxlength="14" placeholder="XXXX-XXXX-XXXX" required></label>
@@ -41,6 +39,5 @@
 </section>
 <p class="login-caption">SamarinaPOS · Companion mobile</p>
 </main>
-<script src="https://unpkg.com/@zxing/browser@0.1.5"></script>
 <script src="/mobile/login.js?v=auth-20261213" defer></script>
 </body></html>
