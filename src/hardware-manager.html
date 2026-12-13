@@ -1085,6 +1085,27 @@
                     </div>
                 </div>
 
+                <!-- Cloudflare HTTPS remote access: remains available here after the startup notice is closed. -->
+                <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:14px;padding:18px 22px;margin-bottom:20px;">
+                    <div style="flex:1;min-width:260px;">
+                        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+                            <span style="font-size:25px;">🌐</span>
+                            <div><div style="font-weight:800;font-size:15px;color:#14532d;">Remote Companion · HTTPS Cloudflare</div>
+                            <div id="mobileRemoteStatus" style="font-size:12px;color:#15803d;margin-top:2px;">Waiting for secure tunnel…</div></div>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                            <code id="mobileRemoteUrl" style="flex:1;min-width:220px;background:#fff;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;font-size:13px;color:#166534;font-weight:700;user-select:all;overflow-wrap:anywhere;">Cloudflare link will appear when ready</code>
+                            <button id="mobileRemoteCopyBtn" onclick="copyRemoteUrl(this)" disabled style="padding:10px 16px;border:0;border-radius:8px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;opacity:.55;">📋 Copy HTTPS link</button>
+                        </div>
+                        <div style="font-size:11px;color:#64748b;margin-top:8px;line-height:1.5;">Scan this separate QR code when the phone is outside the shop Wi-Fi. The temporary Cloudflare address changes after each POS restart; this panel always shows the current address.</div>
+                    </div>
+                    <div style="width:160px;min-height:160px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;background:#fff;border:1px solid #dcfce7;border-radius:12px;padding:10px;">
+                        <img id="mobileRemoteQr" alt="QR code for the HTTPS Cloudflare Companion link" hidden style="width:140px;height:140px;object-fit:contain;image-rendering:pixelated;">
+                        <div id="mobileRemoteQrEmpty" style="font-size:11px;color:#94a3b8;text-align:center;">QR appears when tunnel is ready</div>
+                        <span style="font-size:10px;font-weight:800;letter-spacing:.08em;color:#166534;">REMOTE HTTPS</span>
+                    </div>
+                </div>
+
                 <!-- Block / Unblock Confirmation Modal -->
                 <div id="blockConfirmModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:9999;align-items:center;justify-content:center;">
                     <div style="background:#fff;border-radius:16px;padding:28px 28px 22px;width:380px;max-width:90vw;box-shadow:0 20px 60px rgba(0,0,0,0.3);font-family:inherit;">
@@ -3297,6 +3318,30 @@
                 const info = await window.electronAPI.mobile.getInfo();
                 _mobileApiUrl = info.apiUrl;
                 document.getElementById('mobileApiUrl').textContent = info.apiUrl;
+                const remoteUrl = String(info.remoteUrl || '').trim();
+                const remoteEl = document.getElementById('mobileRemoteUrl');
+                const remoteStatus = document.getElementById('mobileRemoteStatus');
+                const remoteCopy = document.getElementById('mobileRemoteCopyBtn');
+                const remoteQr = document.getElementById('mobileRemoteQr');
+                const remoteQrEmpty = document.getElementById('mobileRemoteQrEmpty');
+                window._samarinaRemoteCompanionUrl = remoteUrl;
+                if (remoteUrl && /^https:\/\//i.test(remoteUrl)) {
+                    remoteEl.textContent = remoteUrl;
+                    remoteStatus.textContent = '● Secure remote link active · HTTPS';
+                    remoteCopy.disabled = false;
+                    remoteCopy.style.opacity = '1';
+                    remoteQr.src = 'https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=' + encodeURIComponent(remoteUrl);
+                    remoteQr.hidden = false;
+                    remoteQrEmpty.hidden = true;
+                } else {
+                    remoteEl.textContent = 'Cloudflare link will appear when ready';
+                    remoteStatus.textContent = 'Tunnel is starting or unavailable on this PC.';
+                    remoteCopy.disabled = true;
+                    remoteCopy.style.opacity = '.55';
+                    remoteQr.removeAttribute('src');
+                    remoteQr.hidden = true;
+                    remoteQrEmpty.hidden = false;
+                }
             } catch (e) { /* ignore */ }
 
             /* Not awaited: the firewall read spawns PowerShell and takes a few
@@ -3427,6 +3472,21 @@
         function _fmt(iso) {
             if (!iso) return ', ';
             return new Date(iso).toLocaleString();
+        }
+
+        async function copyRemoteUrl(btn) {
+            const url = String(window._samarinaRemoteCompanionUrl || '').trim();
+            if (!url) return;
+            const label = btn.textContent;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+                else _fallbackCopy(url);
+                btn.textContent = '✓ Copied';
+                setTimeout(() => { if (btn.isConnected) btn.textContent = label; }, 1600);
+            } catch (_) {
+                try { _fallbackCopy(url); btn.textContent = '✓ Copied'; setTimeout(() => { if (btn.isConnected) btn.textContent = label; }, 1600); }
+                catch (e) { btn.textContent = 'Copy failed'; setTimeout(() => { if (btn.isConnected) btn.textContent = label; }, 1600); }
+            }
         }
 
         function copyApiUrl(btn) {
