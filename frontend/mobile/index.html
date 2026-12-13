@@ -35,7 +35,7 @@
 <div class="heading"><div><h2>Gestion des articles</h2><p>Créer un article ou modifier sa fiche et sa photo.</p></div><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="m16.5 3.5 4 4L8 20l-5 1 1-5z"/></svg></span></div>
 <button id="new-item" class="primary">＋ Nouvel article</button>
 <form id="item-form" class="form-card mobile-item-sheet" hidden>
-<input id="item-id" type="hidden">
+<input id="item-id" type="hidden"><input id="item-family-id" type="hidden">
 <div class="sheet-heading"><div><span class="eyebrow">FICHE ARTICLE SamarinaPOS</span><h3>Ajouter / Modifier Article</h3></div><button id="cancel-item" class="secondary" type="button">Fermer</button></div>
 <label>Nom SamarinaPOS généré<input id="item-name" readonly required maxlength="200"></label><small class="muted">Le nom est composé automatiquement à partir du type, de la marque, de la date et de la référence.</small>
 <div class="two"><label>Prix de vente (DA) *<input id="item-price" type="number" min="0" step="any" required inputmode="decimal"></label><label>Prix de gros / tarif 2<input id="item-price-2" type="number" min="0" step="any" inputmode="decimal"></label></div>
