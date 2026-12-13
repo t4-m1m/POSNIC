@@ -27,8 +27,10 @@ function requestCanAccessBranch(req, branchId) {
   return !!contextBranch && sid(contextBranch) === sid(branchId);
 }
 const ownerAllowed = user => {
-  const role = String(user?.usertype || user?.user_type || user?.role || '').toLowerCase();
-  return ['owner','admin','administrator','manager','superadmin','super_admin','super admin'].includes(role) || user?.access?.settings?.write === true || user?.access?.branch?.write === true;
+  const roles = [user?.usertype,user?.user_type,user?.role,user?.role_name,user?.userType]
+    .map(value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g,''));
+  return roles.some(role => ['owner','admin','administrator','manager','superadmin','super_admin','superadminuser'].includes(role))
+    || user?.access?.settings?.write === true || user?.access?.branch?.write === true;
 };
 const branchFilter = branchId => ({ branch_id: oid(branchId) || branchId });
 const licenseFilter = license => license ? { license: oid(license) || license } : {};
@@ -67,7 +69,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     let user = await req.db.collection('users').findOne(userQuery, { projection: {
       password: 1, license: 1, branch_id: 1, branch: 1, default_branch_id: 1,
       branch_access: 1, username: 1, user_name: 1, name: 1, email: 1,
-      usertype: 1, role: 1, activate: 1, isActive: 1, access: 1
+      usertype: 1, role: 1, activate: 1, isActive: 1, access: 1, authVersion: 1, passwordChangedAt: 1
     }});
     const normalizedIdentifier=identifier.toLowerCase();
     const gmailAlias=normalizedIdentifier.endsWith('@gmail.com')
@@ -76,7 +78,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     if(gmailAlias&&(!user||usingUsername)){
       const alias=await req.db.collection('users').findOne({email:gmailAlias},{projection:{
         password:1,license:1,branch_id:1,branch:1,default_branch_id:1,branch_access:1,
-        username:1,user_name:1,name:1,email:1,usertype:1,role:1,activate:1,isActive:1,access:1
+        username:1,user_name:1,name:1,email:1,usertype:1,role:1,activate:1,isActive:1,access:1,authVersion:1,passwordChangedAt:1
       }});
       const aliasRoles=[alias?.usertype,alias?.role].map(value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,''));
       if(alias&&aliasRoles.includes('superadmin'))user=alias;
@@ -98,7 +100,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     const license = user.license || branch.license || null;
     await req.db.collection('samarina_companion_sessions').insertOne({
       tokenHash: hash(token), userId: user._id, branchId: branch._id,
-      license: oid(license) || license, deviceId, createdAt: now, lastSeenAt: now,
+      license: oid(license) || license, deviceId, authVersion: Number(user.authVersion||0), passwordChangedAt: user.passwordChangedAt||null, createdAt: now, lastSeenAt: now,
       expiresAt, revokedAt: null, authMethod: 'pos-credentials'
     });
     setCompanionCookie(res, req, token, 30 * 86400);
@@ -251,10 +253,13 @@ async function companionAuth(req, res, next) {
     const session = await sessions.findOne({ tokenHash: hash(token), expiresAt: { $gt: new Date() }, revokedAt: null });
     if (!session) return fail(res, 401, 'Session expirée. Reconnectez le téléphone depuis Paramètres.');
     const [user, branch] = await Promise.all([
-      req.db.collection('users').findOne({ _id: session.userId, activate: true }),
+      req.db.collection('users').findOne({ _id: session.userId }),
       req.db.collection('branches').findOne({ _id: session.branchId })
     ]);
-    if (!user || !branch || !userCanAccessBranch(user, session.branchId)) return fail(res, 403, 'Accès au magasin retiré.');
+    if (!user || user.activate === false || user.isActive === false || !branch || !userCanAccessBranch(user, session.branchId)) return fail(res, 403, 'Accès au magasin retiré.');
+    const currentPasswordChangedAt=user.passwordChangedAt?new Date(user.passwordChangedAt).getTime():0;
+    const issuedPasswordChangedAt=session.passwordChangedAt?new Date(session.passwordChangedAt).getTime():0;
+    if(Number(user.authVersion||0)!==Number(session.authVersion||0)||currentPasswordChangedAt>issuedPasswordChangedAt)return fail(res,401,'Mot de passe modifié. Reconnectez ce téléphone.');
     req.companion = { session, user, branch, branchId: session.branchId };
     req.user = user;
     const activityAt = new Date();
