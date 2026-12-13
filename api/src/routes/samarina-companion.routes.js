@@ -403,7 +403,7 @@ router.get('/catalogue', async (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 120);
     const filter = { ...branchFilter(c.branchId), ...licenseFilter(c.session.license) };
     if (q) {
-      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\router.use(companionAuth);');
+      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, character => '\\' + character);
       const rx = new RegExp(safe, 'i');
       filter.$or = [
         { name: rx }, { barcode_id: rx }, { barcode: rx }, { itemid: rx },
