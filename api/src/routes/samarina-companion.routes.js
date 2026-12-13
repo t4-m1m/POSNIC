@@ -410,6 +410,7 @@ router.get('/catalogue', async (req, res) => {
         { sku: rx }, { sku_id: rx }, { variant_value: rx }, { variantValue: rx }
       ];
     }
+    const total = await req.db.collection('items').countDocuments(filter);
     const rows = await req.db.collection('items').find(filter, {
       projection: {
         name: 1, barcode_id: 1, barcode: 1, itemid: 1, sku: 1, sku_id: 1,
@@ -422,6 +423,7 @@ router.get('/catalogue', async (req, res) => {
       }
     }).sort({ updated_date: -1, name: 1 }).limit(q ? 80 : 60).toArray();
     return res.set('Cache-Control', 'no-store').json({
+      total,
       rows: rows.map(row => ({
         id: sid(row._id), name: row.name || 'Article',
         barcode: row.barcode_id || row.barcode || '',
