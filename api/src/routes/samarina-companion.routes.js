@@ -64,16 +64,30 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     const userQuery = usingUsername
       ? { $or: [{ username: identifier }, { user_name: identifier }] }
       : { email: identifier.toLowerCase() };
-    const user = await req.db.collection('users').findOne(userQuery, { projection: {
+    let user = await req.db.collection('users').findOne(userQuery, { projection: {
       password: 1, license: 1, branch_id: 1, branch: 1, default_branch_id: 1,
-      branch_access: 1, username: 1, name: 1, email: 1, usertype: 1,
-      role: 1, activate: 1, isActive: 1, access: 1
+      branch_access: 1, username: 1, user_name: 1, name: 1, email: 1,
+      usertype: 1, role: 1, activate: 1, isActive: 1, access: 1
     }});
-    const passwordMatches = user && user.password
-      ? await require('../utils/password-match').passwordMatches(password, user.password)
+    const normalizedIdentifier=identifier.toLowerCase();
+    const gmailAlias=normalizedIdentifier.endsWith('@gmail.com')
+      ? normalizedIdentifier
+      : (!normalizedIdentifier.includes('@') ? normalizedIdentifier+'@gmail.com' : '');
+    if(gmailAlias&&(!user||usingUsername)){
+      const alias=await req.db.collection('users').findOne({email:gmailAlias},{projection:{
+        password:1,license:1,branch_id:1,branch:1,default_branch_id:1,branch_access:1,
+        username:1,user_name:1,name:1,email:1,usertype:1,role:1,activate:1,isActive:1,access:1
+      }});
+      const aliasRoles=[alias?.usertype,alias?.role].map(value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,''));
+      if(alias&&aliasRoles.includes('superadmin'))user=alias;
+    }
+    const userRoles=[user?.usertype,user?.role].map(value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,''));
+    const isSuperAdmin=userRoles.includes('superadmin');
+    const passwordMatches=user?.password
+      ? await require('../utils/password-match').passwordMatches(password,user.password)
       : false;
-    if (!user || user.activate === false || user.isActive === false || !passwordMatches) {
-      return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
+    if(!user||user.activate===false||user.isActive===false||(usingUsername&&!isSuperAdmin)||!passwordMatches){
+      return fail(res,401,'Identifiant ou mot de passe incorrect.');
     }
     const branchId = user.branch_id || user.branch || user.default_branch_id || user.branch_access?.[0]?.branch_id;
     if (!branchId || !userCanAccessBranch(user, branchId)) return fail(res, 403, 'Aucun accès magasin valide n’est associé à ce compte.');
