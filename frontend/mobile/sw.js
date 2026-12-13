@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='samarina-companion-shell-v6';
+const CACHE='samarina-companion-shell-v7';
 const SCANNER_CACHE='samarina-companion-scanner-v1';
 const SHELL=['/mobile/','/mobile/index.html','/mobile/login.html','/mobile/mobile.css','/mobile/login.css','/mobile/app.js','/mobile/login.js','/mobile/manifest.webmanifest','/mobile/icon.svg'];
 const SCANNER='https://unpkg.com/@zxing/browser@0.1.5';
