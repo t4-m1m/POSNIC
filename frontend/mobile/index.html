@@ -13,8 +13,15 @@
 
 <main id="workspace">
 <section class="welcome"><div><span class="eyebrow">ESPACE MAGASIN</span><h1 id="hello">Bonjour</h1><p id="branch">Votre magasin</p></div><div class="connection-actions"><span class="live"><i></i> <span id="live-text">Connexion…</span></span><button id="connection-retry" class="secondary" type="button" hidden>Réessayer</button></div></section><p id="connection-error" class="connection-error" role="status" hidden></p>
-<nav class="tabs" aria-label="Navigation principale">
-<button class="tab active" data-tab="catalogue"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span><span>Catalogue</span></button><button class="tab scanner-tab" id="tab-scanner" data-tab="scanner"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v4H4zM16 4h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z"/><path d="M10 4v4M14 4v4M4 10h4M4 14h4M16 10h4M16 14h4M10 16v4M14 16v4"/></svg></span><span>Scanner</span></button><button class="tab" data-tab="basket"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h8"/></svg></span><span>Panier PC</span><span id="basket-badge" class="basket-badge" hidden>0</span></button><button class="tab owner-only" data-tab="dashboard" hidden><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/></svg></span><span>Rapports</span></button>
+<nav class="mobile-nav" aria-label="Navigation principale">
+<button class="tab active" data-tab="catalogue"><span class="nav-icon">⌕</span><span>Catalogue</span></button>
+<button class="tab" data-tab="scanner" data-scan-target="catalogue"><span class="nav-icon">▦</span><span>Scanner</span></button>
+<button class="tab" data-tab="labels"><span class="nav-icon">▤</span><span>Étiquettes</span></button>
+<button class="tab" data-tab="cabins"><span class="nav-icon">▣</span><span>Cabines</span></button>
+<button class="tab admin-only" data-tab="dashboard" hidden><span class="nav-icon">⌁</span><span>Dashboard</span></button>
+<button class="tab admin-only" data-tab="items" hidden><span class="nav-icon">＋</span><span>Produits</span></button>
+<button class="tab admin-only" data-tab="closure" hidden><span class="nav-icon">◫</span><span>Clôture</span></button>
+<button class="tab admin-only" data-tab="tickets" hidden><span class="nav-icon">▧</span><span>Tickets</span></button>
 </nav>
 <section id="page-scanner" class="page"><div class="heading"><div><h2>Scanner les articles</h2><p>Gardez le viseur ouvert pour enchaîner les scans.</p></div></div><button id="scan-fullscreen" class="primary full" type="button">Ouvrir le scanner</button><form id="scanner-manual-form" class="search"><input id="scanner-manual-code" placeholder="Saisir un code-barres" autocomplete="off"><button class="secondary">Valider</button></form><p id="scanner-page-status" class="status"></p></section>
 <section id="page-catalogue" class="page active">
@@ -23,7 +30,7 @@
 <div class="actions"><button class="secondary" id="scan-catalogue">Scanner un code-barres</button><button class="secondary" id="refresh">Actualiser</button></div>
 <div id="catalogue-results" class="results empty">Le catalogue du magasin s’affichera ici.</div>
 </section>
-<section id="page-basket" class="page"><div class="heading"><div><h2>Mon panier</h2><p>Les articles scannés sont ajoutés directement ici.</p></div><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h8"/></svg></span></div><form id="basket-form" class="search"><input id="basket-code" placeholder="Code-barres ou référence" autocomplete="off" required><button class="primary">Ajouter</button></form><div class="actions"><button class="secondary" id="scan-basket">Scanner et ajouter</button><button class="secondary" id="clear-basket">Vider le panier</button></div><label class="check direct-send"><input id="direct-send-scan" type="checkbox"> Envoi direct au scan</label><button id="push-basket-pc" class="primary full" type="button">Ajouter au panier PC</button><p id="push-basket-status" class="status" role="status"></p><div id="basket-items" class="results empty">Scannez un article pour commencer.</div><div class="basket-summary"><span id="basket-count">0 article</span><strong id="basket-total">0 DA</strong></div><p id="basket-status" class="status"></p></section>
+<section id="page-basket" class="page" hidden><div class="heading"><div><h2>Mon panier</h2><p>Les articles scannés sont ajoutés directement ici.</p></div><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h8"/></svg></span></div><form id="basket-form" class="search"><input id="basket-code" placeholder="Code-barres ou référence" autocomplete="off" required><button class="primary">Ajouter</button></form><div class="actions"><button class="secondary" id="scan-basket">Scanner et ajouter</button><button class="secondary" id="clear-basket">Vider le panier</button></div><label class="check direct-send"><input id="direct-send-scan" type="checkbox"> Envoi direct au scan</label><button id="push-basket-pc" class="primary full" type="button">Ajouter au panier PC</button><p id="push-basket-status" class="status" role="status"></p><div id="basket-items" class="results empty">Scannez un article pour commencer.</div><div class="basket-summary"><span id="basket-count">0 article</span><strong id="basket-total">0 DA</strong></div><p id="basket-status" class="status"></p></section>
 <section id="page-items" class="page">
 <div class="heading"><div><h2>Gestion des articles</h2><p>Créer un article ou modifier sa fiche et sa photo.</p></div><span class="glyph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="m16.5 3.5 4 4L8 20l-5 1 1-5z"/></svg></span></div>
 <button id="new-item" class="primary">＋ Nouvel article</button>
@@ -80,7 +87,7 @@
 <form id="manage-search-form" class="search"><input id="manage-search" placeholder="Rechercher un article à modifier"><button class="secondary">Rechercher</button></form>
 <div id="manage-results" class="results empty">Recherchez un article pour le modifier.</div>
 </section>
-<section id="page-expense" class="page">
+<section id="page-expense" class="page" hidden>
 <div class="heading"><div><h2>Dépenses & reçus photo</h2><p>Enregistrez une sortie de caisse en quelques secondes.</p></div></div>
 <form id="quick-expense-form" class="form-card">
 <label>Montant (DA) *<input id="expense-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="0"></label>
@@ -97,6 +104,29 @@
 <div class="daily-report"><h3>Articles les plus vendus</h3><div id="report-top-items" class="daily-list">Chargement…</div></div>
 <div class="daily-report"><h3>Tickets de vente</h3><div id="report-tickets" class="daily-list">Chargement…</div><div id="ticket-details" class="ticket-details" hidden></div></div>
 <p id="dashboard-error" class="error"></p>
+</section>
+<section id="page-labels" class="page">
+<div class="section-intro"><span class="eyebrow">ÉTIQUETAGE MAGASIN</span><h2>Impression d’étiquettes</h2><p>Sélectionnez les articles ou scannez plusieurs codes. Le PC utilise votre modèle d’étiquette et votre imprimante habituels.</p></div>
+<div class="label-toolbar"><form id="label-search-form" class="search"><input id="label-search" placeholder="Nom, SKU ou code-barres" autocomplete="off"><button class="primary">Rechercher</button></form><button id="label-scan" class="secondary" type="button">Scanner en continu</button></div>
+<div id="label-selected-count" class="selection-summary">0 article sélectionné</div><div id="label-results" class="results empty">Recherchez un article ou utilisez le scanner.</div>
+<div class="label-sticky"><label>Copies par article<input id="label-copies" type="number" min="1" max="999" value="1" inputmode="numeric"></label><button id="label-print-selected" class="primary" type="button" disabled>Envoyer à l’imprimante du PC</button></div>
+<div id="label-queue" class="queue-panel"><b>File d’impression</b><p>Les demandes apparaîtront ici.</p></div>
+</section>
+<section id="page-cabins" class="page">
+<div class="section-intro"><span class="eyebrow">SUIVI EN MAGASIN</span><h2>Salles d’essayage</h2><p>Quatre cabines synchronisées avec le magasin. Les articles en cabine ne modifient jamais le stock.</p></div>
+<div id="cabin-grid" class="cabin-grid"></div>
+<div class="cabin-actions"><form id="cabin-scan-form" class="search"><input id="cabin-code" placeholder="Scanner ou saisir un code article" autocomplete="off"><button class="primary">Ajouter</button></form><button id="cabin-camera" class="secondary" type="button">Ouvrir le scanner</button></div>
+<div id="cabin-status" class="status" aria-live="polite"></div>
+</section>
+<section id="page-closure" class="page admin-only" hidden>
+<div class="section-intro"><span class="eyebrow">ADMINISTRATION · LECTURE SEULE</span><h2>Clôture & mouvements</h2><p>Chiffres calculés par le rapport POS existant. Aucune clôture n’est créée ou modifiée depuis le téléphone.</p></div>
+<div class="report-filters"><select id="closure-period"><option value="today">Aujourd’hui</option><option value="yesterday">Hier</option><option value="7">7 jours</option><option value="30">30 jours</option><option value="month">Ce mois</option><option value="custom">Dates personnalisées</option></select><input id="closure-start" type="date" hidden><input id="closure-end" type="date" hidden><button id="closure-refresh" class="secondary" type="button">Actualiser</button></div>
+<div id="closure-metrics" class="metrics"></div><div class="daily-report"><h3>Détail des encaissements</h3><div id="closure-payments" class="daily-list"></div></div><div class="daily-report"><h3>Mouvements & charges</h3><div id="closure-movements" class="daily-list"></div><p id="closure-error" class="error"></p></div>
+</section>
+<section id="page-tickets" class="page admin-only" hidden>
+<div class="section-intro"><span class="eyebrow">ADMINISTRATION</span><h2>Historique des tickets</h2><p>Recherche par période, consultation des lignes et paiements. Les tickets restent gérés par la caisse.</p></div>
+<div class="report-filters"><input id="ticket-start" type="date"><input id="ticket-end" type="date"><button id="ticket-refresh" class="secondary" type="button">Rechercher</button></div>
+<div id="ticket-history" class="daily-list"></div><div id="ticket-history-detail" class="ticket-details" hidden></div>
 </section>
 <section id="page-owner" class="page owner-only" hidden>
 <div class="heading"><div><h2>Rapport Z WhatsApp</h2><p>Envoyez le récapitulatif de fermeture au propriétaire.</p></div></div>
