@@ -57,63 +57,83 @@ async function findBranch(req, branchId) {
 
 /* Direct companion sign-in: authenticate against the same POS user record,
    then issue a revocable, device-scoped companion session. */
+/* Companion credentials intentionally mirror UsersController.legacyVerifyLogin:
+   same User model, identifier aliases, bcrypt formats, activation and branch rules.
+   Do not add companion-only username restrictions; the desktop accepts usernames
+   for employees as well as administrators. */
 router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, async (req, res) => {
   try {
     const identifier = String(req.body?.identifier || req.body?.email || req.body?.username || '').trim();
     const password = req.body?.password;
     const deviceId = String(req.body?.deviceId || ('web-' + crypto.randomBytes(18).toString('hex'))).trim().slice(0, 100);
-    if (!identifier || typeof password !== 'string' || !password) return fail(res, 400, 'Saisissez votre identifiant et votre mot de passe.');
-    const usingUsername = !identifier.includes('@');
-    const normalizedIdentifier = identifier.toLowerCase();
-    // Use the exact Mongoose User model and password method used by the desktop
-    // POS login. This preserves the active-user filter, tenant-aware connection,
-    // hidden password selection and the canonical till password encoding.
+    if (!identifier || identifier.length < 3 || identifier.length > 250 || typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: { code: 'MISSING_CREDENTIALS', message: 'Saisissez votre identifiant et votre mot de passe.' } });
+    }
+
     const User = require('../models/user.model');
-    const userQuery = usingUsername
-      ? { $or: [{ username: identifier }, { user_name: identifier }] }
-      : { email: normalizedIdentifier };
-    let user = await User.findOne(userQuery)
-      .select('+password +license +isActive +branch_access')
-      .exec();
+    const loginId = identifier;
+    let user = await User.findOne({
+      $or: [
+        { email: loginId }, { email: loginId.toLowerCase() },
+        { username: loginId }, { username: loginId.toLowerCase() },
+        { user_name: loginId }
+      ]
+    }).select('+password +license +branch_access +activate +isActive +username +user_name +email +usertype +role +is_super_admin +authVersion +passwordChangedAt').lean();
 
-    // Keep the same Super Admin Gmail-local-part alias behavior as POS login.
-    const gmailAlias = normalizedIdentifier.endsWith('@gmail.com')
-      ? normalizedIdentifier
-      : (!normalizedIdentifier.includes('@') ? normalizedIdentifier + '@gmail.com' : '');
-    if (gmailAlias && (!user || usingUsername)) {
-      const alias = await User.findOne({ email: gmailAlias })
-        .select('+password +license +isActive +branch_access')
-        .exec();
-      const aliasRoles = [alias?.usertype, alias?.role]
-        .map(value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
-      if (alias && aliasRoles.includes('superadmin')) user = alias;
+    // Same Super Admin local-part alias accepted by the desktop POS. The alias
+    // may use any email domain; it is never used to authenticate a staff member.
+    if (!loginId.includes('@') && /^[a-z0-9._+-]+$/i.test(loginId)) {
+      const escapedLocalPart = loginId.replace(/[.+]/g, char => '\\' + char);
+      const candidate = await User.findOne({
+        $and: [
+          { email: new RegExp('^' + escapedLocalPart + '@[^@]+$', 'i') },
+          { $or: [{ usertype: 'super_admin' }, { role: 'super_admin' }] }
+        ]
+      }).select('+password +license +branch_access +activate +isActive +username +user_name +email +usertype +role +is_super_admin +authVersion +passwordChangedAt').lean();
+      const roles = [candidate?.usertype, candidate?.role].map(value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+      if (candidate && (roles.includes('superadmin') || candidate.is_super_admin === true)) user = candidate;
     }
 
-    const userRoles = [user?.usertype, user?.role]
-      .map(value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
-    const isSuperAdmin = userRoles.includes('superadmin');
     const passwordMatches = user?.password
-      ? await user.correctPassword(password, user.password)
+      ? await require('../utils/password-match').passwordMatches(password, user.password)
       : false;
-    if (!user || user.activate === false || user.isActive === false ||
-        (usingUsername && !isSuperAdmin) || !passwordMatches) {
-      return fail(res, 401, 'Identifiant ou mot de passe incorrect.');
+    if (!user || !passwordMatches) {
+      return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Identifiant ou mot de passe incorrect.' } });
     }
-    const branchId = user.branch_id || user.branch || user.default_branch_id || user.branch_access?.[0]?.branch_id;
-    if (!branchId || !userCanAccessBranch(user, branchId)) return fail(res, 403, 'Aucun accès magasin valide n’est associé à ce compte.');
-    const branch = await req.db.collection('branches').findOne({ _id: oid(branchId) || branchId });
-    if (!branch) return fail(res, 403, 'Magasin introuvable ou accès retiré.');
+    if (user.activate !== true || user.isActive === false) {
+      return res.status(403).json({ error: { code: 'ACCOUNT_INACTIVE', message: 'Ce compte est désactivé. Contactez l’administrateur du magasin.' } });
+    }
+
+    // Desktop login chooses the last valid branch in branch_access and verifies
+    // that branch against the user's license. Companion follows the same rule.
+    const branchAccess = Array.isArray(user.branch_access) ? user.branch_access : [];
+    const allowedBranchIds = branchAccess.map(entry => entry?.branch_id).filter(Boolean);
+    if (!allowedBranchIds.length) {
+      return res.status(403).json({ error: { code: 'NO_BRANCH_ACCESS', message: 'Aucun magasin n’est associé à ce compte. Vérifiez ses accès dans SamarinaPOS.' } });
+    }
+    const branchId = allowedBranchIds[allowedBranchIds.length - 1];
+    const branchQuery = { _id: oid(branchId) || branchId };
+    if (user.license) branchQuery.license = oid(user.license) || user.license;
+    const branch = await req.db.collection('branches').findOne(branchQuery);
+    if (!branch) {
+      return res.status(403).json({ error: { code: 'BRANCH_NOT_FOUND', message: 'Le magasin associé à ce compte est introuvable ou son accès a été retiré.' } });
+    }
+
     const token = crypto.randomBytes(36).toString('base64url');
-    const now = new Date(), expiresAt = new Date(now.getTime() + 30 * 86400000);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 30 * 86400000);
     const license = user.license || branch.license || null;
     await req.db.collection('samarina_companion_sessions').insertOne({
       tokenHash: hash(token), userId: user._id, branchId: branch._id,
-      license: oid(license) || license, deviceId, authVersion: Number(user.authVersion||0), passwordChangedAt: user.passwordChangedAt||null, createdAt: now, lastSeenAt: now,
-      expiresAt, revokedAt: null, authMethod: 'pos-credentials'
+      license: oid(license) || license, deviceId,
+      authVersion: Number(user.authVersion || 0),
+      passwordChangedAt: user.passwordChangedAt || null,
+      createdAt: now, lastSeenAt: now, expiresAt, revokedAt: null,
+      authMethod: 'pos-credentials'
     });
     setCompanionCookie(res, req, token, 30 * 86400);
     return res.json({ ok: true, expiresAt, profile: {
-      staffName: user.username || user.name || user.email || 'Équipe',
+      staffName: user.username || user.user_name || user.name || user.email || 'Équipe',
       branchName: branch.branch_name || branch.name || 'Magasin',
       branchId: sid(branch._id), currency: branch.currency || 'DA',
       role: String(user.usertype || user.role || 'staff').toLowerCase(),
@@ -121,39 +141,56 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
     }});
   } catch (error) {
     console.error('[Samarina Companion] credential sign-in failed:', error);
-    return fail(res, 500, 'Connexion impossible pour le moment. Réessayez.');
+    return res.status(500).json({ error: { code: 'LOGIN_SERVER_ERROR', message: 'Le serveur a rencontré une erreur pendant la connexion. Consultez le journal SamarinaPOS.' } });
   }
 });
 
-/* Independent one-time Samarina pairing. No Mobile POS pair-code collection,
-   token signer, feature switch or mobile-pos route is used. */
+/* QR pairing is a separate, one-use sign-in method. The QR link carries the
+   short-lived code in its URL fragment; the login page exchanges it here. */
 router.post('/pair', async (req, res) => {
   try {
-    const code = String(req.body?.code || '').replace(/[\s-]/g, '').toUpperCase();
+    const code = String(req.body?.code || '').replace(/[\\s-]/g, '').toUpperCase();
     const deviceId = String(req.body?.deviceId || '').trim();
-    if (!/^[A-F0-9]{12}$/.test(code) || !/^[A-Za-z0-9_-]{12,100}$/.test(deviceId)) return fail(res, 400, 'Code ou identifiant de téléphone invalide.');
-    const result = await req.db.collection('samarina_companion_pair_codes').findOneAndDelete({ _id: hash(code), expiresAt: { $gt: new Date() } });
+    if (!/^[A-F0-9]{12}$/.test(code) || !/^[A-Za-z0-9_-]{12,100}$/.test(deviceId)) {
+      return res.status(400).json({ error: { code: 'INVALID_PAIRING_CODE', message: 'Code QR ou identifiant de téléphone invalide.' } });
+    }
+    const grants = req.db.collection('samarina_companion_pair_codes');
+    const result = await grants.findOneAndDelete({ _id: hash(code), expiresAt: { $gt: new Date() } });
     const grant = result?.value || result;
-    if (!grant?.userId || !grant?.branchId) return fail(res, 401, 'Code expiré ou déjà utilisé. Générez un nouveau QR code sur le PC.');
-    const user = await req.db.collection('users').findOne({ _id: grant.userId, activate: true });
-    const branch = await req.db.collection('branches').findOne({ _id: grant.branchId });
-    if (!user || !branch || (grant.license && sid(user.license) !== sid(grant.license)) || !userCanAccessBranch(user, grant.branchId)) return fail(res, 403, 'Ce compte ou ce magasin n’est plus autorisé.');
+    if (!grant?.userId || !grant?.branchId) {
+      return res.status(401).json({ error: { code: 'PAIRING_EXPIRED', message: 'Ce QR code a expiré ou a déjà été utilisé. Générez-en un nouveau sur le PC.' } });
+    }
+    const [user, branch] = await Promise.all([
+      req.db.collection('users').findOne({ _id: grant.userId }),
+      req.db.collection('branches').findOne({ _id: grant.branchId })
+    ]);
+    if (!user || user.activate !== true || user.isActive === false || !branch ||
+        (grant.license && sid(user.license) !== sid(grant.license)) ||
+        !userCanAccessBranch(user, grant.branchId)) {
+      return res.status(403).json({ error: { code: 'PAIRING_ACCESS_REVOKED', message: 'Le compte ou l’accès à ce magasin n’est plus autorisé.' } });
+    }
     const token = crypto.randomBytes(36).toString('base64url');
-    const expiresAt = new Date(Date.now() + 30 * 86400000);
-    setCompanionCookie(res, req, token, 30 * 86400);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 30 * 86400000);
     await req.db.collection('samarina_companion_sessions').insertOne({
       tokenHash: hash(token), userId: user._id, branchId: grant.branchId,
       license: grant.license || user.license || branch.license || null,
-      deviceId, createdAt: new Date(), lastSeenAt: new Date(), expiresAt, revokedAt: null
+      deviceId, authVersion: Number(user.authVersion || 0),
+      passwordChangedAt: user.passwordChangedAt || null,
+      authMethod: 'desktop-qr-pairing',
+      createdAt: now, lastSeenAt: now, expiresAt, revokedAt: null
     });
-    return res.json({ token, expiresAt, profile: {
-      staffName: user.username || user.name || 'Équipe',
+    setCompanionCookie(res, req, token, 30 * 86400);
+    return res.json({ ok: true, token, expiresAt, profile: {
+      staffName: user.username || user.user_name || user.name || user.email || 'Équipe',
       branchName: branch.branch_name || branch.name || 'Magasin',
-      branchId: sid(branch._id), currency: branch.currency || 'DA'
+      branchId: sid(branch._id), currency: branch.currency || 'DA',
+      role: String(user.usertype || user.role || 'staff').toLowerCase(),
+      isOwner: ownerAllowed(user)
     }});
   } catch (error) {
-    console.error('[Samarina Companion] pairing failed:', error);
-    return fail(res, 500, 'Impossible de connecter ce téléphone. Réessayez.');
+    console.error('[Samarina Companion] QR pairing failed:', error);
+    return res.status(500).json({ error: { code: 'PAIRING_SERVER_ERROR', message: 'Le serveur n’a pas pu terminer le jumelage. Consultez le journal SamarinaPOS.' } });
   }
 });
 
