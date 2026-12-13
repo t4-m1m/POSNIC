@@ -695,7 +695,7 @@ router.post('/fitting-rooms/events',async(req,res)=>{
         sku:item?(item.barcode_id||item.itemid||sid(item._id)):'',
         name:item?(item.name||'Article'):'',variant:item?[item.variant_axis,item.variant_value].filter(Boolean).join(' / '):'',
         timestamp:now,outcome:eventType==='cabin_sold'?'sold':eventType==='cabin_rejected'?'rejected':null,
-        rejectReason:eventType==='cabin_rejected'?'Refus depuis compagnon':'',createdAt:now,source:'mobile-companion'
+        rejectReason:eventType==='cabin_rejected'?String(req.body?.rejectReason||'Refus depuis compagnon').slice(0,160):'',createdAt:now,source:'mobile-companion'
       }},{upsert:true}
     );
     return res.json({ok:true,accepted:true});
