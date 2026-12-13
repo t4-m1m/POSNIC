@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='samarina-companion-shell-v21';
+const CACHE='samarina-companion-shell-v22';
 const SCANNER_CACHE='samarina-companion-scanner-v3';
 const SHELL=['/mobile/','/mobile/index.html','/mobile/login.html','/mobile/mobile.css','/mobile/login.css','/mobile/app.js','/mobile/login.js','/mobile/manifest.webmanifest','/mobile/icon.svg'];
 const EXTERNAL_LIBRARIES=['https://unpkg.com/@zxing/browser@0.1.5','https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js'];
