@@ -309,7 +309,7 @@ class GoogleDriveBackup {
 
   async _uploadFile(filePath, name, parentId, token) {
     const stat = fs.statSync(filePath);
-    const mime = name.endsWith('.gz') ? 'application/gzip' : 'application/json';
+    const mime = name.endsWith('.enc') ? 'application/octet-stream' : name.endsWith('.gz') ? 'application/gzip' : 'application/json';
     const metadata = { name, parents: [parentId] };
     const init = await fetch(UPLOAD_API + '/files?uploadType=resumable&fields=id,name,size,createdTime', {
       method: 'POST',
