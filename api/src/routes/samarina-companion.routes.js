@@ -28,6 +28,8 @@ async function recordCompanionEvent(req, event) {
       deviceId: String(event.deviceId || '').slice(0, 100),
       branchId: event.branchId || null,
       authMethod: String(event.authMethod || '').slice(0, 60),
+      action: String(event.action || '').slice(0, 180),
+      httpStatus: Number(event.httpStatus || 0),
       ipAddress: String(req.ip || req.socket?.remoteAddress || '').slice(0, 64),
       userAgent: String(req.headers['user-agent'] || '').slice(0, 300),
       createdAt: new Date(),
@@ -120,7 +122,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
       ? await require('../utils/password-match').passwordMatches(password, user.password)
       : false;
     if (!user || !passwordMatches) {
-      await recordCompanionEvent(req, { event: 'login_failed', account: identifier, deviceId, status: 'failed' });
+      await recordCompanionEvent(req, { event: 'login_failed', account: identifier, deviceId, branchId: user?.branch_access?.[user.branch_access.length - 1]?.branch_id || user?.branch_id || null, status: 'failed' });
       return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Identifiant ou mot de passe incorrect.' } });
     }
     if (user.activate !== true || user.isActive === false) {
@@ -507,6 +509,30 @@ router.post('/desktop/print-jobs/:id/ack', protect, async (req, res) => {
 });
 
 router.use(companionAuth);
+/* Record Companion-side changes without logging request bodies, passwords, tokens,
+   search queries, or customer data. This covers remote edits, basket commands,
+   print jobs, receiving and fitting-room actions. */
+router.use((req, res, next) => {
+  const method = String(req.method || '').toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ||
+      ['/heartbeat', '/logout'].includes(String(req.path || ''))) return next();
+  res.once('finish', () => {
+    const companion = req.companion || {};
+    const route = String(req.route?.path || req.path || '').slice(0, 120);
+    recordCompanionEvent(req, {
+      event: 'action',
+      action: method + ' ' + route,
+      status: res.statusCode >= 400 ? 'failed' : 'success',
+      httpStatus: res.statusCode,
+      userId: companion.user?._id,
+      userName: companion.user?.username || companion.user?.user_name || companion.user?.name,
+      deviceId: companion.session?.deviceId,
+      branchId: companion.branchId,
+      authMethod: companion.session?.authMethod,
+    });
+  });
+  next();
+});
 /* New mobile app data endpoints. All reads and writes remain branch/license scoped. */
 router.get('/customers', async (req, res) => {
   try {
