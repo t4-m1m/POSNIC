@@ -48,6 +48,7 @@ const stockLogsRoutes = require('./stock-logs.routes');
 const stockReportRoutes = require('./stock-report.routes');
 const versementsRoutes = require('./versements.routes');
 const suppliersRoutes = require('./suppliers.routes');
+const supplierIntelligenceRoutes = require('./supplier-intelligence.routes');
 const usersRoutes = require('./users.routes'); // Updated from userRoutes
 const recoveryRoutes = require('./recovery.routes');
 const variantsRoutes = require('./variants.routes');
@@ -131,6 +132,7 @@ router.use('/stock-report', stockReportRoutes);
 router.use('/versements', versementsRoutes);
 router.use('/stock-logs', stockLogsRoutes); // Changed from stocklogs to stock-logs
 router.use('/stocklogs', stockLogsRoutes); // Legacy path support
+router.use('/suppliers/intelligence', supplierIntelligenceRoutes);
 router.use('/suppliers', suppliersRoutes);
 router.use('/users/recovery', recoveryRoutes);
 router.use('/users', usersRoutes);
