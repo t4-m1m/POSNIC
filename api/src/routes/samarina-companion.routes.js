@@ -562,6 +562,48 @@ router.post('/basket/push', async (req, res) => {
     return fail(res, 500, 'Impossible de transmettre la sélection au PC.');
   }
 });
+router.post('/print-jobs/bulk', async (req, res) => {
+  try {
+    const c = req.companion;
+    const batchId = String(req.body?.batchId || '').trim();
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!/^[A-Za-z0-9_-]{12,100}$/.test(batchId) || !rawItems.length || rawItems.length > 200)
+      return fail(res, 400, 'Sélection d’impression invalide.');
+    const items = [...new Map(rawItems.map(row => [sid(oid(row?.itemId)), {
+      itemId: oid(row?.itemId),
+      copies: Math.max(1, Math.min(999, Number(row?.copies) || 1))
+    }]).filter(([id, row]) => !!row.itemId))].map(([id, row]) => row);
+    if (!items.length || items.length !== new Set(rawItems.map(row => sid(oid(row?.itemId))).filter(Boolean)).size)
+      return fail(res, 400, 'Un ou plusieurs articles sont invalides.');
+    const ids = items.map(row => row.itemId);
+    const found = await req.db.collection('items').find({
+      _id: { $in: ids }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
+    }, { projection: { _id: 1 } }).toArray();
+    if (found.length !== ids.length) return fail(res, 404, 'Un ou plusieurs articles sont introuvables dans ce magasin.');
+    const jobs = req.db.collection('samarina_companion_print_jobs');
+    await jobs.createIndex({ deviceId: 1, batchId: 1, itemId: 1 }, {
+      unique: true, partialFilterExpression: { batchId: { $type: 'string' } }
+    });
+    const now = new Date();
+    try {
+      await jobs.insertMany(items.map(row => ({
+        itemId: row.itemId, copies: row.copies, batchId,
+        branchId: oid(c.branchId) || c.branchId,
+        license: oid(c.session.license) || c.session.license,
+        deviceId: c.session.deviceId, staffId: c.user._id,
+        state: 'pending', createdAt: now, expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000)
+      })), { ordered: false });
+    } catch (error) {
+      if (error?.code !== 11000 && !error?.writeErrors?.some(writeError => writeError.code === 11000)) throw error;
+    }
+    const accepted = await jobs.countDocuments({ deviceId: c.session.deviceId, batchId, itemId: { $in: ids } });
+    if (accepted !== ids.length) return fail(res, 503, 'Sélection partiellement transmise. Réessayez sans changer la sélection.');
+    return res.status(202).json({ ok: true, count: accepted, batchId, message: 'Sélection envoyée à la file d’impression du PC.' });
+  } catch (error) {
+    console.error('[Samarina Companion] bulk print jobs failed:', error);
+    return fail(res, 500, 'Impossible d’ajouter la sélection à la file d’impression.');
+  }
+});
 router.post('/print-jobs', async (req, res) => {
   try {
     const c = req.companion, itemId = oid(req.body?.itemId);
