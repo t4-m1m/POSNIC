@@ -46,6 +46,7 @@ test('recovery key is generated, encrypted on disk and can be imported on anothe
   const second = fixture(t);
   assert.throws(() => second.manager.setAutoUpload(true), /Clé de récupération absente/);
   assert.equal(second.manager.importRecoveryKey(generated.recoveryKey).success, true);
+  second.manager._writeToken({ refresh_token: 'unit-test-refresh-token' });
   assert.equal(second.manager.setAutoUpload(true).autoUpload, true);
   assert.equal(second.manager.isAutoUploadEnabled(), true);
   assert.throws(() => second.manager.importRecoveryKey('not-a-key'), /Clé de récupération invalide/);
@@ -55,6 +56,7 @@ test('disconnect revokes local Google token and disables automatic cloud upload'
   const { userDataPath, manager } = fixture(t);
   manager.configure({ clientId: '123.apps.googleusercontent.com', clientSecret: 'secret' });
   manager.getRecoveryKey();
+  manager._writeToken({ refresh_token: 'unit-test-refresh-token' });
   manager.setAutoUpload(true);
   fs.writeFileSync(path.join(userDataPath, 'google-drive-token.enc'), 'encrypted-token');
   assert.equal(manager.disconnect().connected, false);
