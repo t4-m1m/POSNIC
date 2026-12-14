@@ -204,14 +204,15 @@ router.get('/setup/status', protect, async (req, res) => {
   const branch = await findBranch(req, branchId);
   if (!branch) return fail(res, 404, 'Magasin introuvable.');
   const connectedPhones = await req.db.collection('samarina_companion_sessions').countDocuments({ branchId: oid(branchId) || branchId, expiresAt: { $gt: new Date() }, lastSeenAt: { $gt: new Date(Date.now() - 90000) }, revokedAt: null });
-  return res.set('Cache-Control', 'no-store').json({ branch: branch.branch_name || branch.name || 'Magasin', canPair: ownerAllowed(req.user), connectedPhones, remoteUrl: String(process.env.POSNIC_COMPANION_REMOTE_URL || '').trim() });
+  return res.set('Cache-Control', 'no-store').json({ branch: branch.branch_name || branch.name || 'Magasin', canPair: ownerAllowed(req.user), connectedPhones, remoteUrl: String(process.env.POSNIC_COMPANION_REMOTE_URL || '').trim(), canPair: true });
 });
 
 /* Desktop setup is protected by the ordinary POSNIC login, but issues its own
    one-use grants and opaque Samarina session tokens. */
 router.post('/setup/pairing-code', protect, async (req, res) => {
   try {
-    if (!ownerAllowed(req.user)) return fail(res, 403, 'Accès administrateur requis pour jumeler un téléphone.');
+    // Pair this exact authenticated POS user. Staff QR sessions remain staff-scoped;
+    // owner-only Companion routes continue to enforce ownerAllowed(req.companion.user).
     const branchId = activeBranchId(req);
     if (!branchId) return fail(res, 400, 'Sélectionnez d’abord un magasin dans POSNIC.');
     if (!requestCanAccessBranch(req, branchId)) return fail(res, 403, 'Accès à ce magasin refusé.');
