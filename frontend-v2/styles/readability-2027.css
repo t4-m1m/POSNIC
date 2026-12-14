@@ -1,0 +1,23 @@
+/* Readability pass · desktop-first minimums for 17–22 inch POS screens. */
+#app .shell{font-size:15px!important}
+#app .shell :is(.muted,.small,small,.helper-text,.form-hint,.field-hint,.subtle-text){font-size:max(12px,1em)!important;line-height:1.4!important}
+#app .shell :is(button,.btn,.field,input,select,textarea,.nav button,.rail-bottom button){font-size:max(14px,1em)!important;line-height:1.35!important}
+#app .shell :is(table,.data-table,.pi-table,.si-table,.fitting-analytics-table,.copilot-table){font-size:max(13px,1em)!important}
+#app .shell :is(th,td,.data-table th,.data-table td){font-size:max(13px,1em)!important;line-height:1.4!important}
+#app .shell :is(label,.form-field label,.field-label,.badge,.pill,.status-badge,kbd){font-size:max(12px,1em)!important;line-height:1.35!important}
+#app .shell :is(h1,.page-title){font-size:max(22px,1em)!important;line-height:1.2!important}
+#app .shell :is(h2,.section-title){font-size:max(18px,1em)!important;line-height:1.25!important}
+#app .shell :is(h3,.panel-title){font-size:max(16px,1em)!important;line-height:1.3!important}
+#app .shell .retail-modal,#app .shell .drawer{font-size:14px!important}
+#app .retail-modal :is(.pi-meta,.si-note,.pi-note,.pi-trend-col small,.pi-kpi span,.si-kpi span,.si-table,.pi-table,.pi-insight){font-size:12px!important;line-height:1.45!important}
+#app .retail-modal :is(.pi-kpi b,.si-kpi b){font-size:18px!important;line-height:1.25!important}
+#app .retail-modal :is(.pi-section h3,.si-section h3){font-size:15px!important}
+#app .retail-modal :is(.pi-table th,.pi-table td,.si-table th,.si-table td){font-size:13px!important;padding:9px 10px!important}
+#app .retail-modal :is(.pi-hero h2,.si-hero h2){font-size:21px!important}
+#app .shell :is(.fitting-room-search-copy strong,.fitting-room-row-copy b,.fitting-room-active-title strong){font-size:13px!important}
+#app .shell :is(.fitting-room-search-copy small,.fitting-room-row-copy small,.fitting-room-decision button,.fitting-room-reasons button,.fitting-analytics-filters button,.fitting-analytics-table td:first-child small){font-size:12px!important}
+#app .shell :is(.fitting-analytics-table,.fitting-analytics-table th,.fitting-analytics-table td){font-size:12px!important}
+#app .shell :is(.customer-select-copy strong,.customer-select-debt,.customer-select-action){font-size:13px!important}
+#app .shell :is(.customer-select-copy small,.customer-select-empty span){font-size:12px!important}
+@media(min-width:1200px){#app .shell{font-size:15px!important}}
+@media(max-width:850px){#app .shell :is(.muted,.small,small,.helper-text,.field-hint){font-size:max(12px,1em)!important}}

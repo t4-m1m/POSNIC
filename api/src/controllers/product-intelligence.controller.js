@@ -7,7 +7,7 @@ class ProductIntelligenceController extends BaseController{
  async get(req,res){
   try{
    if(req.user?.access?.item?.read===false)return this.error(res,'Accès refusé.',403);
-   const user=req.user||{},branch=req.tenantContext?.branchId||user.branch_id||user.branchId||BaseModel.currentBranch||null;
+   const user=req.user||{},rawBranch=req.tenantContext?.branchId||user.branch_id||user.branchId||BaseModel.currentBranch||null,branch=rawBranch&&ObjectId.isValid(String(rawBranch))?new ObjectId(String(rawBranch)):rawBranch;
    const allowed=user.branch_access;
    if(branch&&Array.isArray(allowed)&&allowed.length&&!allowed.some(entry=>String(entry.branch_id||entry._id||entry)===String(branch)))return this.error(res,'Accès refusé à cette boutique.',403);
    BaseModel.currentBranch=branch;

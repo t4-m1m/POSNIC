@@ -20,7 +20,7 @@ class ProductIntelligenceService {
   const variants=familyId?await db.collection('items').find(familyQuery).limit(300).toArray():[product];
   const rows=variants.length?variants:[product], ids=rows.map(x=>x._id).filter(Boolean), stringIds=ids.map(String);
   const barcodes=rows.map(x=>String(x.barcode_id||x.barcode||'')).filter(Boolean);
-  const query={license,items:{$elemMatch:{$or:[{item:{$in:[...ids,...stringIds]}},{item_id:{$in:stringIds}},...(barcodes.length?[{barcode_id:{$in:barcodes}}]:[])]}}};
+  const query={license,items:{$elemMatch:{$or:[{item:{$in:[...ids,...stringIds]}},{item_id:{$in:[...ids,...stringIds]}},...(barcodes.length?[{barcode_id:{$in:barcodes}},{item_barcode_id:{$in:barcodes}}]:[])]}}};
   if(BaseModel.currentBranch)query.branch_id=BaseModel.currentBranch;
   const sales=await db.collection('sales').find(query,{projection:{_id:1,sales_id:1,date:1,created_date:1,order_date:1,sale_process:1,customer_id:1,customer:1,items:1}}).sort({date:-1,created_date:-1}).limit(5000).toArray();
   const matches=line=>{const key=lineItemId(line);return stringIds.includes(key)||(line.barcode_id&&barcodes.includes(String(line.barcode_id)));};
