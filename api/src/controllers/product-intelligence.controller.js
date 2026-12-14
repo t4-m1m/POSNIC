@@ -1,4 +1,5 @@
 'use strict';
+const { ObjectId } = require('mongodb');
 const BaseController=require('./base.controller');
 const BaseModel=require('../models/base.model');
 const ProductIntelligenceService=require('../services/product-intelligence.service');
