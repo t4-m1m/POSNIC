@@ -34,8 +34,8 @@ class ProductIntelligenceService {
   const barcodes=rows.flatMap(x=>[x.barcode_id,x.barcode,x.itemid,x.sku]).map(x=>String(x||'').trim()).filter(Boolean);
   const itemRefs=ids.flatMap(x=>idValues(x));
   const lineMatches=[
-   {item:{$in:itemRefs}},{item_id:{$in:itemRefs}},{'item._id':{$in:itemRefs}},{'item_id._id':{$in:itemRefs}},
-   {itemId:{$in:itemRefs}},{product_id:{$in:itemRefs}},{'product._id':{$in:itemRefs}},
+   {item:{$in:itemRefs}},{item_id:{$in:itemRefs}},{'item._id':{$in:itemRefs}},{'item.id':{$in:itemRefs}},{'item_id._id':{$in:itemRefs}},{'item_id.id':{$in:itemRefs}},
+   {itemId:{$in:itemRefs}},{product_id:{$in:itemRefs}},{'product._id':{$in:itemRefs}},{'product.id':{$in:itemRefs}},
    ...(barcodes.length?[{barcode_id:{$in:barcodes}},{item_barcode_id:{$in:barcodes}},{barcode:{$in:barcodes}},{itemid:{$in:barcodes}}]:[])
   ];
   const query={items:{$elemMatch:{$or:lineMatches}}};
