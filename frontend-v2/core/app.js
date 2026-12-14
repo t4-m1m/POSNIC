@@ -2093,6 +2093,18 @@ root.addEventListener('submit',async e=>{
 });
 
 window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(modules.some(x=>x.id===id)){const targetTab=!isAdminUser()&&id==='clients'?1:0;if(!canAccessRoute(state.user,id,targetTab)){state.view='caisse';state.tab=0;location.hash='caisse';render();return;}if(id===state.view)return;cleanupNavigationOverlays();state.view=id;state.tab=targetTab;render();}});
+function showBootFailure(error){
+ console.error('[SamarinaPOS] Échec du démarrage:',error);
+ const host=document.querySelector('#app');
+ if(!host)return;
+ const panel=document.createElement('main');
+ panel.setAttribute('role','alert');
+ panel.style.cssText='min-height:100vh;display:grid;place-content:center;gap:14px;padding:28px;background:#F8FAFC;color:#0F172A;font:14px/1.5 system-ui,sans-serif';
+ const title=document.createElement('h1');title.textContent='SamarinaPOS n’a pas pu démarrer';title.style.cssText='margin:0;font-size:22px';
+ const detail=document.createElement('p');detail.textContent=String(error?.message||error||'Erreur inconnue');detail.style.cssText='max-width:680px;margin:0;padding:12px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere';
+ const retry=document.createElement('button');retry.type='button';retry.textContent='Recharger SamarinaPOS';retry.style.cssText='justify-self:start;padding:10px 16px;border:0;border-radius:7px;background:#2563EB;color:#fff;font-weight:700;cursor:pointer';retry.addEventListener('click',()=>window.location.reload());
+ panel.append(title,detail,retry);host.replaceChildren(panel);
+}
 boot().catch(showBootFailure);
 
 /* Single-item product photo finder: results are downloaded to the local POS uploads folder before they can be selected. */
