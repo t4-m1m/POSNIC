@@ -3929,8 +3929,16 @@ ipcMain.handle('get-api-port', () => apiPort());
 // BACKUP MANAGER - Initialize and IPC handlers
 // =====================================================
 const BackupManager = require('./backup-manager');
+const GoogleDriveBackup = require('./google-drive-backup');
 
 let backupManager = null;
+let googleDriveBackupManager = null;
+function getGoogleDriveBackup() {
+  if (!googleDriveBackupManager) googleDriveBackupManager = new GoogleDriveBackup({
+    userDataPath: app.getPath('userData'), safeStorage, shell,
+  });
+  return googleDriveBackupManager;
+}
 
 function getBackupManager() {
   if (!backupManager) {
@@ -3945,6 +3953,15 @@ function getBackupManager() {
     backupManager.runBackup = async function (options = {}) {
       const isManual = !!options._manual;
       const result = await originalRunBackup(options);
+      // Keep the local backup authoritative. A Drive failure is reported separately
+      // and never turns a valid local snapshot into a failed backup.
+      if (result.success && !result.skipped && (options._cloud || getGoogleDriveBackup().isAutoUploadEnabled())) {
+        try { result.cloudBackup = await getGoogleDriveBackup().uploadBackup(result.path); }
+        catch (error) {
+          result.cloudBackup = { success: false, error: String(error.message || error) };
+          console.error('[Google Drive Backup] Upload failed:', error);
+        }
+      }
 
       // Only show OS notification for scheduled (non-manual) backups
       // Manual backups get toast in the backup-manager.html
@@ -3981,6 +3998,7 @@ function showBackupNotification(result) {
       title = '✅ Backup Complete';
       const sizeMB = ((result.size || 0) / 1024 / 1024).toFixed(2);
       body = `${result.collections} collections, ${result.totalDocuments} docs, ${sizeMB} MB`;
+      if (result.cloudBackup && !result.cloudBackup.success) body += ' · Google Drive upload failed';
     }
   } else {
     title = '❌ Backup Failed';
@@ -4188,6 +4206,56 @@ ipcMain.handle('backup:get-history', (event) => {
   } catch (err) {
     return { success: false, error: err.message };
   }
+});
+
+// Google Drive cloud-backup controls. Secrets and refresh tokens remain in the main process.
+ipcMain.handle('drive-backup:configure', (event, credentials) => {
+  requireBackupWindow(event);
+  try { return getGoogleDriveBackup().configure(credentials || {}); }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:connect', async (event) => {
+  requireBackupWindow(event);
+  try { return await getGoogleDriveBackup().connect(); }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:disconnect', (event) => {
+  requireBackupWindow(event);
+  try { return getGoogleDriveBackup().disconnect(); }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:status', async (event) => {
+  requireBackupWindow(event);
+  try { return { success: true, ...(await getGoogleDriveBackup().status()) }; }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:set-auto', (event, enabled) => {
+  requireBackupWindow(event);
+  try { return getGoogleDriveBackup().setAutoUpload(enabled); }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:run-now', async (event) => {
+  requireBackupWindow(event);
+  try { return await getBackupManager().runBackup({ force: true, _manual: true, _cloud: true }); }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:list', async (event) => {
+  requireBackupWindow(event);
+  try { return { success: true, backups: await getGoogleDriveBackup().listRemoteBackups() }; }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:delete', async (event, folderId) => {
+  requireBackupWindow(event);
+  try { return await getGoogleDriveBackup().deleteRemoteBackup(folderId); }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:restore', async (event, folderId) => {
+  requireBackupWindow(event);
+  try {
+    const result = await getGoogleDriveBackup().restoreRemoteBackup(folderId, getBackupManager());
+    if (result.success) setTimeout(() => { try { app.relaunch(); app.exit(0); } catch (error) { console.error('[Google Drive Backup] Restart after restore failed:', error); } }, 2000);
+    return result;
+  } catch (error) { return { success: false, error: error.message }; }
 });
 
 // Open backup manager window

@@ -199,11 +199,13 @@ class GoogleDriveBackup {
     }
     const history = this._history();
     return {
-      configured: !!(cfg.clientId && cfg.clientSecretEnc),
+      configured: !!(cfg.clientId && cfg.clientSecretEnc), clientId: cfg.clientId || '',
       connected, email, autoUpload: !!cfg.autoUpload,
       lastBackup: history[0] || null, history: history.slice(0, 10), error,
     };
   }
+
+  isAutoUploadEnabled() { return !!this._readConfig().autoUpload; }
 
   setAutoUpload(enabled) {
     this._writeConfig({ autoUpload: !!enabled });

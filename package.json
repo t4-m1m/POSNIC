@@ -158,6 +158,7 @@
       "src/local-ports.js",
       "src/backup-manager.html",
       "src/backup-manager.js",
+      "src/google-drive-backup.js",
       "src/update-integration.js",
       "src/update-service.js",
       "src/extension-update-policy.js",

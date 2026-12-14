@@ -398,6 +398,17 @@ contextBridge.exposeInMainWorld('electron', {
   // the till every evening still gets an overnight one.
   getScheduleInstructions: (options) => ipcRenderer.invoke('backup:schedule-instructions', options),
   
+  driveBackup: {
+    configure: (credentials) => ipcRenderer.invoke('drive-backup:configure', credentials),
+    connect: () => ipcRenderer.invoke('drive-backup:connect'),
+    disconnect: () => ipcRenderer.invoke('drive-backup:disconnect'),
+    status: () => ipcRenderer.invoke('drive-backup:status'),
+    setAutoUpload: (enabled) => ipcRenderer.invoke('drive-backup:set-auto', enabled),
+    runNow: () => ipcRenderer.invoke('drive-backup:run-now'),
+    listRemoteBackups: () => ipcRenderer.invoke('drive-backup:list'),
+    deleteRemoteBackup: (id) => ipcRenderer.invoke('drive-backup:delete', id),
+    restoreRemoteBackup: (id) => ipcRenderer.invoke('drive-backup:restore', id),
+  },
   // Subscribe to scheduled backup events
   onBackupResult: (callback) => {
     const handler = (_event, result) => callback(result);
