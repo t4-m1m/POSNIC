@@ -88,7 +88,7 @@ async function startCamera(purpose){
   $('camera-https-help').hidden=false;return;
  }
  try{
-  const preferred={audio:false,video:{facingMode:{ideal:state.facing},width:{ideal:1920},height:{ideal:1080},focusMode:{ideal:'continuous'},resizeMode:{ideal:'none'}}};
+  const preferred={audio:false,video:{facingMode:{ideal:state.facing},width:{ideal:1280},height:{ideal:720}}};
   try{state.camera=await navigator.mediaDevices.getUserMedia(preferred);}
   catch(first){state.camera=await navigator.mediaDevices.getUserMedia({audio:false,video:true});}
   renderCameraBatch();
