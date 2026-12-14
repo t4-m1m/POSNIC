@@ -569,12 +569,12 @@ router.post('/print-jobs/bulk', async (req, res) => {
     const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
     if (!/^[A-Za-z0-9_-]{12,100}$/.test(batchId) || !rawItems.length || rawItems.length > 200)
       return fail(res, 400, 'Sélection d’impression invalide.');
-    const items = [...new Map(rawItems.map(row => [sid(oid(row?.itemId)), {
+    const parsedItems = rawItems.map(row => ({
       itemId: oid(row?.itemId),
       copies: Math.max(1, Math.min(999, Number(row?.copies) || 1))
-    }]).filter(([id, row]) => !!row.itemId))].map(([id, row]) => row);
-    if (!items.length || items.length !== new Set(rawItems.map(row => sid(oid(row?.itemId))).filter(Boolean)).size)
-      return fail(res, 400, 'Un ou plusieurs articles sont invalides.');
+    }));
+    if (parsedItems.some(row => !row.itemId)) return fail(res, 400, 'Un ou plusieurs articles sont invalides.');
+    const items = [...new Map(parsedItems.map(row => [sid(row.itemId), row])).values()];
     const ids = items.map(row => row.itemId);
     const found = await req.db.collection('items').find({
       _id: { $in: ids }, ...branchFilter(c.branchId), ...licenseFilter(c.session.license)
