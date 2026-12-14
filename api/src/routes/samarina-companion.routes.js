@@ -204,7 +204,7 @@ router.get('/setup/status', protect, async (req, res) => {
   const branch = await findBranch(req, branchId);
   if (!branch) return fail(res, 404, 'Magasin introuvable.');
   const connectedPhones = await req.db.collection('samarina_companion_sessions').countDocuments({ branchId: oid(branchId) || branchId, expiresAt: { $gt: new Date() }, lastSeenAt: { $gt: new Date(Date.now() - 90000) }, revokedAt: null });
-  return res.set('Cache-Control', 'no-store').json({ branch: branch.branch_name || branch.name || 'Magasin', canPair: ownerAllowed(req.user), connectedPhones, remoteUrl: String(process.env.POSNIC_COMPANION_REMOTE_URL || '').trim(), canPair: true });
+  return res.set('Cache-Control', 'no-store').json({ branch: branch.branch_name || branch.name || 'Magasin', canPair: true, connectedPhones, remoteUrl: String(process.env.POSNIC_COMPANION_REMOTE_URL || '').trim() });
 });
 
 /* Desktop setup is protected by the ordinary POSNIC login, but issues its own
