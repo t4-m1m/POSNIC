@@ -25,7 +25,11 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
   const orders = Number(summary.totalPurchases ?? summary.total_purchases ?? summary.totalSales ?? summary.total_sales ?? customer.totalPurchases ?? customer.total_purchases ?? sales.length) || 0;
   const avg = orders ? spent / orders : 0;
   const due = Number(summary.totalDue ?? summary.total_due ?? summary.outstanding ?? customer.outstanding ?? customer.currentBalance ?? customer.current_balance ?? customer.balance ?? 0) || 0;
-  const points = Number(customer.loyalty?.points ?? customer.loyalty_points ?? customer.points_balance ?? 0) || 0;
+  const loyalty = summary.loyalty || {};
+  const points = Number(loyalty.balance ?? customer.loyalty?.points ?? customer.loyalty_points ?? customer.points_balance ?? 0) || 0;
+  const loyaltyTier = String(loyalty.tier || customer.loyalty?.tier || 'Standard');
+  const pointValue = Number(loyalty.redeemValuePerPoint ?? 0) * points;
+  const nextTier = loyalty.nextTier || null;
   const returns = sales.filter(x => /return|retourn|exchange|echang/i.test(String(x.sale_process || x.sale_status || x.status || ''))).length;
   const last = sales.slice().sort((x, y) => saleTimestamp(y) - saleTimestamp(x))[0];
   const lastVisit = customer.lastPurchaseDate || customer.last_purchase_date || customer.last_purchase || last?.date || last?.createdAt || '';
@@ -137,7 +141,10 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
         <section class="cf-panel cf-loyalty">
           <div class="cf-section-head"><div><span class="cf-section-number">05</span><div><h2>Fidélité & relation</h2><p>Repères utiles au prochain passage en boutique.</p></div></div><span class="cf-section-icon">${icon('star')}</span></div>
           <div class="cf-points-card"><div><span>Solde de points</span><strong>${points.toLocaleString('fr-FR')}</strong></div><span class="cf-points-symbol">${icon('gift')}</span></div>
-          <div class="cf-detail-row"><span>Programme</span><b>${esc(customer.loyalty?.tier || 'Standard')}</b></div>
+          <div class="cf-detail-row"><span>Niveau</span><b>${esc(loyaltyTier)}</b></div>
+          <div class="cf-detail-row"><span>Valeur des points</span><b>${pointValue>0?money(pointValue)+' DA':'—'}</b></div>
+          <div class="cf-detail-row"><span>Prochain niveau</span><b>${nextTier?esc(nextTier.name)+' · '+Number(nextTier.needs||0).toLocaleString('fr-FR')+' pts':'Niveau maximal'}</b></div>
+          <div class="cf-detail-row"><span>Points cumulés à vie</span><b>${Number(loyalty.lifetime||customer.loyalty?.pointsEarned||0).toLocaleString('fr-FR')}</b></div>
           <div class="cf-detail-row"><span>Client depuis</span><b>${esc(customer.created_date ? fmtDate(customer.created_date) : '—')}</b></div>
           <div class="cf-detail-row"><span>Retours / échanges</span><b>${returns}</b></div>
           <div class="cf-detail-row"><span>WhatsApp</span><b>${prefs.whatsappNotifications === true ? 'Autorisé' : 'Non autorisé'}</b></div>
