@@ -17,6 +17,25 @@ const oid = value => ObjectId.isValid(String(value || '')) ? new ObjectId(String
 const sid = value => value == null ? '' : String(value);
 const activeBranchId = req => req.body?.branch_id || req.query?.branch_id || req.tenantContext?.branchId || req.session?.selectedBranchId || req.session?.branch_id || req.user?.branch_id || req.user?.branch?._id || req.user?.default_branch_id || req.user?.branch_access?.[0]?.branch_id;
 const fail = (res, status, message) => res.status(status).json({ error: { message } });
+async function recordCompanionEvent(req, event) {
+  try {
+    await req.db.collection('samarina_companion_events').insertOne({
+      event: String(event.event || 'activity').slice(0, 60),
+      status: event.status === 'failed' ? 'failed' : 'success',
+      account: String(event.account || '').slice(0, 100),
+      userId: event.userId || null,
+      userName: String(event.userName || '').slice(0, 100),
+      deviceId: String(event.deviceId || '').slice(0, 100),
+      branchId: event.branchId || null,
+      authMethod: String(event.authMethod || '').slice(0, 60),
+      ipAddress: String(req.ip || req.socket?.remoteAddress || '').slice(0, 64),
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 300),
+      createdAt: new Date(),
+    });
+  } catch (error) {
+    console.warn('[Samarina Companion] Could not write access event:', error.message);
+  }
+}
 function userCanAccessBranch(user, branchId) {
   const target = sid(branchId);
   const roles = [user?.usertype,user?.user_type,user?.role,user?.role_name,user?.userType]
@@ -101,6 +120,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
       ? await require('../utils/password-match').passwordMatches(password, user.password)
       : false;
     if (!user || !passwordMatches) {
+      await recordCompanionEvent(req, { event: 'login_failed', account: identifier, deviceId, status: 'failed' });
       return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Identifiant ou mot de passe incorrect.' } });
     }
     if (user.activate !== true || user.isActive === false) {
@@ -131,9 +151,12 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
       license: oid(license) || license, deviceId,
       authVersion: Number(user.authVersion || 0),
       passwordChangedAt: user.passwordChangedAt || null,
+      ipAddress: String(req.ip || req.socket?.remoteAddress || '').slice(0, 64),
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 300),
       createdAt: now, lastSeenAt: now, expiresAt, revokedAt: null,
       authMethod: 'pos-credentials'
     });
+    await recordCompanionEvent(req, { event: 'login', userId: user._id, userName: user.username || user.user_name || user.email, deviceId, branchId: branch._id, authMethod: 'pos-credentials' });
     setCompanionCookie(res, req, token, 30 * 86400);
     return res.json({ ok: true, token, expiresAt, profile: {
       staffName: user.username || user.user_name || user.name || user.email || 'Équipe',
@@ -181,8 +204,11 @@ router.post('/pair', async (req, res) => {
       deviceId, authVersion: Number(user.authVersion || 0),
       passwordChangedAt: user.passwordChangedAt || null,
       authMethod: 'desktop-qr-pairing',
+      ipAddress: String(req.ip || req.socket?.remoteAddress || '').slice(0, 64),
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 300),
       createdAt: now, lastSeenAt: now, expiresAt, revokedAt: null
     });
+    await recordCompanionEvent(req, { event: 'pair', userId: user._id, userName: user.username || user.user_name || user.email, deviceId, branchId: grant.branchId, authMethod: 'desktop-qr-pairing' });
     setCompanionCookie(res, req, token, 30 * 86400);
     return res.json({ ok: true, token, expiresAt, profile: {
       staffName: user.username || user.user_name || user.name || user.email || 'Équipe',
@@ -194,6 +220,81 @@ router.post('/pair', async (req, res) => {
   } catch (error) {
     console.error('[Samarina Companion] QR pairing failed:', error);
     return res.status(500).json({ error: { code: 'PAIRING_SERVER_ERROR', message: 'Le serveur n’a pas pu terminer le jumelage. Consultez le journal SamarinaPOS.' } });
+  }
+});
+
+/* PC POS administrator controls: list and revoke Companion sessions without
+   ever returning bearer tokens or token hashes to the renderer. */
+router.get('/setup/sessions', protect, async (req, res) => {
+  try {
+    const branchId = activeBranchId(req);
+    if (!ownerAllowed(req.user)) return fail(res, 403, 'Accès administrateur requis.');
+    if (!branchId || !requestCanAccessBranch(req, branchId)) return fail(res, 403, 'Accès à ce magasin refusé.');
+    const branchIds = [oid(branchId), sid(branchId)].filter(Boolean);
+    const rows = await req.db.collection('samarina_companion_sessions')
+      .find({ branchId: { $in: branchIds } })
+      .sort({ lastSeenAt: -1 }).limit(100).toArray();
+    const userIds = [...new Map(rows.filter(row => row.userId).map(row => [sid(row.userId), row.userId])).values()];
+    const deviceIds = [...new Set(rows.map(row => sid(row.deviceId)).filter(Boolean))];
+    const [users, devices] = await Promise.all([
+      userIds.length ? req.db.collection('users').find({ _id: { $in: userIds } }).project({ username: 1, user_name: 1, name: 1, email: 1 }).toArray() : [],
+      deviceIds.length ? req.db.collection('handsets').find({ device_id: { $in: deviceIds } }).toArray() : [],
+    ]);
+    const userMap = new Map(users.map(user => [sid(user._id), user]));
+    const deviceMap = new Map(devices.map(device => [sid(device.device_id), device]));
+    const sessions = rows.map(row => {
+      const user = userMap.get(sid(row.userId)) || {};
+      const device = deviceMap.get(sid(row.deviceId)) || {};
+      return {
+        id: sid(row._id), userId: sid(row.userId),
+        userName: user.username || user.user_name || user.name || user.email || '',
+        deviceId: sid(row.deviceId), deviceModel: device.model || device.device_model || '',
+        platform: device.platform || '', appVersion: device.app_version || '',
+        createdAt: row.createdAt, lastSeenAt: row.lastSeenAt, expiresAt: row.expiresAt,
+        revokedAt: row.revokedAt, authMethod: row.authMethod || '',
+        ipAddress: row.ipAddress || device.last_ip || '',
+        userAgent: row.userAgent || '',
+      };
+    });
+    return res.set('Cache-Control', 'no-store').json({ success: true, data: { sessions } });
+  } catch (error) {
+    console.error('[Samarina Companion] session list failed:', error);
+    return fail(res, 500, 'Impossible de charger les sessions du Compagnon.');
+  }
+});
+
+router.post('/setup/sessions/:sessionId/revoke', protect, async (req, res) => {
+  try {
+    const branchId = activeBranchId(req), id = oid(req.params.sessionId);
+    if (!ownerAllowed(req.user)) return fail(res, 403, 'Accès administrateur requis.');
+    if (!branchId || !requestCanAccessBranch(req, branchId)) return fail(res, 403, 'Accès à ce magasin refusé.');
+    if (!id) return fail(res, 400, 'Session invalide.');
+    const branchIds = [oid(branchId), sid(branchId)].filter(Boolean);
+    const collection = req.db.collection('samarina_companion_sessions');
+    const sessionRow = await collection.findOne({ _id: id, branchId: { $in: branchIds } });
+    if (!sessionRow) return fail(res, 404, 'Session introuvable dans ce magasin.');
+    if (!sessionRow.revokedAt) await collection.updateOne({ _id: id, branchId: { $in: branchIds }, revokedAt: null }, { $set: { revokedAt: new Date(), revokedBy: sid(req.user?._id || req.user?.id) } });
+    await recordCompanionEvent(req, { event: 'session_revoked', userId: sessionRow.userId, userName: '', deviceId: sessionRow.deviceId, branchId: sessionRow.branchId, authMethod: sessionRow.authMethod });
+    return res.json({ success: true, message: 'Session révoquée. Le téléphone devra se reconnecter.' });
+  } catch (error) {
+    console.error('[Samarina Companion] session revoke failed:', error);
+    return fail(res, 500, 'Impossible de révoquer cette session.');
+  }
+});
+
+router.get('/setup/events', protect, async (req, res) => {
+  try {
+    const branchId = activeBranchId(req);
+    if (!ownerAllowed(req.user)) return fail(res, 403, 'Accès administrateur requis.');
+    if (!branchId || !requestCanAccessBranch(req, branchId)) return fail(res, 403, 'Accès à ce magasin refusé.');
+    const branchIds = [oid(branchId), sid(branchId)].filter(Boolean);
+    const events = await req.db.collection('samarina_companion_events')
+      .find({ branchId: { $in: branchIds } }, { projection: { _id: 0 } })
+      .sort({ createdAt: -1 }).limit(100).toArray();
+    return res.set('Cache-Control', 'no-store').json({ success: true, data: { events } });
+  } catch (error) {
+    console.error('[Samarina Companion] event list failed:', error);
+    return fail(res, 500, 'Impossible de charger le journal du Compagnon.');
   }
 });
 
@@ -748,9 +849,10 @@ router.get('/bootstrap', (req, res) => {
     isOwner: ownerAllowed(c.user)
   });
 });
-router.post('/heartbeat', (req, res) => res.json({ ok: true, expiresAt: req.companion.session.expiresAt }));
+router.post('/heartbeat', async (req, res) => { await req.db.collection('samarina_companion_sessions').updateOne({ _id: req.companion.session._id }, { $set: { lastSeenAt: new Date() } }); return res.json({ ok: true, expiresAt: req.companion.session.expiresAt }); });
 router.post('/logout', async (req, res) => {
   await req.db.collection('samarina_companion_sessions').updateOne({ _id: req.companion.session._id }, { $set: { revokedAt: new Date() } });
+  await recordCompanionEvent(req, { event: 'logout', userId: req.companion.user?._id, userName: req.companion.user?.username || req.companion.user?.name, deviceId: req.companion.session?.deviceId, branchId: req.companion.branchId, authMethod: req.companion.session?.authMethod });
   setCompanionCookie(res, req, '', 0);
   res.json({ ok: true });
 });
