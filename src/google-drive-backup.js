@@ -427,8 +427,9 @@ class GoogleDriveBackup {
       backupManager.grantRestorePath(staging);
       return await backupManager.restoreBackup(staging, { dropExisting: true });
     } catch (error) {
-      try { fs.rmSync(staging, { recursive: true, force: true }); } catch (_) {}
       throw error;
+    } finally {
+      try { fs.rmSync(staging, { recursive: true, force: true }); } catch (_) {}
     }
   }
 }

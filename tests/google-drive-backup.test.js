@@ -21,7 +21,7 @@ function fixture(t) {
   return { userDataPath, manager: new GoogleDriveBackup({ userDataPath, safeStorage, shell: { openExternal: async () => {} } }) };
 }
 
-test('Google OAuth credentials are validated and client secret is encrypted at rest', t => {
+test('Google OAuth credentials are validated and client secret is encrypted at rest', async t => {
   const { userDataPath, manager } = fixture(t);
   assert.throws(() => manager.configure({ clientId: 'wrong', clientSecret: 'secret' }), /Client ID/);
   assert.throws(() => manager.configure({ clientId: '123.apps.googleusercontent.com', clientSecret: '' }), /Client Secret/);
@@ -29,7 +29,10 @@ test('Google OAuth credentials are validated and client secret is encrypted at r
   const saved = fs.readFileSync(path.join(userDataPath, 'google-drive-backup.json'), 'utf8');
   assert.ok(saved.includes('123.apps.googleusercontent.com'));
   assert.ok(!saved.includes('top-secret-value'));
-  assert.equal(manager.status().then ? true : false, true);
+  assert.equal(manager._credentials().clientSecret, 'top-secret-value');
+  const status = await manager.status();
+  assert.equal(status.configured, true);
+  assert.equal(status.connected, false);
 });
 
 test('recovery key is generated, encrypted on disk and can be imported on another PC', t => {
@@ -57,4 +60,19 @@ test('disconnect revokes local Google token and disables automatic cloud upload'
   assert.equal(manager.disconnect().connected, false);
   assert.equal(fs.existsSync(path.join(userDataPath, 'google-drive-token.enc')), false);
   assert.equal(manager.isAutoUploadEnabled(), false);
+});
+
+test('AES-256-GCM file encryption round-trips and rejects a wrong recovery key', async t => {
+  const { userDataPath, manager } = fixture(t);
+  const recovery = manager.getRecoveryKey();
+  const key = Buffer.from(recovery.recoveryKey, 'base64');
+  const original = path.join(userDataPath, 'sample.json.gz');
+  const encrypted = path.join(userDataPath, 'sample.json.gz.enc');
+  const restored = path.join(userDataPath, 'restored.json.gz');
+  fs.writeFileSync(original, Buffer.from('SamarinaPOS backup sample payload'));
+  await manager._encryptFile(original, encrypted, key);
+  assert.notDeepEqual(fs.readFileSync(encrypted), fs.readFileSync(original));
+  await manager._decryptFile(encrypted, restored, key);
+  assert.deepEqual(fs.readFileSync(restored), fs.readFileSync(original));
+  await assert.rejects(manager._decryptFile(encrypted, path.join(userDataPath, 'wrong.json.gz'), Buffer.alloc(32, 7)), /Déchiffrement impossible/);
 });
