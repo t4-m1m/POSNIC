@@ -4229,6 +4229,16 @@ ipcMain.handle('drive-backup:status', async (event) => {
   try { return { success: true, ...(await getGoogleDriveBackup().status()) }; }
   catch (error) { return { success: false, error: error.message }; }
 });
+ipcMain.handle('drive-backup:recovery-key', (event) => {
+  requireBackupWindow(event);
+  try { return getGoogleDriveBackup().getRecoveryKey(); }
+  catch (error) { return { success: false, error: error.message }; }
+});
+ipcMain.handle('drive-backup:import-key', (event, value) => {
+  requireBackupWindow(event);
+  try { return getGoogleDriveBackup().importRecoveryKey(value); }
+  catch (error) { return { success: false, error: error.message }; }
+});
 ipcMain.handle('drive-backup:set-auto', (event, enabled) => {
   requireBackupWindow(event);
   try { return getGoogleDriveBackup().setAutoUpload(enabled); }

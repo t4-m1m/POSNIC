@@ -404,6 +404,8 @@ contextBridge.exposeInMainWorld('electron', {
     disconnect: () => ipcRenderer.invoke('drive-backup:disconnect'),
     status: () => ipcRenderer.invoke('drive-backup:status'),
     setAutoUpload: (enabled) => ipcRenderer.invoke('drive-backup:set-auto', enabled),
+    getRecoveryKey: () => ipcRenderer.invoke('drive-backup:recovery-key'),
+    importRecoveryKey: (value) => ipcRenderer.invoke('drive-backup:import-key', value),
     runNow: () => ipcRenderer.invoke('drive-backup:run-now'),
     listRemoteBackups: () => ipcRenderer.invoke('drive-backup:list'),
     deleteRemoteBackup: (id) => ipcRenderer.invoke('drive-backup:delete', id),

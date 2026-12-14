@@ -19,6 +19,7 @@ class GoogleDriveBackup {
     this.shell = shell;
     this.configPath = path.join(this.userDataPath, 'google-drive-backup.json');
     this.tokenPath = path.join(this.userDataPath, 'google-drive-token.enc');
+    this.keyPath = path.join(this.userDataPath, 'google-drive-recovery-key.enc');
     this.historyPath = path.join(this.userDataPath, 'google-drive-history.json');
     this.busy = false;
   }
@@ -73,6 +74,66 @@ class GoogleDriveBackup {
 
   _writeToken(token) {
     fs.writeFileSync(this.tokenPath, this._encrypt(JSON.stringify(token)), { mode: 0o600 });
+  }
+
+  _backupKey(create = false) {
+    try {
+      const encoded = this._decrypt(fs.readFileSync(this.keyPath, 'utf8'));
+      const key = Buffer.from(encoded, 'base64');
+      if (key.length !== 32) throw new Error('Clé de chiffrement locale invalide.');
+      return key;
+    } catch (error) {
+      if (!create) throw new Error('Clé de récupération absente. Générez-la et conservez-la avant le premier envoi Google Drive.');
+      const key = crypto.randomBytes(32);
+      fs.writeFileSync(this.keyPath, this._encrypt(key.toString('base64')), { mode: 0o600 });
+      return key;
+    }
+  }
+
+  getRecoveryKey() {
+    return { success: true, recoveryKey: this._backupKey(true).toString('base64') };
+  }
+
+  importRecoveryKey(value) {
+    const encoded = String(value || '').trim();
+    let key;
+    try { key = Buffer.from(encoded, 'base64'); } catch (_) { key = Buffer.alloc(0); }
+    if (key.length !== 32 || key.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, '')) {
+      throw new Error('Clé de récupération invalide. La clé doit contenir 32 octets encodés en Base64.');
+    }
+    fs.writeFileSync(this.keyPath, this._encrypt(key.toString('base64')), { mode: 0o600 });
+    return { success: true, hasRecoveryKey: true };
+  }
+
+  async _encryptFile(source, destination, key) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    fs.writeFileSync(destination, Buffer.concat([Buffer.from('SPGB1'), iv, Buffer.alloc(16)]), { flag: 'w' });
+    try {
+      await pipeline(fs.createReadStream(source), cipher, fs.createWriteStream(destination, { flags: 'a' }));
+      const tag = cipher.getAuthTag();
+      const fd = fs.openSync(destination, 'r+');
+      try { fs.writeSync(fd, tag, 0, tag.length, 17); } finally { fs.closeSync(fd); }
+    } catch (error) {
+      try { fs.rmSync(destination, { force: true }); } catch (_) {}
+      throw error;
+    }
+  }
+
+  async _decryptFile(source, destination, key) {
+    const fd = fs.openSync(source, 'r');
+    const header = Buffer.alloc(33);
+    let read;
+    try { read = fs.readSync(fd, header, 0, 33, 0); } finally { fs.closeSync(fd); }
+    if (read !== 33 || header.subarray(0, 5).toString() !== 'SPGB1') throw new Error('Format de sauvegarde chiffrée invalide.');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, header.subarray(5, 17));
+    decipher.setAuthTag(header.subarray(17, 33));
+    try {
+      await pipeline(fs.createReadStream(source, { start: 33 }), decipher, fs.createWriteStream(destination, { flags: 'wx' }));
+    } catch (error) {
+      try { fs.rmSync(destination, { force: true }); } catch (_) {}
+      throw new Error('Déchiffrement impossible : clé incorrecte ou fichier endommagé.');
+    }
   }
 
   _history() {
@@ -200,7 +261,7 @@ class GoogleDriveBackup {
     const history = this._history();
     return {
       configured: !!(cfg.clientId && cfg.clientSecretEnc), clientId: cfg.clientId || '',
-      connected, email, autoUpload: !!cfg.autoUpload,
+      connected, email, autoUpload: !!cfg.autoUpload, hasRecoveryKey: fs.existsSync(this.keyPath),
       lastBackup: history[0] || null, history: history.slice(0, 10), error,
     };
   }
@@ -208,6 +269,7 @@ class GoogleDriveBackup {
   isAutoUploadEnabled() { return !!this._readConfig().autoUpload; }
 
   setAutoUpload(enabled) {
+    if (enabled) this._backupKey(false);
     this._writeConfig({ autoUpload: !!enabled });
     return { success: true, autoUpload: !!enabled };
   }
@@ -278,8 +340,10 @@ class GoogleDriveBackup {
     if (this.busy) throw new Error('Un transfert Google Drive est déjà en cours.');
     this.busy = true;
     const started = Date.now();
+    let temporaryDirectory = '';
     try {
       const token = await this._accessToken();
+      const encryptionKey = this._backupKey(false);
       const resolved = path.resolve(folderPath);
       const manifest = path.join(resolved, 'manifest.json');
       if (!fs.existsSync(manifest) || !fs.statSync(manifest).isFile()) throw new Error('Dossier de sauvegarde invalide.');
@@ -292,10 +356,20 @@ class GoogleDriveBackup {
       const files = fs.readdirSync(resolved, { withFileTypes: true })
         .filter(entry => entry.isFile() && !entry.name.startsWith('.') && !entry.name.endsWith('.tmp'))
         .map(entry => path.join(resolved, entry.name));
+      temporaryDirectory = path.join(this.userDataPath, 'drive-upload-' + Date.now());
+      fs.mkdirSync(temporaryDirectory, { recursive: true });
       let uploaded = 0, bytes = 0;
       for (const file of files) {
-        const result = await this._uploadFile(file, path.basename(file), remote.id, token);
-        uploaded += 1; bytes += Number(result.size || fs.statSync(file).size);
+        const originalName = path.basename(file);
+        const encryptedPath = path.join(temporaryDirectory, originalName + '.enc');
+        await this._encryptFile(file, encryptedPath, encryptionKey);
+        const qFile = "'" + remote.id + "' in parents and name = '" + (originalName + '.enc').replace(/'/g, "\\'") + "' and trashed = false";
+        const oldFiles = await this._driveJson('/files?q=' + encodeURIComponent(qFile) + '&pageSize=20&fields=files(id)', token);
+        for (const old of oldFiles.body.files || []) {
+          await this._driveJson('/files/' + encodeURIComponent(old.id), token, { method: 'DELETE' });
+        }
+        const result = await this._uploadFile(encryptedPath, originalName + '.enc', remote.id, token);
+        uploaded += 1; bytes += Number(result.size || fs.statSync(encryptedPath).size);
       }
       const result = { success: true, folderId: remote.id, name, files: uploaded, size: bytes, timestamp: new Date().toISOString(), duration: Date.now() - started };
       this._record(result);
@@ -305,6 +379,7 @@ class GoogleDriveBackup {
       this._record(result);
       throw error;
     } finally {
+      if (temporaryDirectory) { try { fs.rmSync(temporaryDirectory, { recursive: true, force: true }); } catch (_) {} }
       this.busy = false;
     }
   }
@@ -332,18 +407,22 @@ class GoogleDriveBackup {
     const token = await this._accessToken();
     const { body } = await this._driveJson('/files?q=' + encodeURIComponent("'" + id + "' in parents and trashed = false") + '&pageSize=100&fields=files(id,name,mimeType)', token);
     const files = body.files || [];
-    if (!files.some(file => file.name === 'manifest.json')) throw new Error('Cette sauvegarde Google Drive ne contient pas de manifeste valide.');
+    if (!files.some(file => file.name === 'manifest.json.enc')) throw new Error('Cette sauvegarde Google Drive ne contient pas de manifeste chiffré valide.');
+    const encryptionKey = this._backupKey(false);
     const staging = path.join(this.userDataPath, 'cloud-restore-' + Date.now());
     fs.mkdirSync(staging, { recursive: true });
     try {
       for (const file of files) {
-        if (!/^[A-Za-z0-9._-]{1,180}$/.test(file.name)) throw new Error('Nom de fichier de sauvegarde distant invalide.');
+        if (!/^[A-Za-z0-9._-]{1,180}\.enc$/.test(file.name)) throw new Error('Nom de fichier de sauvegarde distant invalide.');
+        const encryptedPath = path.join(staging, file.name);
         const response = await fetch(DRIVE_API + '/files/' + encodeURIComponent(file.id) + '?alt=media', {
           headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(30 * 60 * 1000),
         });
         if (!response.ok || !response.body) throw new Error('Impossible de télécharger ' + file.name + ' depuis Google Drive.');
         const { Readable } = require('stream');
-        await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(path.join(staging, file.name), { flags: 'wx' }));
+        await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(encryptedPath, { flags: 'wx' }));
+        await this._decryptFile(encryptedPath, path.join(staging, file.name.slice(0, -4)), encryptionKey);
+        fs.rmSync(encryptedPath, { force: true });
       }
       backupManager.grantRestorePath(staging);
       return await backupManager.restoreBackup(staging, { dropExisting: true });
