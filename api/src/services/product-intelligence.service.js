@@ -2,28 +2,47 @@
 const { ObjectId } = require('mongodb');
 const BaseModel = require('../models/base.model');
 const asId = value => ObjectId.isValid(String(value || '')) ? new ObjectId(String(value)) : null;
+const idText = value => {
+ if(value==null)return '';
+ if(typeof value==='string'||typeof value==='number')return String(value);
+ if(typeof value.toHexString==='function')return value.toHexString();
+ if(typeof value==='object')return String(value._id??value.id??value.$oid??value.item_id??'');
+ return String(value);
+};
+const idValues = value => { const text=idText(value);if(!text)return [];const id=asId(text);return id?[id,text]:[text]; };
 const number = value => Number.isFinite(Number(value)) ? Number(value) : 0;
-const dateOf = sale => { const value=sale.date||sale.created_date||sale.order_date||sale.updated_date; const d=value?new Date(value):null; return d&&!Number.isNaN(d.getTime())?d:null; };
-const lineItemId = line => String(line.item?._id || line.item || line.item_id || line.id || '');
+const dateOf = sale => { const value=sale.date||sale.created_date||sale.order_date||sale.updated_date||sale.createdAt; const d=value?new Date(value):null; return d&&!Number.isNaN(d.getTime())?d:null; };
+const lineItemId = line => idText(line.item?._id??line.item?.id??line.item??line.item_id?._id??line.item_id?.id??line.item_id??line.itemId??line.product_id??line.product?._id??line.product?.id??line.product??line.id);
 const returned = (sale,line) => line.return===true || /return|retourn|exchange|echang/i.test(String(line.item_status||'')) || /delete|cancel|void|annul/i.test(String(sale.sale_process||sale.sale_status||''));
 class ProductIntelligenceService {
  async get(itemId) {
   const id=asId(itemId); if(!id) throw new Error('Identifiant article invalide.');
-  const db=await BaseModel.getDb(), license=BaseModel.license;
-  const itemQuery={_id:id,license};
-  if(BaseModel.currentBranch)itemQuery.$or=[{branch_id:BaseModel.currentBranch},{branch_id:{$exists:false}},{branch_id:null}];
+  const db=await BaseModel.getDb(), license=BaseModel.license, branch=BaseModel.currentBranch;
+  const scope=(value)=>value?{$in:idValues(value)}:undefined;
+  const itemQuery={_id:id};
+  if(license)itemQuery.license=scope(license);
+  if(branch)itemQuery.$or=[{branch_id:scope(branch)},{branch_id:{$exists:false}},{branch_id:null}];
   const product=await db.collection('items').findOne(itemQuery);
   if(!product) throw new Error('Article introuvable dans cette boutique.');
   const familyId=product.variant_group_id||product.variantGroupId||product.family_id||null;
-  const familyQuery={license,variant_group_id:familyId};
-  if(BaseModel.currentBranch)familyQuery.$or=[{branch_id:BaseModel.currentBranch},{branch_id:{$exists:false}},{branch_id:null}];
+  const familyQuery={};
+  if(license)familyQuery.license=scope(license);
+  if(familyId)familyQuery.$or=[{variant_group_id:scope(familyId)},{variantGroupId:scope(familyId)},{family_id:scope(familyId)}];
+  if(branch)familyQuery.$and=[{$or:[{branch_id:scope(branch)},{branch_id:{$exists:false}},{branch_id:null}]}];
   const variants=familyId?await db.collection('items').find(familyQuery).limit(300).toArray():[product];
-  const rows=variants.length?variants:[product], ids=rows.map(x=>x._id).filter(Boolean), stringIds=ids.map(String);
-  const barcodes=rows.map(x=>String(x.barcode_id||x.barcode||'')).filter(Boolean);
-  const query={license,items:{$elemMatch:{$or:[{item:{$in:[...ids,...stringIds]}},{item_id:{$in:[...ids,...stringIds]}},...(barcodes.length?[{barcode_id:{$in:barcodes}},{item_barcode_id:{$in:barcodes}}]:[])]}}};
-  if(BaseModel.currentBranch)query.branch_id=BaseModel.currentBranch;
+  const rows=variants.length?variants:[product], ids=rows.map(x=>x._id).filter(Boolean), stringIds=ids.map(String), idSet=new Set(stringIds);
+  const barcodes=rows.flatMap(x=>[x.barcode_id,x.barcode,x.itemid,x.sku]).map(x=>String(x||'').trim()).filter(Boolean);
+  const itemRefs=ids.flatMap(x=>idValues(x));
+  const lineMatches=[
+   {item:{$in:itemRefs}},{item_id:{$in:itemRefs}},{'item._id':{$in:itemRefs}},{'item_id._id':{$in:itemRefs}},
+   {itemId:{$in:itemRefs}},{product_id:{$in:itemRefs}},{'product._id':{$in:itemRefs}},
+   ...(barcodes.length?[{barcode_id:{$in:barcodes}},{item_barcode_id:{$in:barcodes}},{barcode:{$in:barcodes}},{itemid:{$in:barcodes}}]:[])
+  ];
+  const query={items:{$elemMatch:{$or:lineMatches}}};
+  if(license)query.license=scope(license);
+  if(branch)query.$or=[{branch_id:scope(branch)},{branch_id:{$exists:false}},{branch_id:null}];
   const sales=await db.collection('sales').find(query,{projection:{_id:1,sales_id:1,date:1,created_date:1,order_date:1,sale_process:1,customer_id:1,customer:1,items:1}}).sort({date:-1,created_date:-1}).limit(5000).toArray();
-  const matches=line=>{const key=lineItemId(line);return stringIds.includes(key)||(line.barcode_id&&barcodes.includes(String(line.barcode_id)));};
+  const matches=line=>{const key=lineItemId(line),barcode=String(line.barcode_id||line.item_barcode_id||line.barcode||line.itemid||'');return idSet.has(key)||(barcode&&barcodes.includes(barcode));};
   let units=0,revenue=0,discounts=0,cogs=0,returnedUnits=0,costKnownUnits=0,salesCount=0,lastSale=null;
   const months=new Map(), customers=new Set(), variantSales=new Map();
   for(const sale of sales){
