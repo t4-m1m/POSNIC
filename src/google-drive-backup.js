@@ -77,17 +77,18 @@ class GoogleDriveBackup {
   }
 
   _backupKey(create = false) {
-    try {
-      const encoded = this._decrypt(fs.readFileSync(this.keyPath, 'utf8'));
+    if (fs.existsSync(this.keyPath)) {
+      let encoded;
+      try { encoded = this._decrypt(fs.readFileSync(this.keyPath, 'utf8')); }
+      catch (_) { throw new Error('La clé de récupération locale existe mais ne peut pas être déchiffrée. Ne la régénérez pas : importez la copie de récupération sauvegardée.'); }
       const key = Buffer.from(encoded, 'base64');
-      if (key.length !== 32) throw new Error('Clé de chiffrement locale invalide.');
-      return key;
-    } catch (error) {
-      if (!create) throw new Error('Clé de récupération absente. Générez-la et conservez-la avant le premier envoi Google Drive.');
-      const key = crypto.randomBytes(32);
-      fs.writeFileSync(this.keyPath, this._encrypt(key.toString('base64')), { mode: 0o600 });
+      if (key.length !== 32) throw new Error('La clé de récupération locale est corrompue. Importez la copie de récupération sauvegardée.');
       return key;
     }
+    if (!create) throw new Error('Clé de récupération absente. Générez-la et conservez-la avant le premier envoi Google Drive.');
+    const key = crypto.randomBytes(32);
+    fs.writeFileSync(this.keyPath, this._encrypt(key.toString('base64')), { mode: 0o600 });
+    return key;
   }
 
   getRecoveryKey() {
@@ -267,9 +268,14 @@ class GoogleDriveBackup {
   }
 
   isAutoUploadEnabled() { return !!this._readConfig().autoUpload; }
+  hasRefreshToken() { return !!this._readToken()?.refresh_token; }
+  needsRetry() { const last = this._history()[0]; return !last || last.success !== true; }
 
   setAutoUpload(enabled) {
-    if (enabled) this._backupKey(false);
+    if (enabled) {
+      this._backupKey(false);
+      if (!this.hasRefreshToken()) throw new Error('Connectez Google Drive avant d’activer les envois automatiques.');
+    }
     this._writeConfig({ autoUpload: !!enabled });
     return { success: true, autoUpload: !!enabled };
   }
