@@ -189,4 +189,4 @@ async function start({ apiPort, userDataPath, log = console.log } = {}) {
   };
 }
 
-module.exports = { start, isAllowedPath };
+module.exports = { start, isAllowedPath, createCompanionGateway };

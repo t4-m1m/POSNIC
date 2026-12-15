@@ -5613,38 +5613,40 @@ function startServer() {
       });
 
       /*
-       * Start a temporary Cloudflare Quick Tunnel for the phone companion.
-       * The tunnel targets a loopback-only allowlist gateway, never the general
-       * POS listener: /mobile, the companion's dedicated API, and product
-       * uploads are the only forwarded paths. Existing companion credentials,
-       * QR pairing, role checks and revocable device sessions remain in force.
-       * Quick Tunnel URLs rotate on restart; this is the no-domain test path.
+       * Permanent Tailscale Funnel for the phone Companion.
+       * Funnel forwards ONLY through a loopback allowlist gateway; the general
+       * POS API, desktop UI, runtime endpoints and MongoDB stay private.
+       * Tailscale's background Funnel configuration survives reboot. The local
+       * gateway is recreated after the API is ready and the persistent Funnel
+       * target is refreshed to its new loopback port on every POS startup.
+       *
+       * First use requires the shop owner to install/sign in to Tailscale and
+       * approve Funnel once. This cannot safely be bypassed by the POS app.
        */
       if (process.platform === 'win32') {
         Promise.resolve().then(async () => {
           try {
-            companionRemote = await require('./companion-remote').start({
+            companionRemote = await require('./companion-remote-tailscale').start({
               apiPort: apiPort(),
-              userDataPath: app.getPath('userData'),
               log: console.log,
+              onSetupRequired: () => shell.openExternal('https://tailscale.com/download/windows'),
             });
             const remoteUrl = companionRemote.url + '/mobile/';
-            // Expose the current live Quick Tunnel URL to Hardware Manager so it
-            // remains visible and copyable for the entire desktop session.
             global.companionRemoteUrl = remoteUrl;
             process.env.POSNIC_COMPANION_REMOTE_URL = remoteUrl;
+            console.log('[Companion Remote] Permanent HTTPS address ready: ' + remoteUrl);
             const choice = await dialog.showMessageBox({
               type: 'info',
-              title: 'SamarinaPOS — accès mobile à distance',
-              message: 'Le Companion est accessible à distance.',
-              detail: remoteUrl + '\n\nConnectez-vous avec les identifiants POS habituels. Le lien temporaire changera au prochain redémarrage.',
+              title: 'SamarinaPOS — accès distant permanent',
+              message: 'Le Companion est accessible avec son adresse permanente.',
+              detail: remoteUrl + '\n\nUtilisez les identifiants POS habituels. Gardez Tailscale connecté sur ce PC. L’adresse ne change pas après les redémarrages.',
               buttons: ['Copier le lien', 'Fermer'],
               defaultId: 0,
               noLink: true,
             });
             if (choice.response === 0) require('electron').clipboard.writeText(remoteUrl);
           } catch (error) {
-            console.warn('[Companion Remote] Tunnel not started:', error && error.message ? error.message : error);
+            console.warn('[Companion Remote] Tailscale Funnel not ready:', error && error.message ? error.message : error);
           }
         });
       }
