@@ -5646,7 +5646,22 @@ function startServer() {
             });
             if (choice.response === 0) require('electron').clipboard.writeText(remoteUrl);
           } catch (error) {
-            console.warn('[Companion Remote] Tailscale Funnel not ready:', error && error.message ? error.message : error);
+            const message = error && error.message ? error.message : String(error);
+            console.warn('[Companion Remote] Tailscale Funnel not ready:', message);
+            try {
+              await dialog.showMessageBox({
+                type: 'warning',
+                title: 'SamarinaPOS — configuration de l’accès distant',
+                message: 'Le lien permanent du Companion n’est pas encore activé.',
+                detail: message + '\n\nUne seule configuration est nécessaire : installer Tailscale sur ce PC, se connecter au compte du magasin, activer MagicDNS et approuver Funnel dans la console Tailscale. Relancez SamarinaPOS ensuite.',
+                buttons: ['Ouvrir la console Tailscale', 'Fermer'],
+                defaultId: 0,
+                cancelId: 1,
+                noLink: true,
+              }).then(choice => {
+                if (choice.response === 0) shell.openExternal('https://login.tailscale.com/admin/machines');
+              });
+            } catch (_) { /* remote access must never block local POS startup */ }
           }
         });
       }

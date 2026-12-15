@@ -98,8 +98,19 @@ function createCompanionGateway(apiPort) {
       outgoing.writeHead(405, { Allow: 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS' });
       return outgoing.end();
     }
+    // Do not let a public caller forge proxy identity or hop-by-hop headers.
+    // Funnel terminates HTTPS before this loopback gateway, so the upstream
+    // Companion API receives a trusted HTTPS indication and the actual local
+    // proxy peer rather than attacker-controlled X-Forwarded-* values.
     const headers = { ...incoming.headers, host: '127.0.0.1:' + apiPort };
-    delete headers['cf-connecting-ip'];
+    for (const name of Object.keys(headers)) {
+      if (/^(?:connection|keep-alive|proxy-authenticate|proxy-authorization|te|trailer|transfer-encoding|upgrade|cf-|x-forwarded-|x-real-ip$)/i.test(name)) {
+        delete headers[name];
+      }
+    }
+    headers['x-forwarded-proto'] = 'https';
+    headers['x-forwarded-for'] = incoming.socket.remoteAddress || '127.0.0.1';
+    headers['x-real-ip'] = incoming.socket.remoteAddress || '127.0.0.1';
     const upstream = http.request({
       hostname: '127.0.0.1',
       port: apiPort,
