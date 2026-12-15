@@ -44,16 +44,14 @@ async function sendSamarinaZReportAfterClose(req, closeData, resolvedBranchId, r
           projection: { register_name: 1, register_opendate: 1, register_closedate: 1 }
         })
       : null;
-    const formatAmount = (value) => {
-      const amount = Number(value);
-      return Number.isFinite(amount)
-        ? new Intl.NumberFormat('fr-DZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount) + ' DA'
-        : 'Non renseigné';
-    };
+    const hasAmount = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+    const formatAmount = (value) => hasAmount(value)
+      ? new Intl.NumberFormat('fr-DZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value)) + ' DA'
+      : 'Non renseigné';
     const expected = closeData?.closing_expected;
     const counted = closeData?.closing_counted;
     const variance = closeData?.over_short;
-    const varianceLabel = Number.isFinite(Number(variance))
+    const varianceLabel = hasAmount(variance)
       ? (Number(variance) > 0 ? '+' : '') + formatAmount(variance)
       : 'Non renseigné (comptage non saisi)';
     const closedAt = register?.register_closedate instanceof Date
@@ -75,7 +73,7 @@ async function sendSamarinaZReportAfterClose(req, closeData, resolvedBranchId, r
       '• Espèces comptées : ' + formatAmount(counted),
       '• Écart de caisse : ' + varianceLabel,
       '',
-      Number.isFinite(Number(variance))
+      hasAmount(variance)
         ? (Number(variance) === 0 ? '✓ Caisse équilibrée.' : Number(variance) > 0 ? '▲ Excédent de caisse.' : '▼ Manquant de caisse.')
         : 'ℹ Comptage des espèces non renseigné.',
       '━━━━━━━━━━━━━━━━━━',
