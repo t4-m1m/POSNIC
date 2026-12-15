@@ -338,8 +338,8 @@ router.post('/setup/pairing-code', protect, async (req, res) => {
     })) : [];
     const remoteUrl = String(process.env.POSNIC_COMPANION_REMOTE_URL || '').trim();
     const remoteOrigin = remoteUrl ? new URL(remoteUrl).origin : '';
-    const remoteTargets = remoteOrigin && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(remoteOrigin)
-      ? [{ url: remoteOrigin, label: 'Cloudflare · accès partout', secure: true, remote: true }]
+    const remoteTargets = remoteOrigin && /^https:\/\/[a-z0-9.-]+\.ts\.net$/i.test(remoteOrigin)
+      ? [{ url: remoteOrigin, label: 'Tailscale Funnel · accès distant permanent', secure: true, remote: true }]
       : [];
     const allTargets = [...remoteTargets, ...secureTargets, ...targets];
     const qrcode = require('qrcode');
