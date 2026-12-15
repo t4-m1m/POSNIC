@@ -26,18 +26,65 @@ async function sendSamarinaZReportAfterClose(req, closeData, resolvedBranchId, r
     const branchQuery = { _id: branchId };
     const licenseId = resolvedLicenseId || req.tenantContext?.licenseId || req.user?.license;
     if (licenseId) branchQuery.license = ObjectId.isValid(String(licenseId)) ? new ObjectId(String(licenseId)) : licenseId;
-    const branch = await req.db.collection('branches').findOne(branchQuery, { projection: { branch_name: 1, name: 1, whatsapp_device_id: 1 } });
+    const branch = await req.db.collection('branches').findOne(branchQuery, {
+      projection: { branch_name: 1, name: 1, whatsapp_device_id: 1 }
+    });
     const deviceId = String(branch?.whatsapp_device_id || '').trim();
     if (!deviceId) return;
-    const message = [
-      'Z-REPORT · ' + (branch.branch_name || branch.name || 'Magasin'),
-      'Caisse : ' + (closeData?.register_name || closeData?.cash_register_name || req.body?.cash_register_id || '—'),
-      'Attendu : ' + (Number(closeData?.closing_expected) || 0).toLocaleString('fr-DZ') + ' DA',
-      'Compté : ' + (Number(closeData?.closing_counted) || 0).toLocaleString('fr-DZ') + ' DA',
-      'Écart : ' + (Number(closeData?.over_short) || 0).toLocaleString('fr-DZ') + ' DA',
-      'Fermeture : ' + new Date().toLocaleString('fr-DZ')
-    ].join('\n');
-    const sent = await require('../services/whatsapp.service').sendMessage(deviceId, rawBranchId, config.ownerPhone, message);
+
+    // The close service returns the persisted Z figures, not the original
+    // request payload. Preserve null as "not counted" instead of displaying a
+    // misleading zero, and fetch the actual register label after the close.
+    const registerId = req.body?.cash_register_id;
+    const registerQuery = registerId && ObjectId.isValid(String(registerId))
+      ? { _id: new ObjectId(String(registerId)), branch_id: branchId }
+      : null;
+    const register = registerQuery
+      ? await req.db.collection('cashregister').findOne(registerQuery, {
+          projection: { register_name: 1, register_opendate: 1, register_closedate: 1 }
+        })
+      : null;
+    const formatAmount = (value) => {
+      const amount = Number(value);
+      return Number.isFinite(amount)
+        ? new Intl.NumberFormat('fr-DZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount) + ' DA'
+        : 'Non renseigné';
+    };
+    const expected = closeData?.closing_expected;
+    const counted = closeData?.closing_counted;
+    const variance = closeData?.over_short;
+    const varianceLabel = Number.isFinite(Number(variance))
+      ? (Number(variance) > 0 ? '+' : '') + formatAmount(variance)
+      : 'Non renseigné (comptage non saisi)';
+    const closedAt = register?.register_closedate instanceof Date
+      ? register.register_closedate
+      : new Date();
+    const openedAt = register?.register_opendate instanceof Date ? register.register_opendate : null;
+    const branchName = branch?.branch_name || branch?.name || 'Magasin';
+    const registerName = register?.register_name || closeData?.register_name || registerId || 'Caisse';
+    const lines = [
+      '*SAMARINAPOS · RAPPORT Z*',
+      '━━━━━━━━━━━━━━━━━━',
+      '*Magasin :* ' + branchName,
+      '*Caisse :* ' + registerName,
+      openedAt ? '*Ouverture :* ' + openedAt.toLocaleString('fr-DZ') : '',
+      '*Fermeture :* ' + closedAt.toLocaleString('fr-DZ'),
+      '',
+      '*RÉCAPITULATIF DE CLÔTURE*',
+      '• Espèces attendues : ' + formatAmount(expected),
+      '• Espèces comptées : ' + formatAmount(counted),
+      '• Écart de caisse : ' + varianceLabel,
+      '',
+      Number.isFinite(Number(variance))
+        ? (Number(variance) === 0 ? '✓ Caisse équilibrée.' : Number(variance) > 0 ? '▲ Excédent de caisse.' : '▼ Manquant de caisse.')
+        : 'ℹ Comptage des espèces non renseigné.',
+      '━━━━━━━━━━━━━━━━━━',
+      '_Rapport automatique généré par SamarinaPOS._'
+    ].filter(Boolean);
+    const message = lines.join('\n');
+    const sent = await require('../services/whatsapp.service').sendMessage(
+      deviceId, String(rawBranchId), config.ownerPhone, message
+    );
     if (!sent.status) console.warn('[Samarina Companion] Automatic Z report was not sent:', sent.message);
   } catch (error) {
     console.warn('[Samarina Companion] Automatic Z report failed without blocking cash close:', error.message);
