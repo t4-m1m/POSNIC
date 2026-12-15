@@ -175,7 +175,7 @@ router.post('/login', require('../middleware/auth-rate-limit').loginLimiter, asy
 
 /* QR pairing is a separate, one-use sign-in method. The QR link carries the
    short-lived code in its URL fragment; the login page exchanges it here. */
-router.post('/pair', async (req, res) => {
+router.post('/pair', require('../middleware/auth-rate-limit').companionPairLimiter, async (req, res) => {
   try {
     const code = String(req.body?.code || '').split('').filter(character => character !== '-' && character.trim() !== '').join('').toUpperCase();
     const deviceId = String(req.body?.deviceId || '').trim();

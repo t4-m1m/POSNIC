@@ -68,6 +68,24 @@ const loginLimiter = rateLimit({
  * but our domain delivering unwanted mail, and a request that "succeeds" is
  * exactly the one that sent it.
  */
+/*
+ * Companion QR pairing accepts a short one-use code before a device has a
+ * session. Keep this endpoint independently throttled so a public Funnel URL
+ * cannot be used to brute-force pairing codes.
+ */
+const companionPairLimiter = rateLimit({
+  store: new MongoRateLimitStore({ prefix: 'companion-pair' }),
+  keyGenerator: perClientKey,
+  windowMs: 10 * 60 * 1000,
+  limit: 8,
+  message: {
+    status: false,
+    message: 'Too many Companion pairing attempts. Generate a new QR code and try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 const passwordResetLimiter = rateLimit({
   store: new MongoRateLimitStore({ prefix: 'pwreset' }),
   /* Per address across every shop on the machine, not per shop. Somebody
@@ -167,6 +185,7 @@ const recoveryLimiter = rateLimit({
 module.exports = {
   recoveryLimiter,
   loginLimiter,
+  companionPairLimiter,
   passwordResetLimiter,
   registerLimiter,
   invoiceLimiter,
