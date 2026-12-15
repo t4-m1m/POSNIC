@@ -30,7 +30,7 @@ function renderQr(rows) {
   rows.forEach((row) => {
     const card = document.createElement('article'); card.className = 'qr-card';
     const img = document.createElement('img'); img.src = row.qr; img.alt = 'QR code Samarina Companion';
-    const strong = document.createElement('strong'); strong.textContent = row.remote ? 'HTTPS Cloudflare · accès à distance' : 'Ouvrir sur le téléphone';
+    const strong = document.createElement('strong'); strong.textContent = row.remote ? 'HTTPS Tailscale · accès permanent' : 'Ouvrir sur le téléphone';
     const small = document.createElement('small'); small.textContent = row.url + (row.remote ? ' · fonctionne hors du Wi-Fi du magasin' : row.protocol === 'https' ? ' · HTTPS sécurisé' : ' · HTTP (réseau local uniquement)');
     card.append(img, strong, small);
     if (row.certificateUrl) {
@@ -53,7 +53,7 @@ async function init() {
       const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'copy-remote'; copy.textContent = 'Copier le lien HTTPS';
       copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(remote); copy.textContent = 'Lien copié'; } catch (_) { copy.textContent = 'Sélectionnez le lien pour le copier'; } });
       remoteHost.append(anchor, copy);
-    } else remoteHost.textContent = 'Tunnel Cloudflare en cours de démarrage ou indisponible. Laissez SamarinaPOS ouvert puis actualisez cette fenêtre.';
+    } else remoteHost.textContent = 'Tailscale Funnel n’est pas encore prêt. Vérifiez que Tailscale est connecté et que Funnel est autorisé, puis actualisez cette fenêtre.';
   }
   if (!data.canPair) { $('generate').disabled = true; $('status').textContent = 'Seul un propriétaire ou administrateur peut jumeler un téléphone.'; }
   else $('generate').disabled = false;
@@ -63,7 +63,7 @@ $('generate').addEventListener('click', async () => {
   try {
     const data = await request('/api/samarina/v1/setup/pairing-code', { method: 'POST', body: JSON.stringify({ branch_id: new URLSearchParams(location.search).get('branch_id') || '' }) });
     $('code').textContent = data.code; $('expiry').textContent = 'Expire à ' + new Date(data.expiresAt).toLocaleTimeString();
-    renderQr(data.pairingQr || []); $('trust-instructions').hidden = !(data.pairingQr || []).some(row => row.protocol === 'https'); $('status').textContent = (data.pairingQr || []).some(row => row.remote) ? 'Scannez le QR Cloudflare HTTPS pour vous connecter depuis n’importe quel réseau. Le code de jumelage ne fonctionne qu’une seule fois.' : 'Scannez un QR local. Le lien Cloudflare HTTPS apparaîtra dès que le tunnel sera prêt. Le code de jumelage ne fonctionne qu’une seule fois.';
+    renderQr(data.pairingQr || []); $('trust-instructions').hidden = !(data.pairingQr || []).some(row => row.protocol === 'https'); $('status').textContent = (data.pairingQr || []).some(row => row.remote) ? 'Scannez le QR Tailscale HTTPS pour vous connecter depuis n’importe quel réseau. Le code de jumelage ne fonctionne qu’une seule fois.' : 'Scannez un QR local. Le lien Cloudflare HTTPS apparaîtra dès que le tunnel sera prêt. Le code de jumelage ne fonctionne qu’une seule fois.';
   } catch (error) { $('status').textContent = error.message; }
   finally { button.disabled = false; }
 });
