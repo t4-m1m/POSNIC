@@ -440,11 +440,12 @@ async function recognizeDocument(dataUrl, options = {}) {
           garment_type: line.garment_type || '', brand: line.brand || '',
           color: color?.name || line.color_normalized || '', color_hex: color?.hex || '',
           color_source: line.color_original || '', color_original: line.color_original || '',
-          size: line.size || '', quantity: line.quantity, unit_price: line.unit_price,
-          line_total: line.line_total, currency: line.currency || currency,
+          size: line.size || '', quantity: line.quantity, quantity_evidence: line.quantity_evidence || '',
+          unit_price: line.unit_price, unit_price_evidence: line.unit_price_evidence || '',
+          line_total: line.line_total, line_total_evidence: line.line_total_evidence || '', currency: line.currency || currency,
           confidence: line.confidence, source_page: line.source_page,
           source_line: line.evidence_quote || '', raw_text: line.evidence_quote || '',
-          evidence: { quote: line.evidence_quote || '', page: line.source_page, valid: line.evidence_valid === true },
+          evidence: { quote: line.evidence_quote || '', quantity: line.quantity_evidence || '', unit_price: line.unit_price_evidence || '', line_total: line.line_total_evidence || '', page: line.source_page, valid: line.evidence_valid === true },
           matched_item_id: null, review_status: 'unmatched',
         };
       });
