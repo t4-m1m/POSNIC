@@ -1,6 +1,23 @@
 'use strict';
-const {normalizeColor,normalizeType,parsePack,auditLine,auditInvoice,buildPosName}=require('../../../src/services/gemini-invoice-extractor');
+const {MODEL,normalizeColor,normalizeType,parsePack,auditLine,auditInvoice,buildPosName,resolveApiKey}=require('../../../src/services/gemini-invoice-extractor');
 describe('Gemini invoice normalization and math audit',()=>{
+ test('uses the supported current AI Studio Flash model',()=>{expect(MODEL).toBe('gemini-3.8-flash');});
+ test('prefers the key saved for the current shop over a machine-wide environment key',async()=>{
+  const crypto=require('crypto'),branchId='64f8f2f4c2b9c0a1e4b12345',savedKey='AIzaSy-shop-specific-test-key';
+  const secret=process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key';
+  const key=crypto.createHash('sha256').update(secret).digest(),iv=crypto.randomBytes(12);
+  const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+  const encrypted=Buffer.concat([iv,cipher.getAuthTag(),cipher.update(savedKey,'utf8'),cipher.final()]).toString('base64');
+  const previousGemini=process.env.GEMINI_API_KEY,previousGoogle=process.env.GOOGLE_API_KEY;
+  process.env.GEMINI_API_KEY='AIzaSy-machine-wide-stale-key';process.env.GOOGLE_API_KEY='';
+  try{
+   const db={collection:()=>({findOne:jest.fn().mockResolvedValue({settings:{apiKeyEncrypted:encrypted}})})};
+   await expect(resolveApiKey({db,branchId})).resolves.toBe(savedKey);
+  }finally{
+   if(previousGemini===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=previousGemini;
+   if(previousGoogle===undefined)delete process.env.GOOGLE_API_KEY;else process.env.GOOGLE_API_KEY=previousGoogle;
+  }
+ });
  test('normalizes multilingual colours and strips supplier code noise',()=>{
   expect(normalizeColor('-29 BURGUNDY 酒')).toBe('BURGUNDY');
   expect(normalizeColor('黑色#006/Noir/Black')).toBe('BLACK');
