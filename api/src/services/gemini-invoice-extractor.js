@@ -170,7 +170,7 @@ async function extractDocument(dataUrl, options = {}) {
   if (!Array.isArray(parsed.lines)) throw new Error('Gemini returned no structured invoice lines.');
   const audited=auditInvoice(parsed.lines,parsed.declared_total);
   return {
-    ...parsed, ...audited, provider:'gemini-2.5-flash',
+    ...parsed, ...audited, provider:MODEL,
     lines:audited.lines.map(line=>({...line,reference:String(line.reference||'').trim(),description:String(line.description||'').trim(),
       brand:String(line.brand||'').trim(),garment_type:normalizeType(line.garment_type||line.description),
       color:line.color_normalized,confidence:Math.max(0,Math.min(100,Number(line.confidence)||0)),
