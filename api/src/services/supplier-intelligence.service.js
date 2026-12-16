@@ -5,6 +5,7 @@ const num = value => { const n=Number(value); return Number.isFinite(n)?n:0; };
 const validId = value => ObjectId.isValid(String(value||'')) ? new ObjectId(String(value)) : null;
 const dateOf = row => { for (const key of ['received_date','date','created_at','created_date','updated_date','order_date']) { const d=row?.[key]?new Date(row[key]):null; if(d&&!Number.isNaN(d.getTime())) return d; } return null; };
 const monthKey = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const round2 = value => Math.round((num(value) + Number.EPSILON) * 100) / 100;
 
 const isCancelled = row => /cancel|void|annul/i.test(String(row?.status||row?.receiving_status||''));
 const receivedQty = (line, receipt) => {
