@@ -464,13 +464,6 @@
         "filter": [
           "**/*"
         ]
-      },
-      {
-        "from": "builds/paddleocr-runtime",
-        "to": "paddleocr-runtime",
-        "filter": [
-          "**/*"
-        ]
       }
     ],
     "win": {
