@@ -28,7 +28,8 @@
     "test:coverage:all": "jest --coverage --detectOpenHandles --forceExit",
     "local": "node scripts/local-dev.js",
     "test:ask-posnic:smoke": "node scripts/ask-posnic-smoke.js",
-    "test:ask-posnic:live": "node scripts/ask-posnic-smoke.js --live"
+    "test:ask-posnic:live": "node scripts/ask-posnic-smoke.js --live",
+    "postinstall": "node scripts/prepare-ocr-data.js"
   },
   "keywords": [
     "posnic",
@@ -89,7 +90,12 @@
     "xss": "^1.0.15",
     "yauzl": "^3.4.0",
     "@whiskeysockets/baileys": "6.7.24",
-    "tesseract.js": "^6.0.1"
+    "tesseract.js": "^6.0.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
+    "@tesseract.js-data/ara": "^1.0.0",
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/chi_tra": "^1.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
