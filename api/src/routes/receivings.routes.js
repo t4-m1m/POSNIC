@@ -63,8 +63,15 @@ router.post('/recognize-arrival', async (req, res) => {
     const geminiApiKey = await require('../services/gemini-invoice-extractor').resolveApiKey({ db, branchId });
     const documents = [];
     const extractedLines = [];
+    const recognitionWarnings = [];
     const seenDocumentHashes = new Map();
     const duplicateDocuments = [];
+    if (!geminiApiKey) {
+      recognitionWarnings.push({
+        provider: 'gemini',
+        message: 'Aucune clé Google AI Studio enregistrée pour cette boutique. Vérifiez Paramètres → Copilote IA.',
+      });
+    }
     for (let index = 0; index < uploads.length; index += 1) {
       const upload = uploads[index] || {};
       const id = 'document-' + (index + 1);
@@ -76,10 +83,16 @@ router.post('/recognize-arrival', async (req, res) => {
       }
       seenDocumentHashes.set(documentHash, String(upload.name || id));
       const gemini = require('../services/gemini-invoice-extractor');
-      const geminiResult = await gemini.extractDocument(upload.document_data_url, { apiKey: geminiApiKey }).catch(error => {
-        console.warn('[Achats] Gemini unavailable; using offline recognition fallback:', error.message);
-        return null;
-      });
+      let geminiResult = null;
+      if (geminiApiKey) {
+        try {
+          geminiResult = await gemini.extractDocument(upload.document_data_url, { apiKey: geminiApiKey });
+        } catch (error) {
+          const message = String(error?.message || 'Erreur Gemini inconnue').slice(0, 900);
+          recognitionWarnings.push({ file_name: String(upload.name || id), provider: 'gemini', message });
+          console.warn('[Achats] Gemini unavailable; using offline recognition fallback:', message);
+        }
+      }
       const result = geminiResult || await recognition.recognizeDocument(upload.document_data_url);
       const type = result.document_type || 'unknown';
       documents.push({
@@ -89,7 +102,7 @@ router.post('/recognize-arrival', async (req, res) => {
         date: result.document_date || result.date || '', currency: result.currency || 'EUR',
         declared_total: result.declared_total ?? null,
         pages_processed: result.pages_processed || 1,
-        recognition_provider: result.recognition_provider || result.provider || (geminiResult ? 'gemini-2.5-flash' : 'local-ocr'),
+        recognition_provider: result.recognition_provider || result.provider || (geminiResult ? gemini.MODEL : 'local-ocr'),
       });
       for (const line of result.lines || []) extractedLines.push({
         ...line, source_document_id: id,
@@ -117,6 +130,8 @@ router.post('/recognize-arrival', async (req, res) => {
       documents, extractedLines, catalogue, brandResolver: resolveBrand,
     });
     batch.duplicates = duplicateDocuments;
+    batch.recognition_warnings = recognitionWarnings;
+    batch.gemini_connected = !!geminiApiKey && recognitionWarnings.length === 0;
     batch.summary.duplicate_document_count = duplicateDocuments.length;
     return res.json({
       type: 'success',
