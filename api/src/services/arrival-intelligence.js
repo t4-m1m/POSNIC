@@ -104,8 +104,19 @@ function reconcileDocuments(documents = [], lines = []) {
     if (prices.length > 1 && prices.some(price => Math.abs(price - prices[0]) > 0.001)) discrepancies.push('invoice_unit_price_conflict');
     const priceRow = invoice.find(row => row.currency === 'EUR' && Number.isFinite(row.unit_price))
       || order.find(row => row.currency === 'EUR' && Number.isFinite(row.unit_price));
+    const firstIdentity = rows.find(row => row.reference || row.description) || rows[0];
+    const identity = {
+      ...firstIdentity,
+      reference: rows.find(row => row.reference)?.reference || '',
+      description: rows.find(row => row.description)?.description || '',
+      garment_type: rows.find(row => row.garment_type)?.garment_type || '',
+      brand: rows.find(row => row.brand)?.brand || '',
+      color_original: rows.find(row => row.color_original)?.color_original || '',
+      color: rows.find(row => row.color)?.color || '',
+      size: rows.find(row => row.size)?.size || '',
+    };
     reconciled.push({
-      key, rows, identity: rows.find(row => row.reference || row.description) || rows[0],
+      key, rows, identity,
       ordered_quantity: orderQty, invoiced_quantity: invoiceQty, delivered_quantity: deliveredQty,
       confirmed_received_quantity: deliveredQty ?? null, unit_price_eur: priceRow?.unit_price ?? null,
       discrepancies, requires_review: discrepancies.length > 0 || rows.some(row => validateLine(row).length > 0),
