@@ -112,8 +112,9 @@ async function recognizeDocument(dataUrl) {
     parsed = parsePdfText(rawText);
     if (!rawText.trim()) throw Object.assign(new Error('Ce PDF semble être un scan image. Importez ses pages en JPG/PNG pour la reconnaissance OCR.'), { status: 422 });
   } else {
+    if (bytes.length > 5 * 1024 * 1024) throw Object.assign(new Error('Les images envoyées à Textract doivent rester sous 5 Mo.'), { status: 400 });
     const textract = new TextractClient({
-      region: process.env.AWS_REGION, maxAttempts: 2,
+      region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION, maxAttempts: 2,
       ...(process.env.ORDER_PHOTO_AWS_ACCESS_KEY_ID && process.env.ORDER_PHOTO_AWS_SECRET_ACCESS_KEY ? {
         credentials: { accessKeyId: process.env.ORDER_PHOTO_AWS_ACCESS_KEY_ID, secretAccessKey: process.env.ORDER_PHOTO_AWS_SECRET_ACCESS_KEY },
       } : {}),

@@ -899,9 +899,9 @@ function applyPurchaseDocumentReview(){
  if(!rows.length)throw new Error('Aucune ligne à appliquer.');
  const prepared=rows.map(row=>{
   const quantity=Number(row.querySelector('[name=doc_quantity]')?.value),unit=Number(row.querySelector('[name=doc_unit_price]')?.value),total=Number(row.querySelector('[name=doc_line_total]')?.value);
-  return {itemId:String(row.querySelector('[name=doc_item_id]')?.value||''),quantity,unitPrice:Number.isFinite(unit)&&unit>0?unit:(quantity>0&&Number.isFinite(total)?total/quantity:0)};
+  return {itemId:String(row.querySelector('[name=doc_item_id]')?.value||''),quantity,unitPrice:Number.isFinite(unit)&&unit>0?unit:(quantity>0&&Number.isFinite(total)&&total>0?total/quantity:null)};
  });
- const missing=prepared.filter(x=>!x.itemId||!(x.quantity>0)||!(x.unitPrice>=0));
+ const missing=prepared.filter(x=>!x.itemId||!(x.quantity>0)||!(x.unitPrice>0));
  if(missing.length)throw new Error(missing.length+' ligne(s) nécessitent un article catalogue, une quantité et un prix unitaire vérifiés.');
  const supplierName=String(data.supplier_name||'').trim(),supplier=form.querySelector('[name=supplier_id]');
  if(supplierName&&supplier){const matches=[...supplier.options].filter(o=>String(o.dataset.name||o.textContent||'').trim().toLocaleLowerCase('fr')===supplierName.toLocaleLowerCase('fr'));if(matches.length===1)supplier.value=matches[0].value;}
