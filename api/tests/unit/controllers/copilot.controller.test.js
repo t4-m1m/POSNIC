@@ -88,7 +88,7 @@ describe('Copilot Gemini API connection test', () => {
     await copilot.test(request({
       provider: 'gemini',
       model: 'gemini-3.8-flash',
-      apiKey: 'AIzaSy-test-key',
+      apiKey: API_KEY,
     }), res);
 
     expect(global.fetch).toHaveBeenCalledTimes(2);
