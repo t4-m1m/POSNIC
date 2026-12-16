@@ -2374,7 +2374,7 @@ document.addEventListener('click',async event=>{
   const identityFor=line=>{
    const brand=line.brand||'Sans marque',brandRecord=(state.brands||[]).find(b=>String(b.name||'').trim().toLocaleLowerCase('fr')===brand.toLocaleLowerCase('fr'));
    const abbr=(line.abbr||brandRecord?.abbreviation||brandRecord?.brand_abbreviation||brandRecord?.code||brand.replace(/[^\\p{L}\\p{N}]/gu,'').slice(0,3)||'SAM').toUpperCase();
-   const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[1]+'-'+parts[0].slice(-2);
+   const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[0].slice(-2)+'-'+parts[1];
    const model=(line.model||line.reference||('ACHAT'+Date.now())).replace(/[^\\p{L}\\p{N}-]/gu,'').slice(0,40);
    const generatedName=((line.type||line.description||'article')+' '+abbr+'-'+referenceDate+'/'+model).toLocaleLowerCase('fr');
    return {brand,brandRecord,abbr,referenceDate,model,generatedName};
@@ -2410,7 +2410,7 @@ document.addEventListener('click',async event=>{
     const variant=createdVariantMap.get(line);id=variant.id;name=variant.name;
    }else if(line.action==='create'){
     const brand=line.brand||'Sans marque',brandRecord=(state.brands||[]).find(b=>String(b.name||'').trim().toLocaleLowerCase('fr')===brand.toLocaleLowerCase('fr')),abbr=(line.abbr||brandRecord?.abbreviation||brandRecord?.brand_abbreviation||brandRecord?.code||brand.replace(/[^\p{L}\p{N}]/gu,'').slice(0,3)||'SAM').toUpperCase();
-    const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[1]+'-'+parts[0].slice(-2);
+    const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[0].slice(-2)+'-'+parts[1];
     const model=(line.model||line.reference||('ACHAT'+Date.now())).replace(/[^\p{L}\p{N}-]/gu,'').slice(0,40);
     const generatedName=((line.type||line.description||'article')+' '+abbr+'-'+referenceDate+'/'+model).toLocaleLowerCase('fr');
     const existing=rowsOf(await get('v2/items/fast-search',{q:generatedName,limit:10,page:1}).catch(()=>[])).find(x=>String(x.name||'').toLocaleLowerCase('fr')===generatedName);
