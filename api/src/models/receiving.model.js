@@ -2279,6 +2279,7 @@ receivingSchema.statics.receivingInsertUpdate = async function (data, id) {
     if (data.supplier_document && typeof data.supplier_document === 'object') {
       const source = data.supplier_document;
       const reconciliation = source.reconciliation && typeof source.reconciliation === 'object' ? source.reconciliation : {};
+      const optionalNumber = (value) => value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
       updateData.supplier_document = {
         document_type: ['purchase_order', 'delivery_note', 'invoice', 'unknown'].includes(source.document_type) ? source.document_type : 'unknown',
         reference: String(source.reference || '').trim().slice(0, 120),
