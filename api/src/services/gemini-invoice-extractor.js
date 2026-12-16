@@ -127,21 +127,38 @@ function buildPosName({ type, brandAbbreviation, date, reference, overrideDate }
   return brand&&ref ? normalizeType(type)+' '+brand+'-'+mm+'-'+yy+'/'+ref : '';
 }
 async function resolveApiKey({ db, branchId } = {}) {
-  const envKey=String(process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
-  if(envKey)return envKey;
-  if(!db?.collection||!branchId)return '';
-  try {
-    const {ObjectId}=require('mongodb');
-    const id=ObjectId.isValid(String(branchId))?new ObjectId(String(branchId)):branchId;
-    const row=await db.collection('copilot_settings').findOne({branch_id:{$in:[id,String(branchId)]}});
-    const cfg=row?.settings||{};
-    if(!cfg.apiKeyEncrypted)return '';
-    const crypto=require('crypto'),packed=Buffer.from(String(cfg.apiKeyEncrypted),'base64');
-    const iv=packed.subarray(0,12),tag=packed.subarray(12,28),ciphertext=packed.subarray(28);
-    const key=crypto.createHash('sha256').update(process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key').digest();
-    const decipher=crypto.createDecipheriv('aes-256-gcm',key,iv);decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(ciphertext),decipher.final()]).toString();
-  } catch (_) { return ''; }
+  // A key deliberately saved for this shop must win over any stale machine-wide
+  // environment key; otherwise the Settings screen appears to save but Achats
+  // keeps authenticating with an unrelated credential.
+  if (db?.collection && branchId) {
+    try {
+      const { ObjectId } = require('mongodb');
+      const id = ObjectId.isValid(String(branchId)) ? new ObjectId(String(branchId)) : branchId;
+      const row = await db.collection('copilot_settings').findOne({
+        branch_id: { $in: [id, String(branchId)] },
+      });
+      const encrypted = String(row?.settings?.apiKeyEncrypted || '');
+      if (encrypted) {
+        const crypto = require('crypto');
+        const packed = Buffer.from(encrypted, 'base64');
+        if (packed.length >= 29) {
+          const iv = packed.subarray(0, 12);
+          const tag = packed.subarray(12, 28);
+          const ciphertext = packed.subarray(28);
+          const key = crypto.createHash('sha256')
+            .update(process.env.JWT_SECRET || process.env.ENCRYPTION_KEY || 'samarina-pos-local-copilot-key')
+            .digest();
+          const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+          decipher.setAuthTag(tag);
+          const savedKey = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString().trim();
+          if (savedKey) return savedKey;
+        }
+      }
+    } catch (_) {
+      // Fall through to an explicitly configured machine-level key.
+    }
+  }
+  return String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
 }
 async function extractDocument(dataUrl, options = {}) {
   const apiKey=String(options.apiKey||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
