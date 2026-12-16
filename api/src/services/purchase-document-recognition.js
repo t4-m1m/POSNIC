@@ -110,7 +110,10 @@ function parsePdfText(rawText) {
   const source = String(rawText || '').replace(/\r/g, '\n');
   const textLines = source.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const rows = [];
+  let currentPage = 1;
   for (const line of textLines) {
+    const pageMarker = line.match(/^\[PAGE\s+(\d+)\]$/i);
+    if (pageMarker) { currentPage = Number(pageMarker[1]) || currentPage; continue; }
     let prefix = '', quantity = null, unitPrice = null, lineTotal = null;
     const pack = line.match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/i);
     if (pack) {
@@ -123,9 +126,6 @@ function parsePdfText(rawText) {
       const simple = line.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(?:pcs?|pieces|units?)?\s*(?:@|at)?\s+(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR)?\s*(?:=|total)?\s+(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR)?$/i);
       if (simple) { prefix = simple[1].trim(); quantity = numberOf(simple[2]); unitPrice = numberOf(simple[3]); lineTotal = numberOf(simple[4]); }
       else {
-        // Handwritten delivery-note columns often contain a running balance
-        // after quantity. Keep the quantity and raw line; never treat that
-        // balance as a unit or line price.
         const partial = line.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s+([0-9][0-9.,]*)$/i);
         if (partial) { prefix = partial[1].trim(); quantity = numberOf(partial[2]); }
       }
@@ -140,12 +140,12 @@ function parsePdfText(rawText) {
       unit_price: unitPrice, line_total: lineTotal,
       currency: /€|\bEUR\b/i.test(line) ? 'EUR' : '',
       confidence: unitPrice !== null && lineTotal !== null ? 65 : 30,
-      raw_text: line, matched_item_id: null, review_status: 'unmatched',
+      raw_text: line, source_line: line, source_page: currentPage,
+      matched_item_id: null, review_status: 'unmatched',
     });
   }
   return { lines: rows, raw_text: textLines.join('\n'), text_lines: textLines };
 }
-
 function normalizeMatchText(value) {
   return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr').replace(/[^a-z0-9\u3400-\u9fff]+/g, ' ').trim();
 }
