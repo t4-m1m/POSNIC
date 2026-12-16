@@ -36,6 +36,10 @@ router.post('/recognize-arrival', async (req, res) => {
     if (!uploads.length || uploads.length > 12) {
       return res.status(400).json({ type: 'error', message: 'Importez entre 1 et 12 documents par arrivée.', data: null });
     }
+    const encodedBytes = uploads.reduce((total, upload) => total + String(upload?.document_data_url || '').length, 0);
+    if (encodedBytes > 28 * 1024 * 1024) {
+      return res.status(413).json({ type: 'error', message: 'La taille totale des documents dépasse 20 Mo.', data: null });
+    }
     const recognition = require('../services/purchase-document-recognition');
     const intelligence = require('../services/arrival-intelligence');
     const documents = [];
