@@ -315,7 +315,64 @@ async function recognizeImageWithBedrock(bytes, mimeType) {
   };
 }
 
+function findPaddleWorker() {
+  const path = require('path'), fs = require('fs');
+  const roots = [];
+  if (process.resourcesPath) roots.push(path.join(process.resourcesPath, 'paddleocr-runtime'));
+  roots.push(path.resolve(__dirname, '../../../../builds/paddleocr-runtime'));
+  const executable = process.platform === 'win32' ? 'paddleocr-worker.exe' : 'paddleocr-worker';
+  for (const root of roots) {
+    const candidate = path.join(root, executable);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+async function recognizeWithPaddleOcr(images) {
+  const workerPath = findPaddleWorker();
+  if (!workerPath) return null;
+  const { spawn } = require('child_process');
+  const payload = JSON.stringify({ images: images.map(image => Buffer.from(image).toString('base64')) });
+  return new Promise((resolve, reject) => {
+    const child = spawn(workerPath, ['--ocr'], {
+      windowsHide: true,
+      env: { ...process.env, PADDLE_HOME: require('path').join(require('path').dirname(workerPath), 'models') },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '', stderr = '', settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill();
+      reject(Object.assign(new Error('Le moteur PaddleOCR a dépassé le délai de traitement.'), { status: 504 }));
+    }, 300000);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk.slice(0, 4000); });
+    child.on('error', error => {
+      if (settled) return;
+      settled = true; clearTimeout(timeout); reject(error);
+    });
+    child.on('close', code => {
+      if (settled) return;
+      settled = true; clearTimeout(timeout);
+      if (code !== 0) return reject(new Error('PaddleOCR a échoué: ' + stderr.slice(-2000)));
+      try {
+        const result = JSON.parse(stdout.trim());
+        if (!Array.isArray(result.pages)) throw new Error('Réponse PaddleOCR invalide.');
+        resolve(result);
+      } catch (error) {
+        reject(new Error('Réponse PaddleOCR illisible: ' + error.message));
+      }
+    });
+    child.stdin.end(payload);
+  });
+}
+
 async function recognizeLocalText(imageBytes) {
+  const paddle = await recognizeWithPaddleOcr([imageBytes]);
+  if (paddle?.pages?.[0]) return { text: String(paddle.pages[0].text || '').trim(), provider: 'paddleocr-ppocrv6-ppocrv5', ocrLines: paddle.pages[0].lines || [] };
   let worker;
   try {
     const { createWorker, OEM } = require('tesseract.js');
@@ -324,16 +381,11 @@ async function recognizeLocalText(imageBytes) {
     while (tesseractRoot !== path.dirname(tesseractRoot) && !require('fs').existsSync(path.join(tesseractRoot, 'package.json'))) {
       tesseractRoot = path.dirname(tesseractRoot);
     }
-    // All five language packs are bundled inside the application at build time.
-    // Recognition therefore works without a network connection after install.
     worker = await createWorker('eng+fra+chi_sim+chi_tra+ara', OEM.LSTM_ONLY, {
-      langPath: path.join(tesseractRoot, 'lang-data'),
-      gzip: true,
-      logger: () => {},
-      cacheMethod: 'write',
+      langPath: path.join(tesseractRoot, 'lang-data'), gzip: true, logger: () => {}, cacheMethod: 'write',
     });
     const result = await worker.recognize(imageBytes, {}, { text: true });
-    return String(result?.data?.text || '').trim();
+    return { text: String(result?.data?.text || '').trim(), provider: 'local-tesseract-fallback', ocrLines: [] };
   } finally {
     if (worker) await worker.terminate().catch(() => {});
   }
@@ -343,7 +395,7 @@ async function recognizeScannedPdfLocally(bytes) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { createCanvas } = require('@napi-rs/canvas');
   const document = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true }).promise;
-  const pages = [];
+  const pageImages = [];
   try {
     if (document.numPages > 40) throw Object.assign(new Error('PDF trop volumineux : 40 pages maximum par import.'), { status: 400 });
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
@@ -351,18 +403,21 @@ async function recognizeScannedPdfLocally(bytes) {
       const viewport = page.getViewport({ scale: 2 });
       const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-      pages.push(await recognizeLocalText(canvas.toBuffer('image/png')));
+      pageImages.push(canvas.toBuffer('image/png'));
       page.cleanup();
     }
-    return { text: pages.filter(Boolean).join('\n'), pages: document.numPages };
+    const paddle = await recognizeWithPaddleOcr(pageImages);
+    if (paddle) return { text: paddle.pages.map(page => page.text || '').filter(Boolean).join('\n'), pages: document.numPages, provider: 'paddleocr-ppocrv6-ppocrv5', ocrLines: paddle.pages.flatMap(page => page.lines || []) };
+    const fallback = [];
+    for (const image of pageImages) fallback.push(await recognizeLocalText(image));
+    return { text: fallback.map(page => page.text).filter(Boolean).join('\n'), pages: document.numPages, provider: 'local-tesseract-fallback', ocrLines: fallback.flatMap(page => page.ocrLines || []) };
   } finally {
     await document.destroy().catch(() => {});
   }
 }
-
 async function recognizeDocument(dataUrl) {
   const { bytes, mimeType } = decodeDocument(dataUrl);
-  let rawText = '', pagesProcessed = 1, parsed;
+  let rawText = '', pagesProcessed = 1, parsed, recognitionProvider = 'native-pdf-text', ocrLines = [];
   if (mimeType === 'application/pdf') {
     // Text PDFs use their native text layer first; scanned pages are rasterized
     // and recognized locally when that layer is absent or contains no rows.
@@ -382,10 +437,15 @@ async function recognizeDocument(dataUrl) {
       const local = await recognizeScannedPdfLocally(bytes);
       rawText = local.text;
       pagesProcessed = local.pages;
+      recognitionProvider = local.provider;
+      ocrLines = local.ocrLines || [];
       parsed = parsePdfText(rawText);
     }
   } else {
-    rawText = await recognizeLocalText(bytes);
+    const local = await recognizeLocalText(bytes);
+    rawText = local.text;
+    recognitionProvider = local.provider;
+    ocrLines = local.ocrLines || [];
     parsed = parsePdfText(rawText);
   }
   const summary = parsed.summary || {};
@@ -403,7 +463,7 @@ async function recognizeDocument(dataUrl) {
     document_date: value('INVOICE_RECEIPT_DATE', 'DATE') || dateMatch?.[1] || '',
     currency: value('CURRENCY') || (rawText.includes('€') || /\bEUR\b/i.test(rawText) ? 'EUR' : ''),
     declared_total: declaredTotal, declared_quantity: declaredQuantity, lines: parsed.lines, reconciliation,
-    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false, recognition_provider: 'local-tesseract', pages_processed: pagesProcessed, ocr_languages: ['eng','fra','chi_sim','chi_tra','ara'],
+    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false, recognition_provider: recognitionProvider, pages_processed: pagesProcessed, ocr_languages: ['Chinese simplified/traditional', 'French/English', 'Arabic'], ocr_lines: ocrLines,
     message: parsed.lines.length
       ? 'Reconnaissance terminée. Vérifiez chaque ligne et les écarts avant toute réception.'
       : 'Le document a été lu, mais aucune ligne fiable n’a été extraite automatiquement. Saisissez ou corrigez les lignes manuellement.',
