@@ -1,0 +1,47 @@
+name: Build optional PaddleOCR package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-paddleocr:
+    name: Build standalone PaddleOCR download
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: feat/posnic-v2-rebrand
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: api/ocr/requirements.txt
+
+      - name: Build standalone offline PaddleOCR engine and models
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PADDLE_PDX_CACHE_HOME = Join-Path $PWD 'builds/paddleocr-models'
+          $env:PADDLE_PDX_MODEL_SOURCE = 'bos'
+          $env:PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK = 'True'
+          python -m pip install --upgrade pip
+          python -m pip install -r api/ocr/requirements.txt
+          python api/ocr/paddleocr_worker.py --prepare
+          python -m PyInstaller --noconfirm --clean --onedir --name paddleocr-worker --distpath builds/paddleocr-build/dist --workpath builds/paddleocr-build/work --collect-all paddleocr --collect-all paddlex --collect-all paddle --collect-all cv2 --collect-all pyclipper --collect-all shapely api/ocr/paddleocr_worker.py
+          Copy-Item -Recurse -Force builds/paddleocr-models (Join-Path 'builds/paddleocr-build/dist/paddleocr-worker' 'models')
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path 'builds/paddleocr-build/dist/paddleocr-worker/*' -DestinationPath 'dist/SamarinaPOS-PaddleOCR-Windows-x64.zip' -CompressionLevel Optimal
+          if (-not (Test-Path 'dist/SamarinaPOS-PaddleOCR-Windows-x64.zip')) { throw 'Standalone PaddleOCR archive was not created.' }
+
+      - name: Upload optional PaddleOCR download
+        uses: actions/upload-artifact@v7
+        with:
+          name: SamarinaPOS-PaddleOCR-Windows-x64
+          path: dist/SamarinaPOS-PaddleOCR-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
