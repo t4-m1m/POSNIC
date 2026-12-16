@@ -135,7 +135,7 @@ async function resolveApiKey({ db, branchId } = {}) {
     const id=ObjectId.isValid(String(branchId))?new ObjectId(String(branchId)):branchId;
     const row=await db.collection('copilot_settings').findOne({branch_id:id});
     const cfg=row?.settings||{};
-    if(cfg.provider!=='gemini'||!cfg.apiKeyEncrypted)return '';
+    if(!cfg.apiKeyEncrypted)return '';
     const crypto=require('crypto'),packed=Buffer.from(String(cfg.apiKeyEncrypted),'base64');
     const iv=packed.subarray(0,12),tag=packed.subarray(12,28),ciphertext=packed.subarray(28);
     const key=crypto.createHash('sha256').update(process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key').digest();

@@ -59,6 +59,8 @@ router.post('/recognize-arrival', async (req, res) => {
       abbreviation: item.brand_abbreviation || item.brand || '',
     }))].map(brand => ({ name: brand.name || '', abbreviation: brand.abbreviation || brand.brand_abbreviation || brand.code || '' }));
     const referenceContext = [...new Set(catalogue.map(item => String(item.model_reference || item.itemid || item.sku || '').trim()).filter(Boolean))];
+    const branchId = req.tenantContext?.branchId || req.user?.branch_id || req.session?.branch_id;
+    const geminiApiKey = await require('../services/gemini-invoice-extractor').resolveApiKey({ db, branchId });
     const documents = [];
     const extractedLines = [];
     const seenDocumentHashes = new Map();
@@ -74,7 +76,7 @@ router.post('/recognize-arrival', async (req, res) => {
       }
       seenDocumentHashes.set(documentHash, String(upload.name || id));
       const gemini = require('../services/gemini-invoice-extractor');
-      const geminiResult = await gemini.extractDocument(upload.document_data_url).catch(error => {
+      const geminiResult = await gemini.extractDocument(upload.document_data_url, { apiKey: geminiApiKey }).catch(error => {
         console.warn('[Achats] Gemini unavailable; using offline recognition fallback:', error.message);
         return null;
       });
