@@ -69,16 +69,40 @@ exports.test=async(req,res)=>{
   const input=req.body||{};
   const sc=scope(req),db=await BaseModel.getDb();
   const saved=(await db.collection('copilot_settings').findOne({branch_id:{$in:[sc.branch_id,String(sc.branch_id)]}}))?.settings||{};
-  const provider=input.provider||saved.provider||'gemini';
-  const model=input.model||saved.model||'gemini-3.8-flash';
+  const provider=String(input.provider||saved.provider||'gemini').trim().toLowerCase();
+  const model=String(input.model||saved.model||'gemini-3.8-flash').trim();
   const apiKey=String(input.apiKey||decrypt(saved.apiKeyEncrypted)||'').trim();
   if(!apiKey)return res.status(400).json({type:'error',message:'Aucune clé API saisie ou enregistrée pour cette boutique.'});
   let url,headers,body;
-  if(provider==='openai'||provider==='openrouter'){url=provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';headers={Authorization:'Bearer '+apiKey,'Content-Type':'application/json'};body={model:model||(provider==='openai'?'gpt-4o-mini':'openai/gpt-4o-mini'),messages:[{role:'user',content:'Réponds uniquement OK.'}],max_tokens:5};}
-  else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-3.8-flash')+':generateContent?key='+encodeURIComponent(apiKey);headers={'Content-Type':'application/json'};body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}]};}
-  const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});if(!r.ok)throw Error('Fournisseur IA : HTTP '+r.status);
-  return res.json({type:'success',message:'Connexion au fournisseur IA réussie.'});
- }catch(e){return res.status(400).json({type:'error',message:e.message});}
+  if(provider==='openai'||provider==='openrouter'){
+   url=provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
+   headers={Authorization:'Bearer '+apiKey,'Content-Type':'application/json'};
+   body={model:model||(provider==='openai'?'gpt-4o-mini':'openai/gpt-4o-mini'),messages:[{role:'user',content:'Réponds uniquement OK.'}],max_tokens:5};
+  }else if(provider==='gemini'||provider==='google'){
+   url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-3.8-flash')+':generateContent?key='+encodeURIComponent(apiKey);
+   headers={'Content-Type':'application/json'};
+   body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}],generationConfig:{maxOutputTokens:8,temperature:0}};
+  }else{
+   return res.status(400).json({type:'error',message:'Fournisseur IA non pris en charge : '+provider});
+  }
+  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){
+   const detail=String(data?.error?.message||data?.message||response.statusText||'Erreur inconnue').slice(0,900);
+   const providerName=provider==='gemini'||provider==='google'?'Google Gemini':provider==='openrouter'?'OpenRouter':'OpenAI';
+   return res.status(400).json({type:'error',message:providerName+' · HTTP '+response.status+' : '+detail});
+  }
+  const answer=provider==='gemini'||provider==='google'
+   ?String(data?.candidates?.[0]?.content?.parts?.map(part=>part.text||'').join('')||'').trim()
+   :String(data?.choices?.[0]?.message?.content||'').trim();
+  if(!answer)return res.status(400).json({type:'error',message:'La clé a été acceptée, mais le fournisseur n’a retourné aucune réponse texte. Vérifiez le modèle et les limites du projet Google AI Studio.'});
+  return res.json({type:'success',message:'Connexion au fournisseur IA réussie · réponse reçue.'});
+ }catch(error){
+  const message=error?.name==='TimeoutError'||error?.name==='AbortError'
+   ?'Délai dépassé pendant la connexion au fournisseur IA. Vérifiez la connexion Internet du PC.'
+   :String(error?.message||'Erreur de connexion inconnue').slice(0,900);
+  return res.status(400).json({type:'error',message});
+ }
 };
 
 exports.ask=async(req,res)=>{
