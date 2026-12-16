@@ -284,6 +284,10 @@ class ItemsController extends BaseController {
         clauses.push({ $or: [
           { barcode_id: exact }, { barcodes: exact }, { itemid: exact },
           { name: { $regex: escaped, $options: 'i' } },
+          { item_name: { $regex: escaped, $options: 'i' } },
+          { items_name: { $regex: escaped, $options: 'i' } },
+          { product_name: { $regex: escaped, $options: 'i' } },
+          { article_name: { $regex: escaped, $options: 'i' } },
           { category_name: { $regex: escaped, $options: 'i' } },
           { brand: { $regex: escaped, $options: 'i' } },
           { reference: { $regex: escaped, $options: 'i' } }
