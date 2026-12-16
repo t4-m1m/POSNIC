@@ -2348,6 +2348,65 @@ document.addEventListener('change',async event=>{
  reader.readAsDataURL(file);
 });
 
+
+document.addEventListener('click',async event=>{
+ const button=event.target.closest?.('[data-action="commit-purchase-zero"]');if(!button)return;
+ try{
+  const review=document.querySelector('#purchase-document-review'),rows=[...review.querySelectorAll('[data-purchase-zero-line]')],doc=state.purchaseDocumentRecognition;
+  if(!doc||!rows.length)throw new Error('Importez et analysez une facture avant de continuer.');
+  const supplierSelect=document.querySelector('#purchase-zero-supplier'),supplierId=String(supplierSelect?.value||'');
+  if(!supplierId)throw new Error('Confirmez le fournisseur avant réception.');
+  const supplierName=String(supplierSelect.selectedOptions?.[0]?.dataset.name||supplierSelect.selectedOptions?.[0]?.textContent||'').trim();
+  const currency=String(document.querySelector('#purchase-zero-currency')?.value||doc.currency||'EUR').toUpperCase();
+  const currencyRate=Number(document.querySelector('#purchase-zero-rate')?.value)||0;
+  const extraEach=Math.max(0,Number(document.querySelector('#purchase-zero-extra')?.value)||0),globalExtra=Math.max(0,Number(document.querySelector('#purchase-zero-global-extra')?.value)||0);
+  if(!(currencyRate>0))throw new Error('Le taux de change doit être supérieur à zéro.');
+  const lines=rows.map(row=>({row,action:row.querySelector('[name=source_action]')?.value||'create',itemId:String(row.querySelector('[name=source_item]')?.value||''),description:String(row.querySelector('[name=source_description]')?.value||'').trim(),brand:String(row.querySelector('[name=source_brand]')?.value||'').trim(),color:String(row.querySelector('[name=source_color]')?.value||'').trim(),size:String(row.querySelector('[name=source_size]')?.value||'').trim(),reference:String(row.querySelector('[name=source_reference]')?.value||'').trim(),type:String(row.querySelector('[name=source_item_type]')?.value||'').trim(),abbr:String(row.querySelector('[name=source_brand_abbr]')?.value||'').trim(),model:String(row.querySelector('[name=source_model]')?.value||'').trim(),qty:Number(row.querySelector('[name=source_qty]')?.value)||0,sourceUnit:Number(row.querySelector('[name=source_eur]')?.value)||0}));
+  if(lines.some(x=>!(x.qty>0)||x.sourceUnit<0))throw new Error('Vérifiez les quantités et les prix des lignes.');
+  if(lines.some(x=>x.action==='restock'&&!x.itemId))throw new Error('Sélectionnez un article catalogue pour chaque ligne en restock.');
+  const units=lines.reduce((n,x)=>n+x.qty,0),eurRate=currency==='EUR'?currencyRate:(Number(state.purchaseDefaultRate)||280);
+  button.disabled=true;button.textContent='Création des articles…';
+  const receiptLines=[];
+  for(const line of lines){
+   let id=line.itemId,name=line.description;
+   const unitDzd=line.sourceUnit*currencyRate,unitEur=currency==='EUR'?line.sourceUnit:unitDzd/eurRate;
+   const extra=extraEach+globalExtra/Math.max(1,units),cost=Math.round((unitEur*eurRate+extra)*100)/100;
+   if(line.action==='create'){
+    const brand=line.brand||'Sans marque',abbr=(line.abbr||brand.replace(/[^\p{L}\p{N}]/gu,'').slice(0,3)||'SAM').toUpperCase();
+    const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[1]+'-'+parts[0].slice(-2);
+    const model=(line.model||line.reference||('ACHAT'+Date.now())).replace(/[^\p{L}\p{N}-]/gu,'').slice(0,40);
+    const generatedName=((line.type||line.description||'article')+' '+abbr+'-'+referenceDate+'/'+model).toLocaleLowerCase('fr');
+    const existing=rowsOf(await get('v2/items/fast-search',{q:generatedName,limit:10,page:1}).catch(()=>[])).find(x=>String(x.name||'').toLocaleLowerCase('fr')===generatedName);
+    if(existing){id=String(existing._id||existing.id);name=existing.name;}
+    else{
+     let barcode='',unique=false;
+     for(let attempt=0;attempt<30&&!unique;attempt++){barcode=String(1000000+crypto.getRandomValues(new Uint32Array(1))[0]%9000000);const found=rowsOf(await get('v2/items/fast-search',{q:barcode,limit:10,page:1}).catch(()=>[]));unique=!found.some(x=>String(x.barcode_id||'')===barcode);}
+     if(!unique)throw new Error('Impossible de générer un code-barres unique pour '+generatedName);
+     const body={name:generatedName,brand,brand_abbreviation:abbr,reference_date:referenceDate,model_reference:model,category_name:'',barcode_id:barcode,available_quantity:0,track_inventory:true,negative_stock:false,low_stock_alert:0,purchase_price_eur:Math.round(unitEur*10000)/10000,purchase_exchange_rate:eurRate,purchase_extra_dzd:extra,purchase_base_dzd:Math.round(unitEur*eurRate*100)/100,purchase_cost_dzd:cost,company_price:cost,purchase_cost_manual_override:false,selling_price:0,selling_price_2:0,selling_price_3:0};
+     const response=await post('items',body),created=response?.data||response;
+     if(response?.type==='error'||!(created?._id||created?.id))throw new Error(response?.message||'Création catalogue impossible : '+generatedName);
+     id=String(created._id||created.id);name=created.name||generatedName;
+    }
+   }else{
+    const item=rowsOf(state.purchaseDocumentProducts||[]).find(x=>String(x._id||x.id)===id);name=item?.name||name;
+   }
+   if(!id)throw new Error('Article catalogue sans identifiant : '+line.description);
+   receiptLines.push({item_id:id,item_name:name,item_quantity:line.qty,item_unit:'qty',purchase_price_eur:Math.round(unitEur*10000)/10000,purchase_exchange_rate:eurRate,purchase_extra_dzd:Math.round(extra*100)/100,purchase_cost_dzd:cost,source_reference:line.reference,source_description:line.description,color:line.color,size:line.size});
+  }
+  button.textContent='Mise à jour du stock…';
+  const documentDate=document.querySelector('#purchase-zero-date')?.value||purchaseDocumentDate(doc.document_date)||new Date().toISOString().slice(0,10);
+  const receiving=await post('receivings',{supplier_id:supplierId,supplier_name:supplierName,date:documentDate,invoice_number:doc.document_reference||'',payment_mode:'Credit',status:'Open',items:receiptLines,supplier_document:{document_type:doc.document_type||'invoice',reference:doc.document_reference||'',document_date:doc.document_date||documentDate,currency,declared_total:doc.declared_total,raw_text:doc.raw_text||'',lines:receiptLines.map(x=>({reference:x.source_reference,description:x.source_description,quantity:x.item_quantity,line_total:x.purchase_price_eur*x.item_quantity,item_id:x.item_id}))}});
+  const saved=receiving?.data||receiving,id=saved?._id||saved?.id||saved?.receiving_id;
+  if(receiving?.type==='error'||!id)throw new Error(receiving?.message||'La réception n’a pas été créée.');
+  const result=await post('receivings/'+encodeURIComponent(id)+'/receive',{lines:receiptLines.map(x=>({item_id:x.item_id,qty:x.item_quantity}))});
+  if(result?.type==='error'||result?.status===false)throw new Error(result?.message||'Réception enregistrée mais stock non confirmé. Terminez-la dans Historique des Achats.');
+  invalidateProductSearchCache();state.purchaseDocumentRecognition=null;
+  if(state.purchaseDocumentPreviewUrl)URL.revokeObjectURL(state.purchaseDocumentPreviewUrl);state.purchaseDocumentPreviewUrl='';
+  toast('Achats terminé · '+receiptLines.length+' lignes · stock mis à jour directement.','success');await render();
+ }catch(error){toast(error.message||'Traitement de la facture impossible.','error');}
+ finally{button.disabled=false;button.textContent='Créer / restocker les articles';}
+});
+
 document.addEventListener('change',async event=>{
  if(event.target?.id!=='po-document-file')return;
  const file=event.target.files?.[0],poId=state.purchaseOrderLinkId;if(!file||!poId)return;
