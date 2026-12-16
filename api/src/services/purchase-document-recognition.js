@@ -297,18 +297,19 @@ async function recognizeScannedPdfLocally(bytes) {
       text: paddle.pages.map((page, index) => '[PAGE ' + (index + 1) + ']\n' + (page.text || '')).join('\n'),
       pages: document.numPages,
       provider: 'paddleocr-ppocrv6-ppocrv5',
+      pageImages,
       ocrLines: paddle.pages.flatMap((page, index) => (page.lines || []).map(line => ({ ...line, page_index: index + 1 }))),
     };
     const fallback = [];
     for (const image of pageImages) fallback.push(await recognizeLocalText(image));
-    return { text: fallback.map(page => page.text).filter(Boolean).join('\n'), pages: document.numPages, provider: 'local-tesseract-fallback', ocrLines: fallback.flatMap(page => page.ocrLines || []) };
+    return { text: fallback.map(page => page.text).filter(Boolean).join('\n'), pages: document.numPages, provider: 'local-tesseract-fallback', pageImages, ocrLines: fallback.flatMap(page => page.ocrLines || []) };
   } finally {
     await document.destroy().catch(() => {});
   }
 }
 async function recognizeDocument(dataUrl, options = {}) {
   const { bytes, mimeType } = decodeDocument(dataUrl);
-  let rawText = '', pagesProcessed = 1, parsed, recognitionProvider = 'native-pdf-text', ocrLines = [];
+  let rawText = '', pagesProcessed = 1, parsed, recognitionProvider = 'native-pdf-text', ocrLines = [], visualImages = [];
   if (mimeType === 'application/pdf') {
     let parser;
     try {
@@ -328,6 +329,7 @@ async function recognizeDocument(dataUrl, options = {}) {
       pagesProcessed = local.pages;
       recognitionProvider = local.provider;
       ocrLines = local.ocrLines || [];
+      visualImages = (local.pageImages || []).map(bytes => ({ bytes, mimeType: 'image/png' }));
       parsed = parsePdfText(rawText);
     }
   } else {
@@ -335,9 +337,10 @@ async function recognizeDocument(dataUrl, options = {}) {
     rawText = local.text;
     recognitionProvider = local.provider;
     ocrLines = local.ocrLines || [];
+    visualImages = [{ bytes, mimeType }];
     parsed = parsePdfText(rawText);
   }
-  const semantic = await localDocumentUnderstanding.extractDocument({ text: rawText, ocrLines });
+  const semantic = await localDocumentUnderstanding.extractDocument({ text: rawText, ocrLines, images: visualImages });
   const semanticLines = Array.isArray(semantic?.lines) ? semantic.lines : [];
   const currencyFromText = /€|\bEUR\b/i.test(rawText) ? 'EUR'
     : /₺|\bTRY\b|\bTL\b/i.test(rawText) ? 'TRY'
