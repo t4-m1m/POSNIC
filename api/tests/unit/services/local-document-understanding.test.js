@@ -98,3 +98,25 @@ test('Gemini quota/API errors are surfaced instead of silently falling back to w
     fetchImpl: async () => ({ ok: false, status: 429, statusText: 'Quota exceeded', json: async () => ({ error: { message: 'Quota exceeded' } }) }),
   })).rejects.toThrow('Gemini (429)');
 });
+
+test('Gemini cannot reuse an article reference as a quantity or unit price', async () => {
+  const result = await extractDocumentWithGemini({
+    bytes: Buffer.from('image'), mimeType: 'image/png', apiKey: 'test-key',
+    fetchImpl: async () => geminiResponse({
+      document_type: 'invoice', currency: 'EUR',
+      lines: [{
+        reference: '214', description: 'DRESS MQN-214', garment_type: 'DRESS',
+        brand: 'MQN', color_original: 'BLACK', color_normalized: 'Noir', size: 'M',
+        quantity: 214, quantity_evidence: '214 (article reference)',
+        unit_price: 214, unit_price_evidence: '214 (article reference)',
+        line_total: 85, line_total_evidence: '85.00 EUR',
+        currency: 'EUR', confidence: 99, source_page: 1,
+        evidence_quote: 'DRESS MQN-214 BLACK M 10 PCS 8.50 EUR 85.00 EUR',
+      }],
+    }),
+  });
+  expect(result.lines[0].quantity).toBeNull();
+  expect(result.lines[0].unit_price).toBeNull();
+  expect(result.lines[0].line_total).toBe(85);
+  expect(result.lines[0].confidence).toBe(0);
+});
