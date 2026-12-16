@@ -108,13 +108,16 @@ class SupplierIntelligenceService {
   ]);
   const financialReceipts=receipts.filter(r=>!isCancelled(r));
   const activeReceipts=financialReceipts.filter(hasReceivedGoods);
+  const referencedItemIds=[...new Set(activeReceipts.flatMap(r=>(r.items||[]).map(line=>String(line.item?._id||line.item_id?._id||line.item_id||line.item||'')).filter(Boolean)))].map(validId).filter(Boolean);
+  const itemDocuments=referencedItemIds.length?await db.collection('items').find({_id:{$in:referencedItemIds}}).project({_id:1,brand:1,brand_name:1,brand_abbreviation:1,name:1}).toArray():[];
+  const itemBrands=new Map(itemDocuments.map(item=>[String(item._id),String(item.brand_name||item.brand_abbreviation||item.brand||'Sans marque').trim()||'Sans marque']));
   let receivedSpend=0,paid=0,openBalance=0,receivedUnits=0,receiptCount=0,lastReceipt=null;
   for(const r of financialReceipts){
    paid+=num(r.paid_amount??r.amount_paid??r.payment_amount);
    const invoiceAmount=num(r.total??r.total_amount??r.grand_total??r.subtotal);
    openBalance+=Math.max(0,num(r.balance??r.due_amount??(invoiceAmount-num(r.paid_amount??r.amount_paid??0))));
   }
-  const monthly=new Map(), itemTotals=new Map(), costHistory=new Map();
+  const monthly=new Map(), itemTotals=new Map(), costHistory=new Map(), brandTotals=new Map();
   for(const r of activeReceipts){
    const lines=actualLines(r),amount=receiptSpend(r);receivedSpend+=amount;receiptCount++;
    const d=dateOf(r);if(d&&(!lastReceipt||d>lastReceipt))lastReceipt=d;
@@ -128,6 +131,11 @@ class SupplierIntelligenceService {
     const itemEntry=itemTotals.get(key)||{item_id:key,name,units:0,spend:0,weightedCost:0,costUnits:0};
     itemEntry.units+=qty;itemEntry.spend+=cost*qty;if(cost>0){itemEntry.weightedCost+=cost*qty;itemEntry.costUnits+=qty;}
     itemTotals.set(key,itemEntry);
+    const brand=itemBrands.get(key)||String(line.brand_name||line.brand_abbreviation||line.brand||'Sans marque').trim()||'Sans marque';
+    const brandEntry=brandTotals.get(brand)||{brand,units:0,spend:0,lines:0,weightedCost:0,costUnits:0};
+    brandEntry.units+=qty;brandEntry.spend+=cost*qty;brandEntry.lines++;
+    if(cost>0){brandEntry.weightedCost+=cost*qty;brandEntry.costUnits+=qty;}
+    brandTotals.set(brand,brandEntry);
     if(d&&cost>0){const h=costHistory.get(key)||{name,points:[]};h.points.push({date:d,unit_cost:cost});costHistory.set(key,h);}
    }
   }
@@ -148,7 +156,7 @@ class SupplierIntelligenceService {
   return {
    supplier:{id:String(supplier._id),name:supplier.name||supplier.company_name||'Fournisseur',company_name:supplier.company_name||'',phone:supplier.phone||'',email:supplier.email||'',balance:num(supplier.balance),payment_terms:supplier.payment_terms||'',credit_limit:num(supplier.credit_limit)},
    summary:{received_spend:Math.round(receivedSpend*100)/100,paid:Math.round(paid*100)/100,open_balance:Math.round(Math.max(openBalance,num(supplier.balance))*100)/100,receipts:receiptCount,received_units:Math.round(receivedUnits*1000)/1000,purchase_orders:validOrders.length,ordered_value:Math.round(orderedValue*100)/100,fill_rate_percent:orderedReceiptRatio===null?null:Math.round(orderedReceiptRatio*10)/10,on_time_percent:measuredDelivery?Math.round(onTime/measuredDelivery*1000)/10:null,late_deliveries:late,average_lead_days:leadDays.length?Math.round(leadDays.reduce((a,b)=>a+b,0)/leadDays.length*10)/10:null,last_receipt:lastReceipt},
-   trend,top_items:topItems,cost_trends:costTrends,
+   trend,top_items:topItems,brands:[...brandTotals.values()].sort((a,b)=>b.spend-a.spend).map(x=>({...x,spend:Math.round(x.spend*100)/100,average_unit_cost:x.costUnits?Math.round(x.weightedCost/x.costUnits*100)/100:null})),cost_trends:costTrends,
    data_quality:{receipts:activeReceipts.length,orders:validOrders.length,delivery_dates_measured:measuredDelivery,linked_orders_with_receipts:receiptByPo.size}
   };
  }
