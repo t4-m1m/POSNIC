@@ -49,9 +49,12 @@ function normalizeExtractedLine(line = {}, rawText = '', { allowVisualEvidence =
   const quantityEvidence = String(line.quantity_evidence || '').trim().slice(0, 100);
   const unitPriceEvidence = String(line.unit_price_evidence || '').trim().slice(0, 100);
   const lineTotalEvidence = String(line.line_total_evidence || '').trim().slice(0, 100);
-  const quantityNumbers = strictFieldEvidence ? evidenceNumbers(quantityEvidence) : rowNumbers;
-  const unitPriceNumbers = strictFieldEvidence ? evidenceNumbers(unitPriceEvidence) : rowNumbers;
-  const lineTotalNumbers = strictFieldEvidence ? evidenceNumbers(lineTotalEvidence) : rowNumbers;
+  const quantityEvidenceValid = !strictFieldEvidence || (quantityEvidence && quoteKey.includes(normalizeEvidence(quantityEvidence)));
+  const unitPriceEvidenceValid = !strictFieldEvidence || (unitPriceEvidence && quoteKey.includes(normalizeEvidence(unitPriceEvidence)));
+  const lineTotalEvidenceValid = !strictFieldEvidence || (lineTotalEvidence && quoteKey.includes(normalizeEvidence(lineTotalEvidence)));
+  const quantityNumbers = strictFieldEvidence && quantityEvidenceValid ? evidenceNumbers(quantityEvidence) : strictFieldEvidence ? [] : rowNumbers;
+  const unitPriceNumbers = strictFieldEvidence && unitPriceEvidenceValid ? evidenceNumbers(unitPriceEvidence) : strictFieldEvidence ? [] : rowNumbers;
+  const lineTotalNumbers = strictFieldEvidence && lineTotalEvidenceValid ? evidenceNumbers(lineTotalEvidence) : strictFieldEvidence ? [] : rowNumbers;
   const quantity = evidenceValid ? supportedNumber(line.quantity, quantityNumbers, 0.001) : null;
   const unitPrice = evidenceValid ? supportedNumber(line.unit_price, unitPriceNumbers, 0.011) : null;
   const lineTotal = evidenceValid ? supportedNumber(line.line_total, lineTotalNumbers, 0.011) : null;
