@@ -1134,7 +1134,7 @@ const formatSaleListEntry = (saleDoc) => {
               Number(item.discount_percentage || item.item_discount_percentage || 0) || 0,
             total_amount: Number(item.total_amount || item.item_total || item.total || 0) || 0,
           };
-        })
+        }),
     person_count: doc.person_count ?? null,
     table_number: doc.table_number || null,
     table_id: doc.table_id || null,
