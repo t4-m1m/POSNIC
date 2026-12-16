@@ -69,6 +69,34 @@ const receivingSchema = new mongoose.Schema(
     receiving_number: {
       type: String,
     },
+    invoice_number: { type: String, trim: true, maxlength: 120 },
+    supplier_document: {
+      type: new mongoose.Schema({
+        document_type: { type: String, enum: ['purchase_order', 'delivery_note', 'invoice', 'unknown'] },
+        reference: { type: String, maxlength: 120 },
+        document_date: { type: String, maxlength: 40 },
+        currency: { type: String, maxlength: 8 },
+        declared_total: Number,
+        declared_quantity: Number,
+        computed_line_total: Number,
+        computed_quantity: Number,
+        total_difference: Number,
+        quantity_difference: Number,
+        has_discrepancy: Boolean,
+        source_mime_type: { type: String, maxlength: 80 },
+        raw_text: { type: String, maxlength: 30000 },
+        lines: [{
+          reference: { type: String, maxlength: 80 },
+          description: { type: String, maxlength: 300 },
+          item_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Item' },
+          quantity: Number,
+          unit_price: Number,
+          line_total: Number,
+          confidence: Number,
+        }],
+        recognized_at: Date,
+      }, { _id: false }),
+    },
     supplier: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Supplier',
@@ -2220,6 +2248,7 @@ receivingSchema.statics.receivingInsertUpdate = async function (data, id) {
       supplier_state: (data.supplier_state || '').trim(),
       supplier_gst_type: (data.supplier_gst_type || '').trim(),
       supplier_gst_number: (data.supplier_gst_number || '').trim(),
+      invoice_number: String(data.invoice_number || '').trim().slice(0, 120),
       payment_mode: (data.payment_mode || '').trim(),
       receiving_status: (data.status || '').trim(),
       tax: Math.round(receivingTaxAmount * 100) / 100,
@@ -2243,6 +2272,39 @@ receivingSchema.statics.receivingInsertUpdate = async function (data, id) {
       exclusive_tax: (data.exclusive_tax || '').trim(),
       license: new ObjectId(license),
     };
+
+    /* Supplier document recognition is an audit snapshot, not an accounting
+       authority. Keep the supplier's declared EUR figures beside the receiving;
+       never let OCR overwrite the receiving's actual line costs or stock. */
+    if (data.supplier_document && typeof data.supplier_document === 'object') {
+      const source = data.supplier_document;
+      const reconciliation = source.reconciliation && typeof source.reconciliation === 'object' ? source.reconciliation : {};
+      updateData.supplier_document = {
+        document_type: ['purchase_order', 'delivery_note', 'invoice', 'unknown'].includes(source.document_type) ? source.document_type : 'unknown',
+        reference: String(source.reference || '').trim().slice(0, 120),
+        document_date: String(source.document_date || '').trim().slice(0, 40),
+        currency: String(source.currency || '').trim().slice(0, 8),
+        declared_total: Number.isFinite(Number(source.declared_total)) ? Number(source.declared_total) : null,
+        declared_quantity: Number.isFinite(Number(source.declared_quantity)) ? Number(source.declared_quantity) : null,
+        computed_line_total: Number.isFinite(Number(reconciliation.computed_line_total)) ? Number(reconciliation.computed_line_total) : null,
+        computed_quantity: Number.isFinite(Number(reconciliation.computed_quantity)) ? Number(reconciliation.computed_quantity) : null,
+        total_difference: Number.isFinite(Number(reconciliation.total_difference)) ? Number(reconciliation.total_difference) : null,
+        quantity_difference: Number.isFinite(Number(reconciliation.quantity_difference)) ? Number(reconciliation.quantity_difference) : null,
+        has_discrepancy: reconciliation.has_discrepancy === true,
+        source_mime_type: String(source.source_mime_type || '').slice(0, 80),
+        raw_text: String(source.raw_text || '').slice(0, 30000),
+        lines: Array.isArray(source.lines) ? source.lines.slice(0, 500).map((line) => ({
+          reference: String(line.reference || '').slice(0, 80),
+          description: String(line.description || '').slice(0, 300),
+          ...(line.item_id && ObjectId.isValid(String(line.item_id)) ? { item_id: new ObjectId(String(line.item_id)) } : {}),
+          quantity: Number.isFinite(Number(line.quantity)) ? Number(line.quantity) : null,
+          unit_price: Number.isFinite(Number(line.unit_price)) ? Number(line.unit_price) : null,
+          line_total: Number.isFinite(Number(line.line_total)) ? Number(line.line_total) : null,
+          confidence: Number.isFinite(Number(line.confidence)) ? Math.max(0, Math.min(100, Number(line.confidence))) : 0,
+        })) : [],
+        recognized_at: new Date(),
+      };
+    }
 
     /* PO receive bridge (PO_LIFECYCLE_DESIGN step 2): a receiving born from
        a purchase order carries the PO's id, presence-gated - ordinary
