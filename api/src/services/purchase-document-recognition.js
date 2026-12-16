@@ -465,7 +465,7 @@ async function recognizeDocument(dataUrl) {
     document_date: value('INVOICE_RECEIPT_DATE', 'DATE') || dateMatch?.[1] || '',
     currency: String(value('CURRENCY') || (/€|\\bEUR\\b/i.test(rawText) ? 'EUR' : /₺|\\bTRY\\b|\\bTL\\b/i.test(rawText) ? 'TRY' : /\\bDZD\\b|DA\\b/i.test(rawText) ? 'DZD' : '')).toUpperCase(),
     declared_total: declaredTotal, declared_quantity: declaredQuantity, lines: parsed.lines, reconciliation,
-    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false, recognition_provider: recognitionProvider, pages_processed: pagesProcessed, ocr_languages: ['Chinese simplified/traditional', 'French/English', 'Arabic'], ocr_lines: ocrLines,
+    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false, recognition_provider: recognitionProvider, pages_processed: pagesProcessed, ocr_languages: ['Chinese simplified', 'Chinese traditional', 'French', 'Turkish', 'Arabic', 'English'], ocr_lines: ocrLines,
     message: parsed.lines.length
       ? 'Reconnaissance terminée. Vérifiez chaque ligne et les écarts avant toute réception.'
       : 'Le document a été lu, mais aucune ligne fiable n’a été extraite automatiquement. Saisissez ou corrigez les lignes manuellement.',
