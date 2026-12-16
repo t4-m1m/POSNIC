@@ -92,16 +92,24 @@ exports.test=async(req,res)=>{
     return res.status(400).json({type:'error',message:'Google · validation de la clé · HTTP '+listResponse.status+' : '+detail});
    }
    const models=Array.isArray(listData.models)?listData.models:[];
-   const normalized=model.replace(/^models\//,'');
-   const available=models.find(item=>String(item.name||'').replace(/^models\//,'')===normalized);
-   if(!available)return res.status(400).json({type:'error',message:'Clé Google valide, mais le modèle « '+model+' » n’est pas disponible pour ce projet. Vérifiez le nom du modèle dans la liste Google AI Studio.'});
-   const methods=Array.isArray(available.supportedGenerationMethods)?available.supportedGenerationMethods:[];
-   if(methods.length&&!methods.includes('generateContent'))return res.status(400).json({type:'error',message:'Clé Google valide, mais le modèle « '+model+' » ne prend pas en charge generateContent.'});
-   stage='test de génération Gemini';
-   const response=await fetch(base+'/models/'+encodeURIComponent(normalized)+':generateContent?key='+encodeURIComponent(apiKey),{
+   const normalizedName=value=>String(value||'').replace(/^models\\//,'');
+   const supportsGeneration=item=>Array.isArray(item?.supportedGenerationMethods)&&item.supportedGenerationMethods.includes('generateContent');
+   let available=models.find(item=>normalizedName(item.name)===normalizedName(model)&&supportsGeneration(item));
+   // A saved default may no longer exist in Google's live model catalogue.
+   // Preserve a valid selection; otherwise choose a currently supported model.
+   let selectedModel=normalizedName(available?.name);
+   if(!available){
+    const candidates=models.filter(item=>supportsGeneration(item)&&/flash/i.test(normalizedName(item.name))&&!/(deprecated|experimental|preview)/i.test(normalizedName(item.name)));
+    candidates.sort((a,b)=>String(b.name||'').localeCompare(String(a.name||'')));
+    available=candidates[0]||models.find(supportsGeneration);
+    selectedModel=normalizedName(available?.name);
+   }
+   if(!available||!selectedModel)return res.status(400).json({type:'error',message:'La clé Google est valide, mais aucun modèle disponible ne prend en charge generateContent. Vérifiez les modèles activés dans Google AI Studio.'});
+   stage='test de génération Gemini · '+selectedModel;
+   const response=await fetch(base+'/models/'+encodeURIComponent(selectedModel)+':generateContent?key='+encodeURIComponent(apiKey),{
     method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
     body:JSON.stringify({contents:[{parts:[{text:'Réponds uniquement OK.'}]}],generationConfig:{maxOutputTokens:8}}),
-    signal:AbortSignal.timeout(18000)
+    signal:AbortSignal.timeout(30000)
    });
    const data=await response.json().catch(()=>({}));
    if(!response.ok){
@@ -110,7 +118,10 @@ exports.test=async(req,res)=>{
    }
    const answer=String(data?.candidates?.[0]?.content?.parts?.map(part=>part.text||'').join('')||'').trim();
    if(!answer)return res.status(400).json({type:'error',message:'Clé et modèle acceptés, mais Google n’a renvoyé aucun texte. Vérifiez les quotas et les restrictions du projet.'});
-   return res.json({type:'success',message:'Connexion complète réussie : paramètres boutique, clé déchiffrée, DNS Google, clé validée, modèle disponible et génération Gemini confirmée.'});
+   if(selectedModel!==normalizedName(model)){
+    await db.collection('copilot_settings').updateOne({branch_id:{$in:[branchId,String(branchId)]}},{$set:{'settings.model':selectedModel,updated_at:new Date()}});
+   }
+   return res.json({type:'success',message:'Connexion Gemini confirmée. Modèle actif : '+selectedModel+(selectedModel!==normalizedName(model)?' (modèle remplacé automatiquement car le modèle configuré n’est plus disponible).':'')});
   }
   let url,headers,body;
   if(provider==='openai'||provider==='openrouter'){
