@@ -64,8 +64,8 @@ test('Gemini receives the original image bytes and returns evidence-backed artic
   });
   expect(request.url).toContain('gemini-3.8-flash:generateContent');
   expect(request.options.headers['x-goog-api-key']).toBe('test-key');
-  expect(request.body.contents[0].parts[0].inline_data.data).toBe(bytes.toString('base64'));
-  expect(request.body.contents[0].parts[0].inline_data.mime_type).toBe('image/jpeg');
+  expect(request.body.contents[0].parts[0].inlineData.data).toBe(bytes.toString('base64'));
+  expect(request.body.contents[0].parts[0].inlineData.mimeType).toBe('image/jpeg');
   expect(result.lines[0].reference).toBe('214');
   expect(result.lines[0].color_original).toBe('黑色');
   expect(result.lines[0].quantity).toBe(10);
