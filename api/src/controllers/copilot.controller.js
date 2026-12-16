@@ -66,7 +66,13 @@ async function cloudReply(cfg,question,conversation,snapshot){
 exports.test=async(req,res)=>{
  if(!admin(req))return res.status(403).json({type:'error',message:'Réservé à l’administrateur.'});
  try{
-  const {provider,model,apiKey}=req.body||{};if(!apiKey)return res.status(400).json({type:'error',message:'Saisissez une clé API pour tester.'});
+  const input=req.body||{};
+  const sc=scope(req),db=await BaseModel.getDb();
+  const saved=(await db.collection('copilot_settings').findOne({branch_id:{$in:[sc.branch_id,String(sc.branch_id)]}}))?.settings||{};
+  const provider=input.provider||saved.provider||'gemini';
+  const model=input.model||saved.model||'gemini-3.8-flash';
+  const apiKey=String(input.apiKey||decrypt(saved.apiKeyEncrypted)||'').trim();
+  if(!apiKey)return res.status(400).json({type:'error',message:'Aucune clé API saisie ou enregistrée pour cette boutique.'});
   let url,headers,body;
   if(provider==='openai'||provider==='openrouter'){url=provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';headers={Authorization:'Bearer '+apiKey,'Content-Type':'application/json'};body={model:model||(provider==='openai'?'gpt-4o-mini':'openai/gpt-4o-mini'),messages:[{role:'user',content:'Réponds uniquement OK.'}],max_tokens:5};}
   else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-3.8-flash')+':generateContent?key='+encodeURIComponent(apiKey);headers={'Content-Type':'application/json'};body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}]};}
