@@ -22,6 +22,14 @@ Achats is an arrival-entry automation workspace, not a manual purchasing form wi
 - Existing POS integration: supplier/brand catalogue, Create Item schema, purchase-cost calculator, receiving controller/repository and stock ledger remain the source of truth.
 - UI: one Achats workspace with Upload, Analyse, Review, Arrivals/History. Existing PO, delivery-note, supplier and brand data must be migrated/represented in the new workflow rather than discarded.
 
+## Local semantic model (optional, free, on-device)
+
+- The semantic extraction adapter uses the local Ollama HTTP API only; it does not send supplier documents to a cloud service.
+- Default model: `qwen3.5:2b`. Install Ollama separately, then run `ollama run qwen3.5:2b` once to download and start the model.
+- Optional overrides: `SAMARINA_LOCAL_AI_MODEL` and `SAMARINA_LOCAL_AI_URL`.
+- Structured JSON output is constrained by a schema. Every extracted line must quote source text; numeric values not present in that quoted evidence are nulled and confidence is dropped to zero.
+- If Ollama or the model is unavailable, the POS falls back to its local OCR/text parser. No Ollama runtime or model is bundled into the standard installer.
+
 ## Performance and packaging
 - No cloud subscription or paid API required.
 - No OCR/model installation in the normal Windows installer or its build pipeline.
