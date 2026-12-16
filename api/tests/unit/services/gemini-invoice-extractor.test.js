@@ -7,7 +7,8 @@ describe('Gemini invoice normalization and math audit',()=>{
   const secret=process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key';
   const key=crypto.createHash('sha256').update(secret).digest(),iv=crypto.randomBytes(12);
   const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
-  const encrypted=Buffer.concat([iv,cipher.getAuthTag(),cipher.update(savedKey,'utf8'),cipher.final()]).toString('base64');
+  const ciphertext=Buffer.concat([cipher.update(savedKey,'utf8'),cipher.final()]);
+  const encrypted=Buffer.concat([iv,cipher.getAuthTag(),ciphertext]).toString('base64');
   const previousGemini=process.env.GEMINI_API_KEY,previousGoogle=process.env.GOOGLE_API_KEY;
   process.env.GEMINI_API_KEY='AIzaSy-machine-wide-stale-key';process.env.GOOGLE_API_KEY='';
   try{
