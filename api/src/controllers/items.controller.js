@@ -288,6 +288,7 @@ class ItemsController extends BaseController {
           { items_name: { $regex: escaped, $options: 'i' } },
           { product_name: { $regex: escaped, $options: 'i' } },
           { article_name: { $regex: escaped, $options: 'i' } },
+          { 'translations.name': { $regex: escaped, $options: 'i' } },
           { category_name: { $regex: escaped, $options: 'i' } },
           { brand: { $regex: escaped, $options: 'i' } },
           { reference: { $regex: escaped, $options: 'i' } }
@@ -295,7 +296,7 @@ class ItemsController extends BaseController {
       }
       const scoped = clauses.length === 1 ? filter : { $and: clauses };
       const projection = {
-        _id: 1, name: 1, item_name: 1, items_name: 1, product_name: 1, article_name: 1, variant_display_name: 1, itemid: 1, barcode_id: 1, reference: 1,
+        _id: 1, name: 1, default_language: 1, translations: 1, item_name: 1, items_name: 1, product_name: 1, article_name: 1, variant_display_name: 1, itemid: 1, barcode_id: 1, reference: 1,
         category_name: 1, category_id: 1, brand: 1, brandId: 1, brand_id: 1,
         brandName: 1, brand_name: 1, brand_abbreviation: 1, brand_code: 1, brandCode: 1, supplier_name: 1,
         selling_price: 1, selling_price_2: 1, selling_price_3: 1,
