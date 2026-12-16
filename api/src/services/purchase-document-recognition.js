@@ -202,6 +202,19 @@ function matchCatalogueLines(lines = [], products = []) {
   });
 }
 
+function reconcile(lines, declaredTotal, declaredQuantity) {
+  const priced = lines.filter((line) => Number.isFinite(line.line_total));
+  const computedTotal = priced.length ? round2(priced.reduce((sum, line) => sum + line.line_total, 0)) : null;
+  const computedQuantity = lines.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
+  return {
+    computed_line_total: computedTotal, declared_total: declaredTotal,
+    total_difference: declaredTotal !== null && computedTotal !== null ? round2(computedTotal - declaredTotal) : null,
+    computed_quantity: computedQuantity || null, declared_quantity: declaredQuantity,
+    quantity_difference: declaredQuantity !== null && computedQuantity ? round2(computedQuantity - declaredQuantity) : null,
+    has_discrepancy: (declaredTotal !== null && computedTotal !== null && Math.abs(computedTotal - declaredTotal) > 0.01) ||
+      (declaredQuantity !== null && computedQuantity && Math.abs(computedQuantity - declaredQuantity) > 0.001),
+  };
+}
 async function recognizeLocalText(imageBytes) {
   const paddle = await recognizeWithPaddleOcr([imageBytes]);
   if (paddle?.pages?.[0]) return { text: String(paddle.pages[0].text || '').trim(), provider: 'paddleocr-ppocrv6-ppocrv5', ocrLines: (paddle.pages[0].lines || []).map(line => ({ ...line, page_index: 1 })) };
