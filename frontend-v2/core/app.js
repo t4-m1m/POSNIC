@@ -649,10 +649,10 @@ async function loadStockJournal(force=false){
  return {data:{list:filtered,total:filtered.length,total_pages:1,unfiltered_total:state.stockJournalTotal}};
 }
 function articleLookupNormalize(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').trim();}
-function articleSalesItemName(item){const candidates=[item?.variant_display_name,item?.name,item?.item_name,item?.items_name,item?.product_name,item?.article_name].map(value=>String(value||'').trim()).filter(Boolean);return candidates.sort((a,b)=>b.length-a.length)[0]||'Article sans nom';}
+function articleSalesItemName(item){const translated=Array.isArray(item?.translations)?item.translations.map(entry=>entry?.name):[];const candidates=[item?.variant_display_name,item?.name,item?.item_name,item?.items_name,item?.product_name,item?.article_name,...translated].map(value=>String(value||'').trim()).filter(Boolean);return candidates.sort((a,b)=>b.length-a.length)[0]||'Article sans nom';}
 function articleSalesResultsHtml(){
  const query=articleLookupNormalize(state.articleSalesQuery||''),items=Array.isArray(state.catalogRows)?state.catalogRows:[],selected=state.articleSalesSelected;
- const itemText=item=>articleLookupNormalize([item?.name,item?.item_name,item?.items_name,item?.product_name,item?.itemid,item?.sku,item?.barcode_id,item?.barcode,item?.barcodeId,item?.product_code,item?.reference,item?.model_reference,item?.variant_name,item?.variant_value,item?.variant_label,item?.brand_name,item?.category_name,item?.color,item?.size].filter(Boolean).join(' '));
+ const itemText=item=>articleLookupNormalize([item?.name,item?.item_name,item?.items_name,item?.product_name,item?.article_name,...(Array.isArray(item?.translations)?item.translations.map(entry=>entry?.name):[]),item?.itemid,item?.sku,item?.barcode_id,item?.barcode,item?.barcodeId,item?.product_code,item?.reference,item?.model_reference,item?.variant_name,item?.variant_value,item?.variant_label,item?.brand_name,item?.category_name,item?.color,item?.size].filter(Boolean).join(' '));
  const suggestions=!selected&&query?items.filter(item=>itemText(item).includes(query)).slice(0,30):[];
  const suggestionHtml=suggestions.map(item=>{
   const id=String(item._id||item.id||item.item_id||item.items_id||item.variant_id||''),name=articleSalesItemName(item);
