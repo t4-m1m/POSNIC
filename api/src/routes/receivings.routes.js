@@ -144,7 +144,7 @@ router.post('/recognize-arrival', async (req, res) => {
           return key.length >= 3 && normalized && (key === normalized || normalized.includes(key));
         }));
       return match ? {
-        id: String(match._id), name: match.name || '',
+        id: match._id ? String(match._id) : null, name: match.name || '',
         abbreviation: match.abbreviation || match.brand_abbreviation || match.code || '',
       } : null;
     };
