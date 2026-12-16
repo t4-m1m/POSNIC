@@ -163,6 +163,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     print:      (htmlContent, options) => ipcRenderer.invoke('printer:print', htmlContent, options),
     printPdf:   (bytes, kind, paperSize) => ipcRenderer.invoke('printer:print-pdf', bytes, kind, paperSize),
     saveReportPdf: (html, filename) => ipcRenderer.invoke('printer:save-report-pdf', html, filename),
+    renderReportPdf: (html, filename) => ipcRenderer.invoke('printer:render-report-pdf', html, filename),
     getDocumentSettings: () => ipcRenderer.invoke('printer:get-document-settings'),
     saveDocumentSettings: (settings) => ipcRenderer.invoke('printer:save-document-settings', settings),
     // Kept for legacy compatibility only. SamarinaPOS V2 Receipt Studio uses
