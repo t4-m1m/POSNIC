@@ -258,6 +258,7 @@ async function recognizeImageWithBedrock(bytes, mimeType) {
   const { BedrockRuntimeClient, ConverseCommand } = require('@aws-sdk/client-bedrock-runtime');
   const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION, maxAttempts: 2 });
   const format = mimeType === 'image/png' ? 'png' : 'jpeg';
+  const mediaBlock = mimeType === 'application/pdf' ? { document: { format: 'pdf', name: 'supplier-document', source: { bytes } } } : { image: { format, source: { bytes } } };
   const prompt = [
     'Extract a fashion wholesaler purchase order, delivery note, or invoice.',
     'The document may contain French, Spanish, Turkish, simplified/traditional Chinese, mixed languages, and handwriting.',
@@ -269,7 +270,7 @@ async function recognizeImageWithBedrock(bytes, mimeType) {
   const response = await client.send(new ConverseCommand({
     modelId,
     inferenceConfig: { maxTokens: 6000, temperature: 0 },
-    messages: [{ role: 'user', content: [{ text: prompt }, { image: { format, source: { bytes } } }] }],
+    messages: [{ role: 'user', content: [{ text: prompt }, mediaBlock] }],
   }), { abortSignal: AbortSignal.timeout(60000) });
   const output = (response.output?.message?.content || []).filter(part => part.text).map(part => part.text).join('\n');
   const clean = output.trim();
@@ -332,6 +333,10 @@ async function recognizeDocument(dataUrl) {
     }
     parsed = parsePdfText(rawText);
     if (!rawText.trim() || !parsed.lines.length) {
+      if (process.env.PURCHASE_OCR_VISION_MODEL_ID) {
+        try { const vision = await recognizeImageWithBedrock(bytes, 'application/pdf'); if (vision?.lines?.length) return vision; }
+        catch (error) { console.warn('[purchase-ocr] Bedrock PDF vision fallback:', error.message); }
+      }
       const response = await recognizeScannedPdf(bytes, region);
       parsed = parseTextract(response);
       rawText = (response?.Blocks || []).filter(block => block.BlockType === 'LINE').map(block => block.Text || '').join('\n');

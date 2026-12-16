@@ -6,7 +6,7 @@ The purchase-document reader uses AWS Textract for supplier invoices and deliver
 
 - `AWS_REGION` (or `AWS_DEFAULT_REGION`): AWS region used by Textract.
 - `PURCHASE_OCR_S3_BUCKET`: private, same-region S3 bucket used only as temporary input for scanned multi-page PDFs.
-- `PURCHASE_OCR_VISION_MODEL_ID` (optional): an image-capable Amazon Bedrock model enabled in the account. When configured, image imports are first sent to this model for mixed-language / Chinese / handwritten extraction; Textract remains the fallback.
+- `PURCHASE_OCR_VISION_MODEL_ID` (optional): an image-capable Amazon Bedrock model enabled in the account. When configured, image imports and scanned PDFs with no extractable text are first sent to this model for mixed-language / Chinese / handwritten extraction (the selected model must support image and PDF document input); Textract remains the fallback.
 
 The existing `ORDER_PHOTO_AWS_ACCESS_KEY_ID` and `ORDER_PHOTO_AWS_SECRET_ACCESS_KEY` variables may be used for Textract image credentials. Otherwise use the server's normal AWS credential chain / instance role.
 
