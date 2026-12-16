@@ -23,6 +23,18 @@ describe('purchase document recognition helpers', () => {
     expect(detectDocumentType('BON DE COMMANDE 1095391')).toBe('purchase_order');
     expect(detectDocumentType('FACTURE FOURNISSEUR')).toBe('invoice');
   });
+  test('recognizes supplier pack quantities and handwritten-style simple quantity rows', () => {
+    const parsed = parsePdfText([
+      'CV2193 BLOUSON COAT -29 BURGUNDY 1 x 6 38.00 228.00',
+      'GT22 Coffee 6×1 (6 pcs) @ 13.50€ = 81€',
+      '9174 Ensemble 18 14 252',
+      '3070 Top 6 1572',
+    ].join('\n'));
+    expect(parsed.lines).toHaveLength(3);
+    expect(parsed.lines[0]).toMatchObject({ reference: 'CV2193', quantity: 6, unit_price: 38, line_total: 228 });
+    expect(parsed.lines[1]).toMatchObject({ reference: 'GT22', quantity: 6, unit_price: 13.5, line_total: 81 });
+    expect(parsed.lines[2]).toMatchObject({ reference: '9174', quantity: 18, unit_price: 14, line_total: 252 });
+  });
   test('flags discrepancies without silently correcting totals or quantities', () => {
     const result = reconcile([{ quantity: 6, line_total: 81 }, { quantity: 6, line_total: 81 }], 200, 18);
     expect(result).toMatchObject({ computed_line_total: 162, total_difference: -38, computed_quantity: 12, quantity_difference: -6, has_discrepancy: true });

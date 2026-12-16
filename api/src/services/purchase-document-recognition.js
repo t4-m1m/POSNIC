@@ -65,14 +65,48 @@ function parseTextract(response) {
   return { summary, lines };
 }
 function parsePdfText(rawText) {
-  const lines = String(rawText || '').replace(/\r/g, '\n').split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const source = String(rawText || '').replace(/\r/g, '\n');
+  const textLines = source.split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const rows = [];
-  for (const line of lines) {
-    const match = line.match(/^([A-Z0-9][A-Z0-9._/-]{1,24})\s+(.+?)\s+(\d+(?:[.,]\d+)?)\s+(\d+(?:[.,]\d{1,2})?)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR)?$/i);
-    if (!match) continue;
-    rows.push({ reference: match[1], description: match[2], quantity: numberOf(match[3]), unit_price: numberOf(match[4]), line_total: numberOf(match[5]), currency: 'EUR', confidence: 45, raw_text: line, matched_item_id: null, review_status: 'unmatched' });
+  for (const line of textLines) {
+    let prefix = '', quantity = null, unitPrice = null, lineTotal = null;
+    const pack = line.match(/(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/i);
+    if (pack) {
+      prefix = line.slice(0, pack.index).trim();
+      quantity = numberOf(pack[1]) * numberOf(pack[2]);
+      const tail = line.slice(pack.index + pack[0].length);
+      const tokens = [...tail.matchAll(/(?:^|[^\w])(\d+(?:[.,]\d{1,2})?)(?=\s*(?:€|EUR)?(?:\s|$|[)=]))/gi)].map((match) => numberOf(match[1])).filter((value) => value !== null);
+      if (tokens.length >= 2) {
+        unitPrice = tokens[tokens.length - 2];
+        lineTotal = tokens[tokens.length - 1];
+      }
+    } else {
+      const simple = line.match(/^(.*?)\s+(\d+(?:[.,]\d+)?)\s*(?:pcs?|pieces|units?)?\s*(?:@|at)?\s+(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR)?\s*(?:=|total)?\s+(\d+(?:[.,]\d{1,2})?)\s*(?:€|EUR)?$/i);
+      if (simple) {
+        prefix = simple[1].trim();
+        quantity = numberOf(simple[2]);
+        unitPrice = numberOf(simple[3]);
+        lineTotal = numberOf(simple[4]);
+      }
+    }
+    if (!prefix || !(quantity > 0) || !(unitPrice > 0) || !(lineTotal >= 0)) continue;
+    const referenceMatch = prefix.match(/^([A-Z0-9][A-Z0-9._/-]{1,24})(?:\s+|$)/i);
+    const reference = referenceMatch ? referenceMatch[1] : '';
+    const description = reference ? prefix.slice(reference.length).replace(/^[\s:|/-]+/, '').trim() : prefix;
+    rows.push({
+      reference,
+      description,
+      quantity,
+      unit_price: unitPrice,
+      line_total: lineTotal,
+      currency: 'EUR',
+      confidence: 55,
+      raw_text: line,
+      matched_item_id: null,
+      review_status: 'unmatched',
+    });
   }
-  return { lines: rows, raw_text: lines.join('\n'), text_lines: lines };
+  return { lines: rows, raw_text: textLines.join('\n'), text_lines: textLines };
 }
 function detectDocumentType(text) {
   const value = String(text || '').toLocaleLowerCase('fr');
@@ -130,14 +164,18 @@ async function recognizeDocument(dataUrl) {
   }
   const summary = parsed.summary || {};
   const value = (...keys) => { for (const key of keys) if (summary[key]?.value) return summary[key].value; return ''; };
-  const declaredTotal = numberOf(value('TOTAL', 'AMOUNT_DUE', 'INVOICE_TOTAL'));
-  const declaredQuantity = numberOf(value('TOTAL_QUANTITY', 'QUANTITY'));
+  const totalMatch = rawText.match(/(?:TOTAL\s+(?:TO\s+PAY|A\s+PAYER|PAYABLE)|TOTAL\s+AMOUNT|TOTAL\s+HORS\s+TVA|TOTAL\s*\/\s*BALANCE|BALANCE)\D{0,24}([0-9][0-9\s.,]*)\s*(?:€|EUR)?/i);
+  const quantityMatch = rawText.match(/(?:QUANTIT[EÉ]\s+TOTALE|TOTAL\s+QUANTITY)\D{0,12}([0-9][0-9\s.,]*)/i);
+  const dateMatch = rawText.match(/\b(\d{1,2}[/. -]\d{1,2}[/. -]\d{4})\b/);
+  const referenceMatch = rawText.match(/\b(?:commande|order|livraison|facture|invoice)\s*(?:n[°o]|no\.?|number)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]*)/i);
+  const declaredTotal = numberOf(value('TOTAL', 'AMOUNT_DUE', 'INVOICE_TOTAL')) ?? numberOf(totalMatch?.[1]);
+  const declaredQuantity = numberOf(value('TOTAL_QUANTITY', 'QUANTITY')) ?? numberOf(quantityMatch?.[1]);
   const reconciliation = reconcile(parsed.lines, declaredTotal, declaredQuantity);
   return {
     document_type: detectDocumentType(rawText), supplier_name: value('VENDOR_NAME', 'SUPPLIER_NAME'),
-    document_reference: value('INVOICE_RECEIPT_ID', 'RECEIPT_ID', 'ORDER_NUMBER'),
-    document_date: value('INVOICE_RECEIPT_DATE', 'DATE'),
-    currency: value('CURRENCY') || (rawText.includes('€') ? 'EUR' : ''),
+    document_reference: value('INVOICE_RECEIPT_ID', 'RECEIPT_ID', 'ORDER_NUMBER') || referenceMatch?.[1] || '',
+    document_date: value('INVOICE_RECEIPT_DATE', 'DATE') || dateMatch?.[1] || '',
+    currency: value('CURRENCY') || (rawText.includes('€') || /\bEUR\b/i.test(rawText) ? 'EUR' : ''),
     declared_total: declaredTotal, declared_quantity: declaredQuantity, lines: parsed.lines, reconciliation,
     raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false,
     message: parsed.lines.length
