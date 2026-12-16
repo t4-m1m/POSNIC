@@ -104,8 +104,8 @@ def run():
                         unique[key] = row
                 ordered = sorted(unique.values(), key=lambda row: (round(row["y"] / 18), row["x"]))
                 pages.append({
-                    "text": "\\n".join(row["text"] for row in ordered),
-                    "lines": [{"text": row["text"], "confidence": row["confidence"]} for row in ordered],
+                    "text": "\n".join(row["text"] for row in ordered),
+                    "lines": [{"text": row["text"], "confidence": row["confidence"], "x": row["x"], "y": row["y"], "page_index": page_index + 1} for row in ordered],
                 })
     json.dump({"provider": "PaddleOCR PP-OCRv5 multilingual (Chinese, traditional Chinese, French, Turkish, Arabic)", "pages": pages}, sys.stdout, ensure_ascii=False)
 
