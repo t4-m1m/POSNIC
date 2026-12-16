@@ -326,4 +326,4 @@ async function recognizeDocument(dataUrl, options = {}) {
       : 'Le document a été lu, mais aucune ligne fiable n’a été extraite automatiquement. Les champs inconnus restent à confirmer.',
   };
 }
-module.exports = { recognizeDocument, decodeDocument, parsePdfText, detectDocumentType, reconcile, normalizeColor, extractColor, extractSize, COLOR_ALIASES, matchCatalogueLines };
+module.exports = { recognizeDocument, decodeDocument, parseTextract, parsePdfText, detectDocumentType, reconcile, normalizeColor, extractColor, extractSize, COLOR_ALIASES, matchCatalogueLines };
