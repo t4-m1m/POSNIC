@@ -1,7 +1,4 @@
 'use strict';
-const { AnalyzeExpenseCommand, StartExpenseAnalysisCommand, GetExpenseAnalysisCommand, TextractClient } = require('@aws-sdk/client-textract');
-const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
-const crypto = require('crypto');
 const localDocumentUnderstanding = require('./local-document-understanding');
 const MAX_BYTES = 20 * 1024 * 1024;
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
@@ -197,63 +194,6 @@ function matchCatalogueLines(lines = [], products = []) {
     };
   });
 }
-async function recognizeScannedPdf(bytes, region) {
-  const bucket = String(process.env.PURCHASE_OCR_S3_BUCKET || process.env.TEXTRACT_S3_BUCKET || '').trim();
-  if (!bucket) throw Object.assign(new Error('OCR des PDF scannés multi-pages : configurez PURCHASE_OCR_S3_BUCKET (bucket S3 temporaire privé) et les droits Textract/S3 du serveur.'), { status: 503 });
-  const key = 'purchase-ocr/' + crypto.randomUUID() + '.pdf';
-  const s3 = new S3Client({ region });
-  const textract = new TextractClient({ region, maxAttempts: 2 });
-  let uploaded = false;
-  try {
-    await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: 'application/pdf', ServerSideEncryption: 'AES256' }));
-    uploaded = true;
-    const started = await textract.send(new StartExpenseAnalysisCommand({ DocumentLocation: { S3Object: { Bucket: bucket, Name: key } } }));
-    const jobId = started.JobId;
-    if (!jobId) throw new Error('Textract n’a pas retourné de tâche OCR.');
-    const deadline = Date.now() + 110000;
-    let response, nextToken;
-    do {
-      if (Date.now() > deadline) throw Object.assign(new Error('Le traitement OCR multi-pages dépasse le délai autorisé. Réessayez avec un PDF plus léger.'), { status: 504 });
-      await new Promise(resolve => setTimeout(resolve, 1800));
-      response = await textract.send(new GetExpenseAnalysisCommand({ JobId: jobId, ...(nextToken ? { NextToken: nextToken } : {}) }));
-      if (response.JobStatus === 'FAILED') throw Object.assign(new Error(response.StatusMessage || 'Textract n’a pas pu analyser le PDF scanné.'), { status: 422 });
-      if (response.JobStatus === 'SUCCEEDED') {
-        // First response carries all first-page metadata; subsequent tokens are appended below.
-        break;
-      }
-    } while (response.JobStatus === 'IN_PROGRESS');
-    const pages = [...(response?.ExpenseDocuments || [])];
-    let blocks = [...(response?.Blocks || [])];
-    nextToken = response?.NextToken;
-    while (nextToken) {
-      const page = await textract.send(new GetExpenseAnalysisCommand({ JobId: jobId, NextToken: nextToken }));
-      pages.push(...(page.ExpenseDocuments || [])); blocks.push(...(page.Blocks || [])); nextToken = page.NextToken;
-    }
-    return { ExpenseDocuments: pages, Blocks: blocks };
-  } finally {
-    if (uploaded) await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(() => {});
-  }
-}
-function detectDocumentType(text) {
-  const value = String(text || '').toLocaleLowerCase('fr');
-  if (/bon\s+de\s+livraison|delivery\s+note|livraison\s+n[°o]|送货单|出货单/i.test(value)) return 'delivery_note';
-  if (/bon\s+de\s+commande|purchase\s+order|order\s+n[°o]|采购订单|订货单/i.test(value)) return 'purchase_order';
-  if (/facture|invoice|bill\s+to|发票/i.test(value)) return 'invoice';
-  return 'unknown';
-}
-function reconcile(lines, declaredTotal, declaredQuantity) {
-  const priced = lines.filter((line) => Number.isFinite(line.line_total));
-  const computedTotal = priced.length ? round2(priced.reduce((sum, line) => sum + line.line_total, 0)) : null;
-  const computedQuantity = lines.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
-  return {
-    computed_line_total: computedTotal, declared_total: declaredTotal,
-    total_difference: declaredTotal !== null && computedTotal !== null ? round2(computedTotal - declaredTotal) : null,
-    computed_quantity: computedQuantity || null, declared_quantity: declaredQuantity,
-    quantity_difference: declaredQuantity !== null && computedQuantity ? round2(computedQuantity - declaredQuantity) : null,
-    has_discrepancy: (declaredTotal !== null && computedTotal !== null && Math.abs(computedTotal - declaredTotal) > 0.01) ||
-      (declaredQuantity !== null && computedQuantity && Math.abs(computedQuantity - declaredQuantity) > 0.001),
-  };
-}
 
 async function recognizeLocalText(imageBytes) {
   const paddle = await recognizeWithPaddleOcr([imageBytes]);
@@ -386,4 +326,4 @@ async function recognizeDocument(dataUrl, options = {}) {
       : 'Le document a été lu, mais aucune ligne fiable n’a été extraite automatiquement. Les champs inconnus restent à confirmer.',
   };
 }
-module.exports = { recognizeDocument, decodeDocument, parseTextract, parsePdfText, detectDocumentType, reconcile, normalizeColor, extractColor, extractSize, COLOR_ALIASES, matchCatalogueLines };
+module.exports = { recognizeDocument, decodeDocument, parsePdfText, detectDocumentType, reconcile, normalizeColor, extractColor, extractSize, COLOR_ALIASES, matchCatalogueLines };
