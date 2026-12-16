@@ -2323,7 +2323,7 @@ document.addEventListener('input',event=>{if(event.target?.id==='supplier-intel-
 document.addEventListener('change',async event=>{
  if(event.target?.id!=='purchase-document-file')return;
  const file=event.target.files?.[0];if(!file)return;
- if(file.size>8*1024*1024){toast('Document limité à 8 Mo.','error');event.target.value='';return;}
+ if(file.size>20*1024*1024){toast('Document limité à 20 Mo.','error');event.target.value='';return;}
  if(!/^(application\/pdf|image\/(jpeg|png))$/i.test(file.type)){toast('Formats acceptés : PDF, JPG ou PNG.','error');event.target.value='';return;}
  const reader=new FileReader();
  reader.onload=async()=>{
@@ -2339,8 +2339,10 @@ document.addEventListener('change',async event=>{
    const review=document.querySelector('#purchase-document-review');
    if(!review)throw new Error('Rechargez la page Achats puis réessayez.');
    review.innerHTML=purchaseDocumentReviewHtml(data,state.purchaseDocumentProducts);review.hidden=false;
-   const supplier=document.querySelector('#receiving-form [name=supplier_id]');
-   if(data.supplier_name&&supplier){const found=[...supplier.options].filter(o=>String(o.dataset.name||o.textContent||'').trim().toLocaleLowerCase('fr')===String(data.supplier_name).trim().toLocaleLowerCase('fr'));if(found.length===1)supplier.value=found[0].value;}
+   const supplier=document.querySelector('#purchase-zero-supplier');
+   if(data.supplier_name&&supplier){const found=[...supplier.options].find(o=>String(o.dataset.name||o.textContent||'').trim().toLocaleLowerCase('fr')===String(data.supplier_name).trim().toLocaleLowerCase('fr'));if(found)supplier.value=found.value;}
+   const documentDate=document.querySelector('#purchase-zero-date'),normalizedDate=purchaseDocumentDate(data.document_date);if(documentDate&&normalizedDate)documentDate.value=normalizedDate;
+   const currency=document.querySelector('#purchase-zero-currency');if(currency&&['EUR','TRY','DZD'].includes(String(data.currency||'').toUpperCase()))currency.value=String(data.currency).toUpperCase();
    review.scrollIntoView({behavior:'smooth',block:'nearest'});
    toast('Document analysé · '+data.lines.length+' ligne(s) détectée(s). Vérification manuelle obligatoire.','success');
   }catch(error){toast(error.message||'Analyse du document impossible.','error');}
