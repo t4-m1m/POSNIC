@@ -72,8 +72,14 @@ router.post('/recognize-arrival', async (req, res) => {
     const resolveBrand = value => {
       const normalized = intelligence.normalizeText(value);
       const match = brands.find(brand => [brand.name, brand.abbreviation, brand.brand_abbreviation, brand.code]
-        .some(candidate => intelligence.normalizeText(candidate) === normalized && normalized));
-      return match ? { id: String(match._id), abbreviation: match.abbreviation || match.brand_abbreviation || match.code || '' } : null;
+        .some(candidate => {
+          const key = intelligence.normalizeText(candidate);
+          return key.length >= 3 && normalized && (key === normalized || normalized.includes(key));
+        }));
+      return match ? {
+        id: String(match._id), name: match.name || '',
+        abbreviation: match.abbreviation || match.brand_abbreviation || match.code || '',
+      } : null;
     };
     const batch = intelligence.buildArrivalBatch({
       documents, extractedLines, catalogue, brandResolver: resolveBrand,
