@@ -24,6 +24,24 @@ const bindController = (handler) => {
 // Apply authentication middleware to all routes
 router.use(protect);
 
+
+// Purchase-document OCR is read-only: it creates no stock movement and no purchase.
+router.post('/recognize-document', async (req, res) => {
+  try {
+    if (req.user?.access?.receiving?.write === false) {
+      return res.status(403).json({ type: 'error', message: 'Unauthorized', data: null });
+    }
+    const result = await require('../services/purchase-document-recognition').recognizeDocument(req.body?.document_data_url);
+    return res.json({ type: 'success', message: result.message, data: result });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      type: 'error',
+      message: error.message || 'Document recognition failed',
+      data: null,
+    });
+  }
+});
+
 // POST /api/receivings - Create a new receiving
 router.post('/', bindController(receivingsController.create));
 
