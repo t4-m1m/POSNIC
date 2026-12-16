@@ -255,7 +255,6 @@ function reconcile(lines, declaredTotal, declaredQuantity) {
   };
 }
 
-async 
 async function recognizeLocalText(imageBytes) {
   const paddle = await recognizeWithPaddleOcr([imageBytes]);
   if (paddle?.pages?.[0]) return { text: String(paddle.pages[0].text || '').trim(), provider: 'paddleocr-ppocrv6-ppocrv5', ocrLines: (paddle.pages[0].lines || []).map(line => ({ ...line, page_index: 1 })) };
