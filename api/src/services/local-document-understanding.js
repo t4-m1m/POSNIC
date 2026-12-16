@@ -18,11 +18,13 @@ const OUTPUT_SCHEMA = {
         garment_type: { type: ['string', 'null'] }, brand: { type: ['string', 'null'] },
         color_original: { type: ['string', 'null'] }, color_normalized: { type: ['string', 'null'] },
         size: { type: ['string', 'null'] }, quantity: { type: ['number', 'null'] },
-        unit_price: { type: ['number', 'null'] }, line_total: { type: ['number', 'null'] },
+        quantity_evidence: { type: ['string', 'null'] },
+        unit_price: { type: ['number', 'null'] }, unit_price_evidence: { type: ['string', 'null'] },
+        line_total: { type: ['number', 'null'] }, line_total_evidence: { type: ['string', 'null'] },
         currency: { type: ['string', 'null'] }, confidence: { type: 'number' },
         source_page: { type: ['integer', 'null'] }, evidence_quote: { type: ['string', 'null'] },
       },
-      required: ['reference','description','garment_type','brand','color_original','color_normalized','size','quantity','unit_price','line_total','currency','confidence','source_page','evidence_quote'],
+      required: ['reference','description','garment_type','brand','color_original','color_normalized','size','quantity','quantity_evidence','unit_price','unit_price_evidence','line_total','line_total_evidence','currency','confidence','source_page','evidence_quote'],
     }},
   },
   required: ['document_type','supplier_name','document_reference','document_date','currency','declared_total','declared_quantity','lines'],
@@ -39,19 +41,24 @@ function supportedNumber(value, numbers, tolerance = 0.011) {
   const number = Number(value);
   return numbers.some(candidate => Math.abs(candidate - number) <= tolerance) ? number : null;
 }
-function normalizeExtractedLine(line = {}, rawText = '', { allowVisualEvidence = false } = {}) {
+function normalizeExtractedLine(line = {}, rawText = '', { allowVisualEvidence = false, strictFieldEvidence = false } = {}) {
   const quote = String(line.evidence_quote || '').trim().slice(0, 500);
   const quoteKey = normalizeEvidence(quote), textKey = normalizeEvidence(rawText);
   const evidenceValid = quoteKey.length >= 5 && (textKey.includes(quoteKey) || allowVisualEvidence);
-  const numbers = evidenceValid ? evidenceNumbers(quote) : [];
-  const quantity = evidenceValid ? supportedNumber(line.quantity, numbers, 0.001) : null;
-  const unitPrice = evidenceValid ? supportedNumber(line.unit_price, numbers, 0.011) : null;
-  const lineTotal = evidenceValid ? supportedNumber(line.line_total, numbers, 0.011) : null;
-  const suppliedNumbers = [line.quantity, line.unit_price, line.line_total]
-    .filter(value => value !== null && value !== undefined && value !== '');
-  const numericEvidenceValid = evidenceValid && suppliedNumbers.every((value, index) =>
-    supportedNumber(value, numbers, index === 0 ? 0.001 : 0.011) !== null
-  );
+  const rowNumbers = evidenceValid ? evidenceNumbers(quote) : [];
+  const quantityEvidence = String(line.quantity_evidence || '').trim().slice(0, 100);
+  const unitPriceEvidence = String(line.unit_price_evidence || '').trim().slice(0, 100);
+  const lineTotalEvidence = String(line.line_total_evidence || '').trim().slice(0, 100);
+  const quantityNumbers = strictFieldEvidence ? evidenceNumbers(quantityEvidence) : rowNumbers;
+  const unitPriceNumbers = strictFieldEvidence ? evidenceNumbers(unitPriceEvidence) : rowNumbers;
+  const lineTotalNumbers = strictFieldEvidence ? evidenceNumbers(lineTotalEvidence) : rowNumbers;
+  const quantity = evidenceValid ? supportedNumber(line.quantity, quantityNumbers, 0.001) : null;
+  const unitPrice = evidenceValid ? supportedNumber(line.unit_price, unitPriceNumbers, 0.011) : null;
+  const lineTotal = evidenceValid ? supportedNumber(line.line_total, lineTotalNumbers, 0.011) : null;
+  const numericEvidenceValid = evidenceValid
+    && (line.quantity == null || quantity !== null)
+    && (line.unit_price == null || unitPrice !== null)
+    && (line.line_total == null || lineTotal !== null);
   return {
     reference: String(line.reference || '').trim(),
     description: String(line.description || '').trim(),
@@ -60,9 +67,9 @@ function normalizeExtractedLine(line = {}, rawText = '', { allowVisualEvidence =
     color_original: String(line.color_original || '').trim(),
     color_normalized: String(line.color_normalized || '').trim(),
     size: String(line.size || '').trim(),
-    quantity,
-    unit_price: unitPrice,
-    line_total: lineTotal,
+    quantity, quantity_evidence: quantityEvidence,
+    unit_price: unitPrice, unit_price_evidence: unitPriceEvidence,
+    line_total: lineTotal, line_total_evidence: lineTotalEvidence,
     currency: String(line.currency || '').trim().toUpperCase(),
     confidence: numericEvidenceValid ? Math.max(0, Math.min(100, Number(line.confidence) || 0)) : 0,
     source_page: Number.isInteger(Number(line.source_page)) && Number(line.source_page) > 0 ? Number(line.source_page) : null,
@@ -147,6 +154,7 @@ async function extractDocumentWithGemini({
     'For each line identify garment_type, brand, model/article reference, original colour exactly as printed (including Chinese), normalized colour in French, size if present, quantity, unit purchase price, line total, and currency.',
     'Distinguish quantity from pack size, cartons, pieces-per-pack and size breakdown. If a row has colour/size breakdowns, emit one line per distinct colour/size quantity and preserve the same model reference.',
     'Never mistake line total for unit price. Check quantity × unit price against line total when all three are printed; if they conflict, keep the printed values and flag the discrepancy in notes.',
+    'For each numeric field return a separate field-specific evidence string: quantity_evidence, unit_price_evidence, line_total_evidence. Each must quote only the exact printed value and its nearby column label/unit, not the whole row. Do not reuse the article reference or size as quantity/price evidence.',
     'Do not infer EUR merely because the supplier is foreign. Use the printed currency symbol/code. Preserve unit prices in EUR when explicitly marked EUR/€.',
     'Read model/reference separately from brand and garment type. Do not invent article references from row numbers, invoice numbers, EANs, page numbers or sequence numbers.',
     'Use exact source evidence: evidence_quote must be a short verbatim excerpt from the corresponding item row including its reference and the numeric quantity/price values. source_page is the visible PDF page number (1-based).',
@@ -188,7 +196,7 @@ async function extractDocumentWithGemini({
   let parsed;
   try { parsed = JSON.parse(content); } catch (_) { throw new Error('Gemini a renvoyé un JSON invalide. Aucun article n’a été créé.'); }
   if (!parsed || !Array.isArray(parsed.lines)) throw new Error('La réponse Gemini ne contient pas de lignes d’articles.');
-  const lines = parsed.lines.slice(0, 500).map(line => normalizeExtractedLine(line, '', { allowVisualEvidence: true }));
+  const lines = parsed.lines.slice(0, 500).map(line => normalizeExtractedLine(line, '', { allowVisualEvidence: true, strictFieldEvidence: true }));
   return {
     provider: 'gemini-vision-' + model,
     document_type: DOCUMENT_TYPES.includes(parsed.document_type) ? parsed.document_type : 'unknown',
