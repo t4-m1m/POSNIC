@@ -184,6 +184,7 @@ function matchCatalogueLines(lines = [], products = []) {
       color_hex: line.color_hex || extractColor(line.description).color_hex,
       model_group_key: ref || '',
       set_reference: setLike ? (line.set_reference || line.reference || '') : (line.set_reference || ''),
+      component_type: /pantalon|trouser|pants/i.test(line.description||'') ? 'pantalon' : /top|haut|blouse|shirt/i.test(line.description||'') ? 'haut' : /veste|jacket|coat/i.test(line.description||'') ? 'veste' : '',
       duplicate_candidate_count: duplicateCount > 1 ? duplicateCount : 0,
       suggested_item_id: unambiguous ? best.id : '',
       match_confidence: best?.score || 0,

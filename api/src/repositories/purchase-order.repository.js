@@ -347,6 +347,7 @@ class PurchaseOrderRepository extends BaseModel {
         description: String(line.description || '').trim().slice(0, 300),
         color: String(line.color || '').trim().slice(0, 60),
         size: String(line.size || '').trim().slice(0, 40),
+        component_type: String(line.component_type || '').trim().slice(0, 40),
         quantity: Number.isFinite(Number(line.quantity)) && Number(line.quantity) > 0 ? Number(line.quantity) : null,
         unit_price: Number.isFinite(Number(line.unit_price)) && Number(line.unit_price) >= 0 ? Number(line.unit_price) : null,
         line_total: Number.isFinite(Number(line.line_total)) && Number(line.line_total) >= 0 ? Number(line.line_total) : null,

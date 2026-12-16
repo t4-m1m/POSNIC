@@ -2305,6 +2305,7 @@ receivingSchema.statics.receivingInsertUpdate = async function (data, id) {
           color_hex: /^#[0-9a-f]{6}$/i.test(String(line.color_hex || '')) ? String(line.color_hex) : '',
           size: String(line.size || '').slice(0, 40),
           set_reference: String(line.set_reference || '').slice(0, 100),
+          component_type: String(line.component_type || '').slice(0, 40),
           ...(line.item_id && ObjectId.isValid(String(line.item_id)) ? { item_id: new ObjectId(String(line.item_id)) } : {}),
           quantity: optionalNumber(line.quantity),
           unit_price: optionalNumber(line.unit_price),
