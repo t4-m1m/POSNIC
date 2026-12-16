@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { parseAmount, validateLine, reconcileDocuments, buildArrivalBatch } = require('../src/services/arrival-intelligence');
+const { parseAmount, inferGarmentType, validateLine, reconcileDocuments, buildArrivalBatch } = require('../src/services/arrival-intelligence');
 
 test('parses EUR amounts in common supplier formats without guessing', () => {
   assert.equal(parseAmount('1.234,50 €'), 1234.5);
@@ -10,7 +10,7 @@ test('parses EUR amounts in common supplier formats without guessing', () => {
   assert.equal(parseAmount('unreadable'), null);
 });
 
-test('never treats missing quantities or prices as zero', () => {
+test('classifies common multilingual fashion item types conservatively', () => {\n  expect(inferGarmentType('DRESS MQN 214')).toBe('DRESS');\n  expect(inferGarmentType('连衣裙 黑色')).toBe('DRESS');\n  expect(inferGarmentType('unclassified article 214')).toBe('');\n});\n\ntest('never treats missing quantities or prices as zero', () => {
   const line = { description: 'DRESS MQN 214', quantity: null, unit_price: null, currency: 'EUR', confidence: 99 };
   assert.ok(validateLine(line).includes('quantity_missing_or_invalid'));
   assert.ok(validateLine(line).includes('unit_price_missing_or_invalid'));
