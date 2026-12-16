@@ -2,7 +2,7 @@
 const { AnalyzeExpenseCommand, StartExpenseAnalysisCommand, GetExpenseAnalysisCommand, TextractClient } = require('@aws-sdk/client-textract');
 const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const crypto = require('crypto');
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 20 * 1024 * 1024;
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const textOf = (field) => String(field?.ValueDetection?.Text || field?.Text || '').trim();
 const numberOf = (value) => {
@@ -21,18 +21,20 @@ const numberOf = (value) => {
 };
 function decodeDocument(dataUrl) {
   if (typeof dataUrl !== 'string' || dataUrl.length > Math.ceil(MAX_BYTES * 1.4))
-    throw Object.assign(new Error('Document invalide ou supérieur à 8 Mo.'), { status: 400 });
+    throw Object.assign(new Error('Document invalide ou supérieur à 20 Mo.'), { status: 400 });
   const match = /^data:(image\/(?:jpeg|png)|application\/pdf);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(dataUrl);
-  if (!match) throw Object.assign(new Error('Formats acceptés : JPG, PNG ou PDF.'), { status: 400 });
+  if (!match) throw Object.assign(new Error('Formats acceptés : JPG, PNG, WebP ou PDF.'), { status: 400 });
   const bytes = Buffer.from(match[2], 'base64');
   if (!bytes.length || bytes.length > MAX_BYTES)
-    throw Object.assign(new Error('Document vide ou supérieur à 8 Mo.'), { status: 400 });
+    throw Object.assign(new Error('Document vide ou supérieur à 20 Mo.'), { status: 400 });
   const mimeType = match[1].toLowerCase();
   const valid = mimeType === 'image/jpeg'
     ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
     : mimeType === 'image/png'
       ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      : bytes.subarray(0, 5).toString('ascii') === '%PDF-';
+      : mimeType === 'image/webp'
+        ? bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP'
+        : bytes.subarray(0, 5).toString('ascii') === '%PDF-';
   if (!valid) throw Object.assign(new Error('Le contenu du fichier ne correspond pas à son format.'), { status: 400 });
   return { bytes, mimeType };
 }
@@ -461,7 +463,7 @@ async function recognizeDocument(dataUrl) {
     document_type: detectDocumentType(rawText), supplier_name: value('VENDOR_NAME', 'SUPPLIER_NAME') || (rawText.match(/(?:供应商|供货商|supplier|fournisseur)\s*[:：]?\s*([^\n]+)/i)?.[1] || '').trim(),
     document_reference: value('INVOICE_RECEIPT_ID', 'RECEIPT_ID', 'ORDER_NUMBER') || referenceMatch?.[1] || '',
     document_date: value('INVOICE_RECEIPT_DATE', 'DATE') || dateMatch?.[1] || '',
-    currency: value('CURRENCY') || (rawText.includes('€') || /\bEUR\b/i.test(rawText) ? 'EUR' : ''),
+    currency: String(value('CURRENCY') || (/€|\\bEUR\\b/i.test(rawText) ? 'EUR' : /₺|\\bTRY\\b|\\bTL\\b/i.test(rawText) ? 'TRY' : /\\bDZD\\b|DA\\b/i.test(rawText) ? 'DZD' : '')).toUpperCase(),
     declared_total: declaredTotal, declared_quantity: declaredQuantity, lines: parsed.lines, reconciliation,
     raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false, recognition_provider: recognitionProvider, pages_processed: pagesProcessed, ocr_languages: ['Chinese simplified/traditional', 'French/English', 'Arabic'], ocr_lines: ocrLines,
     message: parsed.lines.length
