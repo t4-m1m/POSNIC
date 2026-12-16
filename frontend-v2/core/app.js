@@ -2315,7 +2315,7 @@ document.addEventListener('change',async event=>{
    const supplier=document.querySelector('#purchase-zero-supplier');
    if(data.supplier_name&&supplier){const found=[...supplier.options].find(o=>String(o.dataset.name||o.textContent||'').trim().toLocaleLowerCase('fr')===String(data.supplier_name).trim().toLocaleLowerCase('fr'));if(found)supplier.value=found.value;}
    const documentDate=document.querySelector('#purchase-zero-date'),normalizedDate=purchaseDocumentDate(data.document_date);if(documentDate&&normalizedDate)documentDate.value=normalizedDate;
-   const currency=document.querySelector('#purchase-zero-currency');if(currency&&['EUR','TRY','DZD'].includes(String(data.currency||'').toUpperCase()))currency.value=String(data.currency).toUpperCase();
+   const currency=document.querySelector('#purchase-zero-currency');if(currency&&['EUR','TRY','DZD'].includes(String(data.currency||'').toUpperCase())){currency.value=String(data.currency).toUpperCase();const rateField=document.querySelector('#purchase-zero-rate');if(rateField)rateField.value=currency.value==='EUR'?(Number(state.purchaseDefaultRate)||280):(currency.value==='DZD'?'1':'');}
    review.scrollIntoView({behavior:'smooth',block:'nearest'});
    toast('Document analysé · '+data.lines.length+' ligne(s) détectée(s). Vérification manuelle obligatoire.','success');
   }catch(error){toast(error.message||'Analyse du document impossible.','error');}
