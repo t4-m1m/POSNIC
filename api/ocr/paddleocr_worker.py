@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
-os.environ.setdefault("PADDLE_HOME", str(ROOT / "models"))
+os.environ.setdefault("PADDLE_PDX_CACHE_HOME", str(ROOT / "models"))
 os.environ.setdefault("FLAGS_use_mkldnn", "0")
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 
