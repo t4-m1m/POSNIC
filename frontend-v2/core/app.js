@@ -2401,12 +2401,45 @@ document.addEventListener('click',async event=>{
   if(lines.some(x=>x.action==='restock'&&!x.itemId))throw new Error('Sélectionnez un article catalogue pour chaque ligne en restock.');
   const units=lines.reduce((n,x)=>n+x.qty,0),eurRate=currency==='EUR'?currencyRate:(Number(state.purchaseDefaultRate)||280);
   button.disabled=true;button.textContent='Création des articles…';
-  const receiptLines=[];
+  const receiptLines=[],createdVariantMap=new Map(),variantGroups=new Map();
+  const identityFor=line=>{
+   const brand=line.brand||'Sans marque',brandRecord=(state.brands||[]).find(b=>String(b.name||'').trim().toLocaleLowerCase('fr')===brand.toLocaleLowerCase('fr'));
+   const abbr=(line.abbr||brandRecord?.abbreviation||brandRecord?.brand_abbreviation||brandRecord?.code||brand.replace(/[^\\p{L}\\p{N}]/gu,'').slice(0,3)||'SAM').toUpperCase();
+   const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[1]+'-'+parts[0].slice(-2);
+   const model=(line.model||line.reference||('ACHAT'+Date.now())).replace(/[^\\p{L}\\p{N}-]/gu,'').slice(0,40);
+   const generatedName=((line.type||line.description||'article')+' '+abbr+'-'+referenceDate+'/'+model).toLocaleLowerCase('fr');
+   return {brand,brandRecord,abbr,referenceDate,model,generatedName};
+  };
+  for(const line of lines.filter(x=>x.action==='create'&&(x.color||x.size))){
+   const identity=identityFor(line),group=variantGroups.get(identity.generatedName)||{identity,lines:[]};group.lines.push(line);variantGroups.set(identity.generatedName,group);
+  }
+  for(const group of variantGroups.values()){
+   if(group.lines.length<2)continue;
+   const {brand,brandRecord,abbr,referenceDate,model,generatedName}=group.identity;
+   const axis1='Couleur',axis2='Taille',seen=new Set(),variantItems=[];
+   for(const line of group.lines){
+    const value1=line.color||'Unique',value2=line.size||'TU',combo=value1.toLocaleLowerCase('fr')+'|'+value2.toLocaleLowerCase('fr');
+    if(seen.has(combo))throw new Error('Combinaison couleur / taille répétée dans la facture : '+value1+' / '+value2+'. Fusionnez les lignes identiques avant validation.');
+    seen.add(combo);
+    const unitDzd=line.sourceUnit*currencyRate,unitEur=currency==='EUR'?line.sourceUnit:unitDzd/eurRate,extra=extraEach+globalExtra/Math.max(1,units),cost=Math.round((unitEur*eurRate+extra)*100)/100;
+    let barcode='',unique=false;
+    for(let attempt=0;attempt<30&&!unique;attempt++){barcode=String(1000000+crypto.getRandomValues(new Uint32Array(1))[0]%9000000);const found=rowsOf(await get('v2/items/fast-search',{q:barcode,limit:10,page:1}).catch(()=>[]));unique=!found.some(x=>String(x.barcode_id||'')===barcode);}
+    if(!unique)throw new Error('Code-barres unique impossible pour la variante '+value1+' / '+value2);
+    const variantValue=[value1,value2].filter(Boolean).join(' / ');
+    variantItems.push({name:generatedName+' · '+variantValue.toLocaleLowerCase('fr'),variant_parent_name:generatedName,barcode_id:barcode,available_quantity:0,track_inventory:true,negative_stock:false,low_stock_alert:0,brand,brand_abbreviation:abbr,brand_id:brandRecord?._id||brandRecord?.id||'',reference_date:referenceDate,model_reference:model,category_name:line.category||'',purchase_price_eur:Math.round(unitEur*10000)/10000,purchase_exchange_rate:eurRate,purchase_extra_dzd:Math.round(extra*100)/100,purchase_base_dzd:Math.round(unitEur*eurRate*100)/100,purchase_cost_dzd:cost,company_price:cost,purchase_cost_manual_override:false,selling_price:0,selling_price_2:0,selling_price_3:0,variant_value:variantValue,variant_axis:'Couleur / Taille',variant_axis_1:axis1,variant_value_1:value1,variant_axis_2:axis2,variant_value_2:value2,variant_attributes:{[axis1]:value1,[axis2]:value2},variant_options:[{axis:axis1,value:value1},{axis:axis2,value:value2}]});
+   }
+   const created=await post('items/createFamily',{variant_axis:'Couleur / Taille',variant_axis_1:axis1,variant_axis_2:axis2,variant_parent_name:generatedName,colors:[...new Set(variantItems.map(x=>x.variant_value_1))],sizes:[...new Set(variantItems.map(x=>x.variant_value_2))],items:variantItems});
+   const ids=created?.created||created?.data?.created||[];
+   if(created?.type==='error'||ids.length!==variantItems.length)throw new Error(created?.message||'La famille de variantes n’a pas été créée complètement : '+generatedName);
+   group.lines.forEach((line,index)=>createdVariantMap.set(line,{id:String(ids[index]),name:variantItems[index].name,identity:group.identity}));
+  }
   for(const line of lines){
    let id=line.itemId,name=line.description;
    const unitDzd=line.sourceUnit*currencyRate,unitEur=currency==='EUR'?line.sourceUnit:unitDzd/eurRate;
    const extra=extraEach+globalExtra/Math.max(1,units),cost=Math.round((unitEur*eurRate+extra)*100)/100;
-   if(line.action==='create'){
+   if(line.action==='create'&&createdVariantMap.has(line)){
+    const variant=createdVariantMap.get(line);id=variant.id;name=variant.name;
+   }else if(line.action==='create'){
     const brand=line.brand||'Sans marque',brandRecord=(state.brands||[]).find(b=>String(b.name||'').trim().toLocaleLowerCase('fr')===brand.toLocaleLowerCase('fr')),abbr=(line.abbr||brandRecord?.abbreviation||brandRecord?.brand_abbreviation||brandRecord?.code||brand.replace(/[^\p{L}\p{N}]/gu,'').slice(0,3)||'SAM').toUpperCase();
     const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[1]+'-'+parts[0].slice(-2);
     const model=(line.model||line.reference||('ACHAT'+Date.now())).replace(/[^\p{L}\p{N}-]/gu,'').slice(0,40);
