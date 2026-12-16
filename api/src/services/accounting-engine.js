@@ -460,6 +460,7 @@ function reconstructOutstandingAsOf({
   end,
   saleDateStart,
   saleDateEnd,
+  includeVersements = true,
 } = {}) {
   const endTime = new Date(end).getTime();
   if (!Number.isFinite(endTime)) throw new Error('A valid exclusive closing boundary is required.');
@@ -563,7 +564,7 @@ function reconstructOutstandingAsOf({
     total += Math.max(0, current + laterCollections - laterEdit + laterReturn);
   }
 
-  for (const row of versements) {
+  if (includeVersements) for (const row of versements) {
     if (['cancelled', 'cancelling'].includes(String(row.status || '').toLowerCase())) continue;
     const saleKey = String(row.sale_key || row.sale_id || '');
     const saleDate = row.sale_date || saleDates[saleKey];
@@ -603,7 +604,7 @@ function reconstructOutstandingAsOf({
     total += Math.max(0, due - (editsAfter.get(saleKey) || 0) + (returnsAfter.get(saleKey) || 0));
   }
 
-  for (const sale of orphanVersements) {
+  if (includeVersements) for (const sale of orphanVersements) {
     const saleKey = String(sale.sales_id || sale.sale_id || sale._id || '');
     const saleDate = sale.date || sale.created_date;
     if (hasSaleDateScope && saleDate && !saleDateInScope(saleDate)) continue;

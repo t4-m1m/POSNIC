@@ -599,6 +599,7 @@ router.post(
 );
 
 // GET /api/sales - Get all sales with pagination
+router.get('/modification-history', bindController(salesController.modificationHistory));
 router.get('/', bindController(salesController.getAll));
 
 router.get('/servingPeriods', bindController(salesController.servingPeriodOptions));

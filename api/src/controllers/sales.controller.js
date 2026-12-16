@@ -1121,6 +1121,65 @@ class SalesController extends BaseController {
     }
   }
 
+  // Durable, tenant-scoped edit journal. Do not depend only on embedded sale history.
+  async modificationHistory(req, res) {
+    try {
+      if (!this.checkPermission('sales', 'read', req.user)) return this.error(res, ERROR_MESSAGES.UNAUTHORIZED_VIEW_SALES, 403);
+      await this.ensureContext(req);
+      const context = this.resolveBranchContext(req);
+      const branchId = context?.branch_id;
+      if (!branchId) return this.error(res, 'Branch context required', 400);
+      const branchValues = [branchId, String(branchId)];
+      const license = BaseModel.license || req.user?.license || req.user?.license_id;
+      const licenseValues = license ? [license, String(license)] : [];
+      const db = await BaseModel.getDb();
+      const ledger = await db.collection('sale_edit_adjustments').find({
+        branch_id: { $in: branchValues },
+        ...(licenseValues.length ? { license: { $in: licenseValues } } : {}),
+      }).sort({ created_at: -1, date: -1 }).limit(10000).toArray();
+      const ids = [...new Set(ledger.map(row => String(row.sale_id || '')).filter(id => mongoose.Types.ObjectId.isValid(id)))];
+      const sales = ids.length ? await db.collection('sales').find({
+        _id: { $in: ids.map(id => new mongoose.Types.ObjectId(id)) },
+        branch_id: { $in: branchValues },
+        ...(licenseValues.length ? { license: { $in: licenseValues } } : {}),
+      }).project({ sales_id: 1, sale_number: 1, customer_name: 1, cashier_name: 1, user_name: 1, date: 1, created_date: 1, sales_total: 1, total: 1 }).toArray() : [];
+      const saleById = new Map(sales.map(sale => [String(sale._id), sale]));
+      const rows = ledger.map(event => ({
+        ...event,
+        created_at: event.created_at || event.date || event.updated_at || null,
+        sale: saleById.get(String(event.sale_id || '')) || {
+          _id: event.sale_id || '', sales_id: event.sales_id || '',
+          customer_name: event.customer_name || 'Client de passage',
+        },
+      }));
+      const legacySales = await db.collection('sales').find({
+        branch_id: { $in: branchValues },
+        ...(licenseValues.length ? { license: { $in: licenseValues } } : {}),
+        $or: [
+          { edit_adjustment_history: { $exists: true, $ne: [] } },
+          { last_edit_adjustment: { $exists: true, $ne: null } },
+        ],
+      }).project({ sales_id: 1, sale_number: 1, customer_name: 1, cashier_name: 1, user_name: 1, date: 1, created_date: 1, edit_adjustment_history: 1, last_edit_adjustment: 1 }).limit(10000).toArray();
+      const seen = new Set(rows.map(row => String(row.sale_id || row.sale?._id || '') + '|' + new Date(row.created_at || 0).getTime()));
+      for (const sale of legacySales) {
+        const events = Array.isArray(sale.edit_adjustment_history) && sale.edit_adjustment_history.length
+          ? sale.edit_adjustment_history : sale.last_edit_adjustment ? [sale.last_edit_adjustment] : [];
+        for (const event of events) {
+          const at = event.created_at || event.date || event.updated_at;
+          const key = String(sale._id) + '|' + new Date(at || 0).getTime();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          rows.push({ ...event, sale_id: sale._id, sales_id: sale.sales_id || sale.sale_number || '', created_at: at || null, sale });
+        }
+      }
+      rows.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      return this.success(res, { list: rows, total: rows.length }, 'Modification history loaded', 200);
+    } catch (error) {
+      console.error('[Sales modification history] failed:', error);
+      return this.error(res, error.message || 'Could not load modification history', 500);
+    }
+  }
+
   // Get all sales with filtering and pagination (legacy frontend-compatible)
   async getAll(req, res, next) {
     try {
@@ -2619,7 +2678,21 @@ class SalesController extends BaseController {
         saleDateStart: reportStart,
         saleDateEnd: reportEnd,
       });
-      const outstandingAmount = outstandingResult.amount;
+      // Credit-only outstanding balance: F6 deposits are reported separately.
+      const creditOutstandingResult = accountingEngine.reconstructOutstandingAsOf({
+        transactions: ledgerRows,
+        creditPayments: laterCreditPayments.map(row => ({ ...row, received_at: row.received_at || row.created_at || row.date })),
+        editAdjustments: laterEdits,
+        returns: returnLedgerEvents,
+        versements: linkedVersements,
+        orphanVersements,
+        saleDates: linkedSaleDates,
+        end: reportEnd,
+        saleDateStart: reportStart,
+        saleDateEnd: reportEnd,
+        includeVersements: false,
+      });
+      const outstandingAmount = creditOutstandingResult.amount;
       const returnHistoryComplete = selectedF6AndReturnSales.every(sale =>
         (Array.isArray(sale.items_return) ? sale.items_return : []).every(block => {
           const date = block?.returnArray?.returnDate || block?.return_date;
@@ -2627,7 +2700,7 @@ class SalesController extends BaseController {
           return !!date && Number.isFinite(new Date(date).getTime()) && amount !== null && amount !== undefined && amount !== '';
         })
       );
-      const outstandingDataComplete = outstandingResult.complete && futureReturnEvents.length === 0 && returnHistoryComplete;
+      const outstandingDataComplete = creditOutstandingResult.complete && futureReturnEvents.length === 0 && returnHistoryComplete;
       // Return-ledger completeness affects outstanding-credit reconstruction only.
       // It must never invalidate historical COGS or Ventes brutes − Remises.
 
@@ -3054,9 +3127,9 @@ class SalesController extends BaseController {
         salary_prime_details: salaryPrimeDetails,
         outstanding_amount: Number.isFinite(Number(outstandingAmount)) ? roundToTwo(outstandingAmount) : null,
         outstanding_data_complete: outstandingDataComplete,
-        outstanding_unresolved_records: outstandingResult.unresolved + futureReturnEvents.length,
+        outstanding_unresolved_records: creditOutstandingResult.unresolved + futureReturnEvents.length,
         outstanding_data_warnings: [
-          ...(outstandingResult.unresolved ? ['Some debt or payment records cannot be dated or linked reliably.'] : []),
+          ...(creditOutstandingResult.unresolved ? ['Some credit records cannot be dated or linked reliably.'] : []),
           ...(futureReturnEvents.length ? ['Later or undated returns prevent exact historical credit reconstruction.'] : []),
         ],
         dine_details: dineDetails,
@@ -3103,7 +3176,7 @@ class SalesController extends BaseController {
           { key: 'cash_returns_total', label: 'Retours', formula: 'Somme des remboursements de la période, affichée en négatif. Un retour sur une vente du même jour est déjà intégré au net de cette vente et ne doit pas être déduit une seconde fois du tiroir.', result: totalRefundsSigned, sources: ['sales.return_refund_transactions'], complete: !refundCashUnknown, warnings: refundCashUnknown ? ['Un remboursement ne possède pas de mode de paiement fiable.'] : [] },
           { key: 'credit_return_adjustment_total', label: 'Réduction crédit / avoir', formula: 'Somme des retours imputés au compte client sous forme d’avoir ; aucun mouvement physique de caisse.', result: refundDataComplete ? creditReturnAdjustmentTotal : null, sources: ['sales.return_refund_transactions[refund_method=credit|avoir]'], complete: refundDataComplete, warnings: refundDataComplete ? [] : ['Un retour possède un montant ou un mode de règlement non fiable.'] },
           { key: 'debt_payment_total', label: 'Encaissements de crédits', formula: 'Somme des règlements de dettes clients reçus pendant la période.', result: debtPaymentTotal, components: debtPaymentDetails, sources: ['credit_payments', 'customer debt ledger'], complete: debtPaymentDataComplete, warnings: debtPaymentDataComplete ? [] : ['Un encaissement de crédit ne possède pas de mode de paiement fiable.'] },
-          { key: 'outstanding_amount', label: 'Crédit restant à encaisser', formula: 'Solde restant des ventes et versements créés à la date sélectionnée, à la clôture de cette date ; les encaissements, modifications et retours postérieurs sont réintégrés.', result: outstandingDataComplete ? roundToTwo(outstandingAmount) : null, components: { unresolved_records: outstandingResult.unresolved + futureReturnEvents.length, versements: linkedVersements.length, orphan_versements: orphanVersements.length, selected_sale_date_only: true }, sources: ['customer debt ledger', 'credit_payments', 'sale_edit_adjustments', 'sales.items_return', 'versements', 'sales'], complete: outstandingDataComplete, warnings: responseData.outstanding_data_warnings },
+          { key: 'outstanding_amount', label: 'Crédit restant à encaisser', formula: 'Solde restant des ventes et versements créés à la date sélectionnée, à la clôture de cette date ; les encaissements, modifications et retours postérieurs sont réintégrés.', result: outstandingDataComplete ? roundToTwo(outstandingAmount) : null, components: { unresolved_records: creditOutstandingResult.unresolved + futureReturnEvents.length, versements_excluded: linkedVersements.length + orphanVersements.length, selected_sale_date_only: true, versements_excluded_from_credit: true }, sources: ['customer debt ledger', 'credit_payments', 'sale_edit_adjustments', 'sales.items_return', 'versements', 'sales'], complete: outstandingDataComplete, warnings: responseData.outstanding_data_warnings },
           { key: 'cash_expected', label: 'Espèces nettes attendues en caisse', formula: 'Ventes CASH + différences signées des modifications F2 en espèces + encaissements des dettes CASH + versements CASH encaissés le jour de leur règlement − dépenses CASH − primes CASH − acomptes CASH − retours remboursés en espèces. Le fond de caisse, les salaires, les mouvements manuels, le TPE, BaridiMob et Livraison / COD sont exclus.', result: cashAccounting.cashExpected, components: { cash_sales: cashSalesTotal, cash_sale_modifications: editCashDifferenceTotal, cash_versements: versementCashTotal, cash_credit_collections: debtCashCollections, cash_expenses: cashExpenses, cash_advances: advanceCash, cash_bonuses: primeCash, cash_refunds: cashRefunds, excluded_delivery_cod_sales: deliveryCodSalesTotal, excluded_zr_delivery_payouts: deliveryPayoutCash, opening_balance_reported_separately: registerCash.openingBalance, other_cash_movements_reported_separately: registerCash.otherCashOutflows }, sources: ['sales.payments', 'sale_edit_adjustments', 'versements', 'credit_payments', 'expenses', 'hr_transactions'], complete: cashAccounting.cashDataComplete, warnings: responseData.cash_data_warnings },
         ],
         consistency_checks: [
