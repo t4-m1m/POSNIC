@@ -88,13 +88,22 @@ router.post('/recognize-arrival', async (req, res) => {
     const geminiConfig = await getArrivalGeminiConfig(req);
     const documents = [];
     const extractedLines = [];
+    const seenDocumentHashes = new Map();
+    const duplicateDocuments = [];
     for (let index = 0; index < uploads.length; index += 1) {
       const upload = uploads[index] || {};
       const id = 'document-' + (index + 1);
+      const crypto = require('crypto');
+      const documentHash = crypto.createHash('sha256').update(String(upload.document_data_url || '')).digest('hex');
+      if (seenDocumentHashes.has(documentHash)) {
+        duplicateDocuments.push({ file_name: String(upload.name || ''), duplicate_of: seenDocumentHashes.get(documentHash) });
+        continue;
+      }
+      seenDocumentHashes.set(documentHash, String(upload.name || id));
       const result = await recognition.recognizeDocument(upload.document_data_url, geminiConfig);
       const type = result.document_type || 'unknown';
       documents.push({
-        id, type, supplier: result.supplier_name, reference: result.document_reference,
+        id, file_name: String(upload.name || ''), type, supplier: result.supplier_name, reference: result.document_reference,
         date: result.document_date, currency: result.currency,
         pages_processed: result.pages_processed || 1,
         recognition_provider: result.recognition_provider || 'unknown',
@@ -137,6 +146,8 @@ router.post('/recognize-arrival', async (req, res) => {
     const batch = intelligence.buildArrivalBatch({
       documents, extractedLines, catalogue, brandResolver: resolveBrand,
     });
+    batch.duplicates = duplicateDocuments;
+    batch.summary.duplicate_document_count = duplicateDocuments.length;
     return res.json({
       type: 'success',
       message: 'Analyse multi-document terminée. Les suggestions restent en brouillon : aucun article ni stock modifié.',
