@@ -415,6 +415,35 @@ class WhatsAppController extends BaseController {
   /**
    * Send WhatsApp message
    */
+  async sendDocument(req, res) {
+    try {
+      const branchId = activeBranchId(req);
+      const phoneNumber = String(req.body?.phone_number || '').trim();
+      const encoded = String(req.body?.file_base64 || '').trim();
+      if (!branchId) return res.status(400).json({ type: 'error', message: 'Boutique introuvable. Reconnectez-vous puis réessayez.' });
+      if (!phoneNumber) return res.status(400).json({ type: 'error', message: 'Numéro WhatsApp destinataire manquant.' });
+      if (!encoded || encoded.length > 16 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+        return res.status(400).json({ type: 'error', message: 'Le PDF est absent, invalide ou dépasse la limite autorisée.' });
+      }
+      const pdf = Buffer.from(encoded, 'base64');
+      if (!pdf.length || pdf.length > 12 * 1024 * 1024 || pdf.subarray(0, 5).toString('ascii') !== '%PDF-') {
+        return res.status(400).json({ type: 'error', message: 'Le fichier reçu n’est pas un PDF valide ou dépasse 12 Mo.' });
+      }
+      const Branch = require('../models/branch.model');
+      const branch = await Branch.findOne(branchIdentity(req, branchId));
+      const deviceId = branch?.whatsapp_device_id || req.body?.device_id || 'default_device';
+      const fileName = String(req.body?.file_name || 'SamarinaPOS-Rapport-Cloture.pdf')
+        .replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').slice(0, 120);
+      const caption = String(req.body?.caption || '').slice(0, 1000);
+      const result = await whatsappService.sendDocument(deviceId, branchId, phoneNumber, pdf, fileName, caption);
+      if (!result.status) return res.status(503).json({ type: 'error', message: result.message || 'Échec de l’envoi du PDF WhatsApp.' });
+      return res.json({ type: 'success', message: result.message, data: { message_id: result.messageId || null } });
+    } catch (error) {
+      console.error('[WHATSAPP PDF] Send failed:', error?.message || error);
+      return res.status(500).json({ type: 'error', message: error.message || 'Impossible d’envoyer le rapport PDF.' });
+    }
+  }
+
   async sendMessage(req, res) {
     try {
       console.log('[WHATSAPP SEND] ========== START ==========');
