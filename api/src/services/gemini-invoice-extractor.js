@@ -40,7 +40,7 @@ const parseNumber = value => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   let s = String(value).replace(/[\s€$]/g, '').replace(/[^\d,.-]/g, '');
   if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,'');
-  else if (s.includes(',')) s = s.replace(',', '.');
+  else if (s.includes(',')) { const tail=s.split(',').pop(); s=tail.length===3?s.replace(/,/g,''):s.replace(',','.'); }
   const n = Number(s); return Number.isFinite(n) ? n : null;
 };
 function decodeDataUrl(dataUrl) {
@@ -89,7 +89,7 @@ function parsePack(expression, quantity) {
   return parseNumber(quantity);
 }
 function auditLine(line) {
-  const q=parseNumber(line.quantity), p=parseNumber(line.unit_price), t=parseNumber(line.line_total);
+  const q=parsePack(line.pack_expression, line.quantity), p=parseNumber(line.unit_price), t=parseNumber(line.line_total);
   const missing=[];
   if (!line.reference) missing.push('reference');
   if (!(q>0)) missing.push('quantity');
@@ -118,7 +118,7 @@ function buildPosName({ type, brandAbbreviation, date, reference, overrideDate }
   const ref=String(reference||'').toUpperCase().replace(/[^A-Z0-9._-]/g,'').replace(/[-_.]{2,}/g,'-');
   return brand&&ref ? normalizeType(type)+' '+brand+'-'+mm+'-'+yy+'/'+ref : '';
 }
-async function extractDocument(dataUrl, options = {}) {
+async function resolveApiKey({ db, branchId } = {}) {\n  const envKey=String(process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();\n  if(envKey)return envKey;\n  if(!db?.collection||!branchId)return '';\n  try {\n    const {ObjectId}=require('mongodb');\n    const id=ObjectId.isValid(String(branchId))?new ObjectId(String(branchId)):branchId;\n    const row=await db.collection('copilot_settings').findOne({branch_id:id});\n    const cfg=row?.settings||{};\n    if(cfg.provider!=='gemini'||!cfg.apiKeyEncrypted)return '';\n    const crypto=require('crypto'),packed=Buffer.from(String(cfg.apiKeyEncrypted),'base64');\n    const iv=packed.subarray(0,12),tag=packed.subarray(12,28),ciphertext=packed.subarray(28);\n    const key=crypto.createHash('sha256').update(process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key').digest();\n    const decipher=crypto.createDecipheriv('aes-256-gcm',key,iv);decipher.setAuthTag(tag);\n    return Buffer.concat([decipher.update(ciphertext),decipher.final()]).toString();\n  } catch (_) { return ''; }\n}\nasync function extractDocument(dataUrl, options = {}) {
   const apiKey=String(options.apiKey||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
   if (!apiKey) return null;
   const prepared=await prepareDocument(dataUrl, options.sharp);
@@ -153,4 +153,4 @@ async function extractDocument(dataUrl, options = {}) {
       currency:String(line.currency||parsed.currency||'EUR').toUpperCase(),review_status:'unmatched'}))
   };
 }
-module.exports={MODEL,DOCUMENT_SCHEMA,decodeDataUrl,prepareDocument,normalizeColor,normalizeType,parsePack,auditLine,auditInvoice,buildPosName,extractDocument};
+module.exports={MODEL,DOCUMENT_SCHEMA,decodeDataUrl,prepareDocument,normalizeColor,normalizeType,parsePack,auditLine,auditInvoice,parseInvoiceDate,buildPosName,resolveApiKey,extractDocument};

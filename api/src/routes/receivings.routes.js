@@ -84,12 +84,12 @@ router.post('/recognize-arrival', async (req, res) => {
         id, file_name: String(upload.name || ''), type, supplier: result.supplier_name, reference: result.document_reference,
         date: result.document_date, currency: result.currency,
         pages_processed: result.pages_processed || 1,
-        recognition_provider: result.recognition_provider || 'unknown',
+        recognition_provider: result.recognition_provider || result.provider || 'unknown',
       });
       for (const line of result.lines || []) extractedLines.push({
         ...line, source_document_id: id,
         source_page: line.source_page || line.page || null,
-        source_line: line.raw_text || line.description || '',
+        source_line: line.raw_text || line.source_line || line.evidence_quote || line.description || '',
       });
     }
     const brandCandidates = [...brands, ...catalogue.filter(item => item.brand || item.brand_abbreviation).map(item => ({
