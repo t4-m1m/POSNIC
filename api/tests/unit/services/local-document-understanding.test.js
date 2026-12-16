@@ -47,6 +47,8 @@ test('Gemini receives the original image bytes and returns evidence-backed artic
   let request;
   const result = await extractDocumentWithGemini({
     bytes, mimeType: 'image/jpeg', apiKey: 'test-key',
+    knownBrands: [{ name: 'Maison QN', abbreviation: 'MQN' }],
+    knownReferences: ['214', 'MQN-215'],
     fetchImpl: async (url, options) => {
       request = { url, options, body: JSON.parse(options.body) };
       return geminiResponse({
@@ -66,6 +68,8 @@ test('Gemini receives the original image bytes and returns evidence-backed artic
   expect(request.options.headers['x-goog-api-key']).toBe('test-key');
   expect(request.body.contents[0].parts[0].inlineData.data).toBe(bytes.toString('base64'));
   expect(request.body.contents[0].parts[0].inlineData.mimeType).toBe('image/jpeg');
+  expect(request.body.contents[0].parts[1].text).toContain('Maison QN');
+  expect(request.body.contents[0].parts[1].text).toContain('MQN-215');
   expect(result.lines[0].reference).toBe('214');
   expect(result.lines[0].color_original).toBe('黑色');
   expect(result.lines[0].quantity).toBe(10);
