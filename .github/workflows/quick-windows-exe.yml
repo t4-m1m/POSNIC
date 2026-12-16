@@ -99,7 +99,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $env:PADDLE_HOME = Join-Path $PWD 'builds/paddleocr-models'
+          $env:PADDLE_PDX_CACHE_HOME = Join-Path $PWD 'builds/paddleocr-models'
+          $env:PADDLE_PDX_MODEL_SOURCE = 'bos'
+          $env:PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK = 'True'
           python -m pip install --upgrade pip
           python -m pip install -r api/ocr/requirements.txt
           python api/ocr/paddleocr_worker.py --prepare
