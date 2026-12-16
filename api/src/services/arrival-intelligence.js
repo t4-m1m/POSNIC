@@ -66,15 +66,15 @@ function lineKey(line) {
 function inferGarmentType(value) {
   const text = normalizeText(value);
   const rules = [
-    ['DRESS', /\\b(dress|robe|vestido|elbise)\\b|连衣裙|裙子/],
-    ['SKIRT', /\\b(skirt|jupe|falda|etek)\\b|半身裙/],
-    ['PANTS', /\\b(pants|trousers|pantalon|jean|jeans|legging)\\b|长裤/],
-    ['TOP', /\\b(top|shirt|chemise|blouse|t shirt|tee)\\b|上衣|衬衫/],
-    ['JACKET', /\\b(jacket|veste|blazer|coat|manteau)\\b|外套/],
-    ['SWEATER', /\\b(sweater|jumper|pull|cardigan|knitwear)\\b|毛衣/],
-    ['SET', /\\b(set|ensemble|two piece|two pieces|co ord)\\b|套装/],
-    ['BAG', /\\b(bag|handbag|sac|purse)\\b|包/],
-    ['SHOES', /\\b(shoes|sneakers|boots|sandals|chaussures)\\b|鞋/],
+    ['DRESS', /\b(dress|robe|vestido|elbise)\b|连衣裙|裙子/],
+    ['SKIRT', /\b(skirt|jupe|falda|etek)\b|半身裙/],
+    ['PANTS', /\b(pants|trousers|pantalon|jean|jeans|legging)\b|长裤/],
+    ['TOP', /\b(top|shirt|chemise|blouse|t shirt|tee)\b|上衣|衬衫/],
+    ['JACKET', /\b(jacket|veste|blazer|coat|manteau)\b|外套/],
+    ['SWEATER', /\b(sweater|jumper|pull|cardigan|knitwear)\b|毛衣/],
+    ['SET', /\b(set|ensemble|two piece|two pieces|co ord)\b|套装/],
+    ['BAG', /\b(bag|handbag|sac|purse)\b|包/],
+    ['SHOES', /\b(shoes|sneakers|boots|sandals|chaussures)\b|鞋/],
   ];
   const found = rules.find(([, pattern]) => pattern.test(text));
   return found ? found[0] : '';
