@@ -909,7 +909,7 @@ function applyPurchaseDocumentReview(){
  const date=purchaseDocumentDate(data.document_date);if(date&&form.elements.date)form.elements.date.value=date;
  const host=form.querySelector('#purchase-lines'),first=host.querySelector('[data-purchase-row]');host.innerHTML='';
  for(const line of prepared){
-  const row=first.cloneNode(true),select=row.querySelector('[name=item_id]'),option=[...select.options].find(o=>o.value===line.itemId);
+  const row=first.cloneNode(true),select=row.querySelector('[name=item_id]');let option=[...select.options].find(o=>o.value===line.itemId);if(!option){const product=rowsOf(state.purchaseDocumentProducts||[]).find(p=>String(p._id||p.id)===line.itemId);if(product){option=document.createElement('option');option.value=line.itemId;option.textContent=[product.itemid||product.sku||product.barcode_id,product.name].filter(Boolean).join(' · ');option.dataset.name=product.name||'';option.dataset.rate=String(Number(product.purchase_exchange_rate)||280);option.dataset.extra=String(Number(product.purchase_extra_dzd)||0);select.appendChild(option);}}
   if(!option)throw new Error('Un article sélectionné n’est plus disponible dans le catalogue. Rechargez la réception.');
   select.value=line.itemId;row.querySelector('[name=item_quantity]').value=String(line.quantity);
   row.querySelector('[name=purchase_price_eur]').value=String(Math.round(line.unitPrice*100)/100);
