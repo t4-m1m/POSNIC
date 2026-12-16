@@ -45,7 +45,7 @@ function normalizeLine(line = {}, document = {}) {
 }
 function lineKey(line) {
   const ref = normalizeText(line.reference), desc = normalizeText(line.description);
-  return [ref || desc, normalizeText(line.color_original || line.color), normalizeText(line.size)].join('|');
+  return [ref || desc, normalizeText(line.color || line.color_normalized || line.color_original), normalizeText(line.size)].join('|');
 }
 function inferGarmentType(value) {
   const text = normalizeText(value);
@@ -179,6 +179,7 @@ function buildArrivalBatch({ documents = [], extractedLines = [], catalogue = []
     const match = uniqueFamilies.length === 1 ? uniqueFamilies[0] : null;
     const flags = [...new Set([...variantRows.flatMap(row => row.flags), ...variants.flatMap(group => group.discrepancies)])];
     if (!monthYear) flags.push('arrival_date_needs_review');
+    if (!reference) flags.push('article_reference_needs_review');
     if (!brandName) flags.push('brand_needs_review');
     if (!brandCode) flags.push('brand_abbreviation_needs_review');
     if (!typeCode) flags.push('garment_type_needs_review');
