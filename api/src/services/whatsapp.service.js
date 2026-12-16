@@ -364,6 +364,52 @@ class WhatsAppService extends EventEmitter {
     return { status: true, message: 'WhatsApp disconnected. The saved linked-device session was removed.' };
   }
 
+  async sendDocument(deviceId, branchId, phoneNumber, documentBuffer, fileName, caption = '') {
+    if (require('../config/demo-mode').isDemoMode()) {
+      return { status: false, message: require('../config/demo-mode').DEMO_BLOCKED_MESSAGE };
+    }
+    const buffer = Buffer.isBuffer(documentBuffer) ? documentBuffer : Buffer.from(documentBuffer || []);
+    if (!buffer.length || buffer.length > 12 * 1024 * 1024) return { status: false, message: 'PDF invalide ou supérieur à 12 Mo.' };
+    if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') return { status: false, message: 'Le document transmis n’est pas un PDF valide.' };
+    const key = this._key(deviceId, branchId);
+    let socket = this.clients.get(key);
+    if (!socket || this.getConnectionStatus(deviceId, branchId) !== 'connected') {
+      const status = this.getConnectionStatus(deviceId, branchId);
+      if (this.hasSavedSession(deviceId, branchId) && ['not_initialized', 'disconnected', 'error'].includes(status)) {
+        const restored = await this.initializeClient(deviceId, branchId);
+        if (!restored.status) return { status: false, message: restored.message || 'Reconnexion WhatsApp impossible.' };
+      }
+      const deadline = Date.now() + 25000;
+      while (Date.now() < deadline && this.getConnectionStatus(deviceId, branchId) !== 'connected') await wait(250);
+      socket = this.clients.get(key);
+      if (!socket || this.getConnectionStatus(deviceId, branchId) !== 'connected') return { status: false, message: 'WhatsApp n’est pas connecté. Vérifiez le statut de la session puis réessayez.' };
+    }
+    let phone;
+    try { phone = normalizePhoneNumber(phoneNumber); }
+    catch (error) { return { status: false, message: error.message }; }
+    const jid = phone + '@s.whatsapp.net';
+    const safeName = String(fileName || 'SamarinaPOS-Rapport-Cloture.pdf').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').slice(0, 120);
+    const previous = this.queues.get(key) || Promise.resolve();
+    const task = previous.catch(() => undefined).then(async () => {
+      const active = this.clients.get(key);
+      if (!active || this.getConnectionStatus(deviceId, branchId) !== 'connected') throw new Error('La connexion WhatsApp a été perdue avant l’envoi du PDF.');
+      const lastSentAt = this.lastSentAt.get(key) || 0;
+      if (lastSentAt) await wait(2000 + Math.floor(Math.random() * 2001));
+      const sent = await active.sendMessage(jid, {
+        document: buffer,
+        mimetype: 'application/pdf',
+        fileName: safeName,
+        caption: String(caption || '').slice(0, 1000),
+      });
+      this.lastSentAt.set(key, Date.now());
+      return { status: true, message: 'Rapport PDF envoyé avec succès.', messageId: sent && sent.key && sent.key.id };
+    });
+    this.queues.set(key, task);
+    try { return await task; }
+    catch (error) { return { status: false, message: error.message }; }
+    finally { if (this.queues.get(key) === task) this.queues.delete(key); }
+  }
+
   async sendMessage(deviceId, branchId, phoneNumber, message) {
     if (require('../config/demo-mode').isDemoMode()) {
       return { status: false, message: require('../config/demo-mode').DEMO_BLOCKED_MESSAGE };
