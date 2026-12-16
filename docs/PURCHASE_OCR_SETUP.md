@@ -1,29 +1,24 @@
-# SamarinaPOS supplier-document OCR setup
+# Achats V2 · Reconnaissance documentaire locale
 
-The purchase-document reader uses AWS Textract for supplier invoices and delivery notes.
+La reconnaissance des documents fournisseurs utilise Tesseract.js et les modèles LSTM multilingues. Elle s'exécute dans le processus API local de SamarinaPOS.
 
-## Required server settings
+## Fonctionnement
 
-- `AWS_REGION` (or `AWS_DEFAULT_REGION`): AWS region used by Textract.
-- `PURCHASE_OCR_S3_BUCKET`: private, same-region S3 bucket used only as temporary input for scanned multi-page PDFs.
-- `PURCHASE_OCR_VISION_MODEL_ID` (optional): an image-capable Amazon Bedrock model enabled in the account. When configured, image imports and scanned PDFs with no extractable text are first sent to this model for mixed-language / Chinese / handwritten extraction (the selected model must support image and PDF document input); Textract remains the fallback.
+- Formats : PDF texte, PDF scanné multipage, JPG et PNG.
+- Langues intégrées à la configuration OCR : français, anglais, chinois simplifié, chinois traditionnel et arabe.
+- Les modèles de langue sont récupérés automatiquement par Tesseract.js lors de leur première utilisation puis mis en cache localement.
+- Les PDF scannés sont rendus page par page, puis reconnus localement.
+- La reconnaissance prépare des suggestions et des rapprochements catalogue ; elle ne crée aucun article, ne fusionne aucune variante et ne modifie jamais le stock.
+- Chaque ligne et chaque écart doivent être vérifiés avant de créer une réception.
 
-The existing `ORDER_PHOTO_AWS_ACCESS_KEY_ID` and `ORDER_PHOTO_AWS_SECRET_ACCESS_KEY` variables may be used for Textract image credentials. Otherwise use the server's normal AWS credential chain / instance role.
+## Configuration
 
-## IAM permissions
+Aucune configuration manuelle n'est nécessaire. Aucun compte AWS, Textract, Bedrock, bucket S3, clé API ou service OCR payant n'est requis.
 
-Grant the server role only the required actions:
+La dépendance OCR et le moteur de rendu PDF sont installés avec les dépendances de l'application lors de la compilation normale de SamarinaPOS. Les fichiers de langue sont mis en cache automatiquement par Tesseract.js.
 
-- Textract: `textract:AnalyzeExpense`, `textract:StartExpenseAnalysis`, `textract:GetExpenseAnalysis`
-- S3 on the one OCR bucket/prefix: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`
-- If Bedrock vision is enabled: `bedrock:InvokeModel` for the exact configured model.
+## Limites
 
-Keep Block Public Access enabled, use server-side encryption, and apply a short lifecycle expiration to the `purchase-ocr/` prefix as a safety net. The application deletes each temporary PDF in a `finally` block after Textract finishes.
+L'OCR local peut mal lire les écritures manuscrites, les documents inclinés, les scans flous ou les tableaux sans séparateurs. Les suggestions restent des propositions : les quantités, références, prix, couleurs, tailles et totaux doivent être contrôlés par l'utilisateur. Pour les documents manuscrits, la reconnaissance n'est pas garantie.
 
-## Recognition and safety
-
-- Scanned multi-page PDFs use asynchronous Textract Expense Analysis; each returned page is combined before reconciliation.
-- Selectable-text PDFs are parsed locally first. Scanned PDFs require the temporary S3 bucket setting.
-- Chinese colour terms (including 咖啡, 酒紅, 紫红, 卡其绿色, 杏色, 黑色 and 蓝色) are normalized while original text is retained in the audit. For higher-quality Chinese character and handwriting recognition on image uploads, enable the optional Bedrock vision model.
-- OCR is a suggestion, not an accounting authority. Unknown quantities and prices remain blank; discrepancies are shown for manual review.
-- A purchase order or linked delivery note never changes stock. Only the existing receiving workflow updates stock after goods are physically received.
+Les imports PDF sont limités à 40 pages par document et les imports restent soumis à la limite de taille de l'interface.
