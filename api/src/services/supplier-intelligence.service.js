@@ -8,8 +8,8 @@ const monthKey = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')
 
 const isCancelled = row => /cancel|void|annul/i.test(String(row?.status||row?.receiving_status||''));
 const receivedQty = (line, receipt) => {
- if(line?.qty_received!==undefined&&line.qty_received!==null)return Math.max(0,num(line.qty_received));
- if(receipt?.receiving_status==='Received'||receipt?.status==='received')return Math.max(0,num(line?.item_quantity??line?.quantity));
+ if(line?.qty_received!==undefined&&line.qty_received!==null&&num(line.qty_received)>0)return Math.max(0,num(line.qty_received));
+ if((receipt?.receiving_status==='Received'||receipt?.status==='received')&&receipt?.closed_short!==true)return Math.max(0,num(line?.item_quantity??line?.quantity));
  return 0;
 };
 const unitCost = (line, orderedQty) => {
