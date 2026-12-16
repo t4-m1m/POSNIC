@@ -55,10 +55,11 @@ def run():
     request = json.load(sys.stdin)
     images = request.get("images") or []
     if not isinstance(images, list) or not images or len(images) > 40: raise ValueError("Expected 1 to 40 page images.")
-    engines = build_engines()
     pages = []
-    with tempfile.TemporaryDirectory() as temp:
-        for page_index, encoded in enumerate(images):
+    with contextlib.redirect_stdout(sys.stderr):
+        engines = build_engines()
+        with tempfile.TemporaryDirectory() as temp:
+            for page_index, encoded in enumerate(images):
             raw = base64.b64decode(encoded, validate=True)
             image_path = Path(temp) / ("page-%03d.png" % page_index)
             image_path.write_bytes(raw)
