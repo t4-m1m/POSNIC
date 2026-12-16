@@ -2324,7 +2324,7 @@ document.addEventListener('change',async event=>{
  if(event.target?.id!=='purchase-document-file')return;
  const file=event.target.files?.[0];if(!file)return;
  if(file.size>20*1024*1024){toast('Document limité à 20 Mo.','error');event.target.value='';return;}
- if(!/^(application\/pdf|image\/(jpeg|png))$/i.test(file.type)){toast('Formats acceptés : PDF, JPG, PNG ou WebP.','error');event.target.value='';return;}
+ if(!/^(application\/pdf|image\/(jpeg|png|webp))$/i.test(file.type)){toast('Formats acceptés : PDF, JPG, PNG ou WebP.','error');event.target.value='';return;}
  const reader=new FileReader();
  reader.onload=async()=>{
   try{
