@@ -25,6 +25,71 @@ const bindController = (handler) => {
 router.use(protect);
 
 
+// Multi-document arrival analysis. This is intentionally read-only: it prepares
+// evidence-backed article suggestions and never creates catalogue records or stock.
+router.post('/recognize-arrival', async (req, res) => {
+  try {
+    if (req.user?.access?.receiving?.write === false) {
+      return res.status(403).json({ type: 'error', message: 'Unauthorized', data: null });
+    }
+    const uploads = Array.isArray(req.body?.documents) ? req.body.documents : [];
+    if (!uploads.length || uploads.length > 12) {
+      return res.status(400).json({ type: 'error', message: 'Importez entre 1 et 12 documents par arrivée.', data: null });
+    }
+    const recognition = require('../services/purchase-document-recognition');
+    const intelligence = require('../services/arrival-intelligence');
+    const documents = [];
+    const extractedLines = [];
+    for (let index = 0; index < uploads.length; index += 1) {
+      const upload = uploads[index] || {};
+      const id = 'document-' + (index + 1);
+      const result = await recognition.recognizeDocument(upload.document_data_url);
+      const type = result.document_type || 'unknown';
+      documents.push({
+        id, type, supplier: result.supplier_name, reference: result.document_reference,
+        date: result.document_date, currency: result.currency,
+        pages_processed: result.pages_processed || 1,
+        recognition_provider: result.recognition_provider || 'unknown',
+      });
+      for (const line of result.lines || []) extractedLines.push({
+        ...line, source_document_id: id,
+        source_page: line.source_page || line.page || null,
+        source_line: line.raw_text || line.description || '',
+      });
+    }
+    let catalogue = [], brands = [];
+    if (req.db?.collection) {
+      [catalogue, brands] = await Promise.all([
+        req.db.collection('items').find({}).project({
+          _id: 1, name: 1, itemid: 1, sku: 1, barcode_id: 1, barcode: 1,
+          model_reference: 1, brand_abbreviation: 1, brand_name: 1,
+          variant_group_id: 1, variant_value_1: 1, variant_value_2: 1,
+          variant_attributes: 1,
+        }).limit(10000).toArray(),
+        req.db.collection('brands').find({}).project({ _id: 1, name: 1, abbreviation: 1, brand_abbreviation: 1, code: 1 }).limit(2000).toArray(),
+      ]);
+    }
+    const resolveBrand = value => {
+      const normalized = intelligence.normalizeText(value);
+      const match = brands.find(brand => [brand.name, brand.abbreviation, brand.brand_abbreviation, brand.code]
+        .some(candidate => intelligence.normalizeText(candidate) === normalized && normalized));
+      return match ? { id: String(match._id), abbreviation: match.abbreviation || match.brand_abbreviation || match.code || '' } : null;
+    };
+    const batch = intelligence.buildArrivalBatch({
+      documents, extractedLines, catalogue, brandResolver: resolveBrand,
+    });
+    return res.json({
+      type: 'success',
+      message: 'Analyse multi-document terminée. Les suggestions restent en brouillon : aucun article ni stock modifié.',
+      data: batch,
+    });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      type: 'error', message: error.message || 'Arrival analysis failed', data: null,
+    });
+  }
+});
+
 // Purchase-document OCR is read-only: it creates no stock movement and no purchase.
 router.post('/recognize-document', async (req, res) => {
   try {
