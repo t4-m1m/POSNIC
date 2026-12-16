@@ -2,6 +2,7 @@
 const { AnalyzeExpenseCommand, StartExpenseAnalysisCommand, GetExpenseAnalysisCommand, TextractClient } = require('@aws-sdk/client-textract');
 const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const crypto = require('crypto');
+const localDocumentUnderstanding = require('./local-document-understanding');
 const MAX_BYTES = 20 * 1024 * 1024;
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const textOf = (field) => String(field?.ValueDetection?.Text || field?.Text || '').trim();
@@ -374,7 +375,7 @@ async function recognizeWithPaddleOcr(images) {
 
 async function recognizeLocalText(imageBytes) {
   const paddle = await recognizeWithPaddleOcr([imageBytes]);
-  if (paddle?.pages?.[0]) return { text: String(paddle.pages[0].text || '').trim(), provider: 'paddleocr-ppocrv6-ppocrv5', ocrLines: paddle.pages[0].lines || [] };
+  if (paddle?.pages?.[0]) return { text: String(paddle.pages[0].text || '').trim(), provider: 'paddleocr-ppocrv6-ppocrv5', ocrLines: (paddle.pages[0].lines || []).map(line => ({ ...line, page_index: 1 })) };
   let worker;
   try {
     const { createWorker, OEM } = require('tesseract.js');
@@ -409,7 +410,12 @@ async function recognizeScannedPdfLocally(bytes) {
       page.cleanup();
     }
     const paddle = await recognizeWithPaddleOcr(pageImages);
-    if (paddle) return { text: paddle.pages.map(page => page.text || '').filter(Boolean).join('\n'), pages: document.numPages, provider: 'paddleocr-ppocrv6-ppocrv5', ocrLines: paddle.pages.flatMap(page => page.lines || []) };
+    if (paddle) return {
+      text: paddle.pages.map((page, index) => '[PAGE ' + (index + 1) + ']\n' + (page.text || '')).join('\n'),
+      pages: document.numPages,
+      provider: 'paddleocr-ppocrv6-ppocrv5',
+      ocrLines: paddle.pages.flatMap((page, index) => (page.lines || []).map(line => ({ ...line, page_index: index + 1 }))),
+    };
     const fallback = [];
     for (const image of pageImages) fallback.push(await recognizeLocalText(image));
     return { text: fallback.map(page => page.text).filter(Boolean).join('\n'), pages: document.numPages, provider: 'local-tesseract-fallback', ocrLines: fallback.flatMap(page => page.ocrLines || []) };
@@ -421,8 +427,6 @@ async function recognizeDocument(dataUrl) {
   const { bytes, mimeType } = decodeDocument(dataUrl);
   let rawText = '', pagesProcessed = 1, parsed, recognitionProvider = 'native-pdf-text', ocrLines = [];
   if (mimeType === 'application/pdf') {
-    // Text PDFs use their native text layer first; scanned pages are rasterized
-    // and recognized locally when that layer is absent or contains no rows.
     let parser;
     try {
       const { PDFParse } = require('pdf-parse');
@@ -450,25 +454,51 @@ async function recognizeDocument(dataUrl) {
     ocrLines = local.ocrLines || [];
     parsed = parsePdfText(rawText);
   }
+  const semantic = await localDocumentUnderstanding.extractDocument({ text: rawText, ocrLines });
+  const semanticLines = Array.isArray(semantic?.lines) ? semantic.lines : [];
+  const currencyFromText = /€|\bEUR\b/i.test(rawText) ? 'EUR'
+    : /₺|\bTRY\b|\bTL\b/i.test(rawText) ? 'TRY'
+      : /\bDZD\b|\bDA\b/i.test(rawText) ? 'DZD' : '';
+  const currency = String(semantic?.currency || currencyFromText || '').toUpperCase();
+  const extractedLines = semanticLines.length ? semanticLines.map(line => {
+    const color = normalizeColor(line.color_normalized || line.color_original || line.description || '');
+    return {
+      reference: line.reference || '', description: line.description || '',
+      garment_type: line.garment_type || '', brand: line.brand || '',
+      color: color?.name || line.color_normalized || '', color_hex: color?.hex || '',
+      color_source: line.color_original || '', color_original: line.color_original || '',
+      size: line.size || '', quantity: line.quantity, unit_price: line.unit_price,
+      line_total: line.line_total, currency: line.currency || currency,
+      confidence: line.confidence, source_page: line.source_page,
+      source_line: line.evidence_quote || '', raw_text: line.evidence_quote || '',
+      evidence: { quote: line.evidence_quote || '', page: line.source_page, valid: line.evidence_valid === true },
+      matched_item_id: null, review_status: 'unmatched',
+    };
+  }) : parsed.lines;
   const summary = parsed.summary || {};
   const value = (...keys) => { for (const key of keys) if (summary[key]?.value) return summary[key].value; return ''; };
   const totalMatch = rawText.match(/(?:TOTAL\s+(?:TO\s+PAY|A\s+PAYER|PAYABLE)|TOTAL\s+AMOUNT|TOTAL\s+HORS\s+TVA|TOTAL\s*\/\s*BALANCE|BALANCE)\D{0,24}([0-9][0-9\s.,]*)\s*(?:€|EUR)?/i);
   const quantityMatch = rawText.match(/(?:QUANTIT[EÉ]\s+TOTALE|TOTAL\s+QUANTITY)\D{0,12}([0-9][0-9\s.,]*)/i);
   const dateMatch = rawText.match(/\b(\d{1,2}[/. -]\d{1,2}[/. -]\d{4})\b/);
   const referenceMatch = rawText.match(/\b(?:commande|order|livraison|facture|invoice)\s*(?:n[°o]|no\.?|number)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]*)/i);
-  const declaredTotal = numberOf(value('TOTAL', 'AMOUNT_DUE', 'INVOICE_TOTAL')) ?? numberOf(totalMatch?.[1]);
-  const declaredQuantity = numberOf(value('TOTAL_QUANTITY', 'QUANTITY')) ?? numberOf(quantityMatch?.[1]);
-  const reconciliation = reconcile(parsed.lines, declaredTotal, declaredQuantity);
+  const declaredTotal = semantic?.declared_total ?? numberOf(value('TOTAL', 'AMOUNT_DUE', 'INVOICE_TOTAL')) ?? numberOf(totalMatch?.[1]);
+  const declaredQuantity = semantic?.declared_quantity ?? numberOf(value('TOTAL_QUANTITY', 'QUANTITY')) ?? numberOf(quantityMatch?.[1]);
+  const reconciliation = reconcile(extractedLines, declaredTotal, declaredQuantity);
   return {
-    document_type: detectDocumentType(rawText), supplier_name: value('VENDOR_NAME', 'SUPPLIER_NAME') || (rawText.match(/(?:供应商|供货商|supplier|fournisseur)\s*[:：]?\s*([^\n]+)/i)?.[1] || '').trim(),
-    document_reference: value('INVOICE_RECEIPT_ID', 'RECEIPT_ID', 'ORDER_NUMBER') || referenceMatch?.[1] || '',
-    document_date: value('INVOICE_RECEIPT_DATE', 'DATE') || dateMatch?.[1] || '',
-    currency: String(value('CURRENCY') || (/€|\\bEUR\\b/i.test(rawText) ? 'EUR' : /₺|\\bTRY\\b|\\bTL\\b/i.test(rawText) ? 'TRY' : /\\bDZD\\b|DA\\b/i.test(rawText) ? 'DZD' : '')).toUpperCase(),
-    declared_total: declaredTotal, declared_quantity: declaredQuantity, lines: parsed.lines, reconciliation,
-    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false, recognition_provider: recognitionProvider, pages_processed: pagesProcessed, ocr_languages: ['Chinese simplified', 'Chinese traditional', 'French', 'Turkish', 'Arabic', 'English'], ocr_lines: ocrLines,
-    message: parsed.lines.length
-      ? 'Reconnaissance terminée. Vérifiez chaque ligne et les écarts avant toute réception.'
-      : 'Le document a été lu, mais aucune ligne fiable n’a été extraite automatiquement. Saisissez ou corrigez les lignes manuellement.',
+    document_type: semantic?.document_type && semantic.document_type !== 'unknown' ? semantic.document_type : detectDocumentType(rawText),
+    supplier_name: semantic?.supplier_name || value('VENDOR_NAME', 'SUPPLIER_NAME') || (rawText.match(/(?:供应商|供货商|supplier|fournisseur)\s*[:：]?\s*([^\n]+)/i)?.[1] || '').trim(),
+    document_reference: semantic?.document_reference || value('INVOICE_RECEIPT_ID', 'RECEIPT_ID', 'ORDER_NUMBER') || referenceMatch?.[1] || '',
+    document_date: semantic?.document_date || value('INVOICE_RECEIPT_DATE', 'DATE') || dateMatch?.[1] || '',
+    currency: currency || String(value('CURRENCY') || '').toUpperCase(),
+    declared_total: declaredTotal, declared_quantity: declaredQuantity, lines: extractedLines, reconciliation,
+    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false,
+    recognition_provider: semantic?.provider || recognitionProvider, local_ai_used: !!semantic,
+    pages_processed: pagesProcessed,
+    ocr_languages: ['Chinese simplified', 'Chinese traditional', 'French', 'Spanish', 'Turkish', 'Arabic', 'English'],
+    ocr_lines: ocrLines,
+    message: extractedLines.length
+      ? (semantic ? 'OCR et analyse sémantique locale terminés. Vérifiez les lignes et les preuves.' : 'OCR local terminé. Vérifiez chaque ligne et les écarts avant toute réception.')
+      : 'Le document a été lu, mais aucune ligne fiable n’a été extraite automatiquement. Les champs inconnus restent à confirmer.',
   };
 }
 module.exports = { recognizeDocument, decodeDocument, parseTextract, parsePdfText, detectDocumentType, reconcile, normalizeColor, extractColor, extractSize, COLOR_ALIASES, matchCatalogueLines, recognizeImageWithBedrock };
