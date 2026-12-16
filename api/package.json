@@ -95,7 +95,9 @@
     "@tesseract.js-data/fra": "^1.0.0",
     "@tesseract.js-data/ara": "^1.0.0",
     "@tesseract.js-data/chi_sim": "^1.0.0",
-    "@tesseract.js-data/chi_tra": "^1.0.0"
+    "@tesseract.js-data/chi_tra": "^1.0.0",
+    "@google/genai": "^1.30.0",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

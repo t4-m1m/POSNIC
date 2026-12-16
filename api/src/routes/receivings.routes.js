@@ -73,7 +73,12 @@ router.post('/recognize-arrival', async (req, res) => {
         continue;
       }
       seenDocumentHashes.set(documentHash, String(upload.name || id));
-      const result = await recognition.recognizeDocument(upload.document_data_url);
+      const gemini = require('../services/gemini-invoice-extractor');
+      const geminiResult = await gemini.extractDocument(upload.document_data_url).catch(error => {
+        console.warn('[Achats] Gemini unavailable; using offline recognition fallback:', error.message);
+        return null;
+      });
+      const result = geminiResult || await recognition.recognizeDocument(upload.document_data_url);
       const type = result.document_type || 'unknown';
       documents.push({
         id, file_name: String(upload.name || ''), type, supplier: result.supplier_name, reference: result.document_reference,
