@@ -15,7 +15,7 @@ The existing `ORDER_PHOTO_AWS_ACCESS_KEY_ID` and `ORDER_PHOTO_AWS_SECRET_ACCESS_
 Grant the server role only the required actions:
 
 - Textract: `textract:AnalyzeExpense`, `textract:StartExpenseAnalysis`, `textract:GetExpenseAnalysis`
-- S3 on the one OCR bucket/prefix: `s3:PutObject`, `s3:DeleteObject`
+- S3 on the one OCR bucket/prefix: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`
 - If Bedrock vision is enabled: `bedrock:InvokeModel` for the exact configured model.
 
 Keep Block Public Access enabled, use server-side encryption, and apply a short lifecycle expiration to the `purchase-ocr/` prefix as a safety net. The application deletes each temporary PDF in a `finally` block after Textract finishes.

@@ -152,7 +152,7 @@ function matchCatalogueLines(lines = [], products = []) {
     product,
     ids: [product.itemid, product.sku, product.barcode_id, product.barcode, product.model_reference].map(normalizeMatchText).filter(Boolean),
     name: normalizeMatchText(product.name || product.variant_parent_name || ''),
-    color: normalizeMatchText(product.variant_attributes?.Couleur || product.variant_value_1 || product.color || ''),
+    color: normalizeMatchText(normalizeColor(product.variant_attributes?.Couleur || product.variant_value_1 || product.color || '')?.name || product.variant_attributes?.Couleur || product.variant_value_1 || product.color || ''),
     size: normalizeMatchText(product.variant_attributes?.Taille || product.variant_value_2 || product.size || ''),
     brand: normalizeMatchText(product.brand_abbreviation || product.brand_name || ''),
   }));
