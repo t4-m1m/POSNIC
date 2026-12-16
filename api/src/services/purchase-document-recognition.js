@@ -428,6 +428,7 @@ async function recognizeDocument(dataUrl, options = {}) {
   if (options.geminiApiKey) {
     const vision = await localDocumentUnderstanding.extractDocumentWithGemini({
       bytes, mimeType, apiKey: options.geminiApiKey,
+      knownBrands: options.knownBrands || [], knownReferences: options.knownReferences || [],
       model: options.geminiModel || process.env.SAMARINA_ARRIVAL_GEMINI_MODEL || 'gemini-3.8-flash',
     });
     if (vision) {
