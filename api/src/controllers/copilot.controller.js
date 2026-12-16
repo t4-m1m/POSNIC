@@ -52,7 +52,7 @@ async function cloudReply(cfg,question,conversation,snapshot){
    headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
    body={model:cfg.model||'gpt-4o-mini',messages,temperature:.25,max_tokens:500};
   }else{
-   url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model||'gemini-2.5-flash')+':generateContent?key='+encodeURIComponent(key);
+   url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model||'gemini-3.8-flash')+':generateContent?key='+encodeURIComponent(key);
    headers={'Content-Type':'application/json'};
    body={systemInstruction:{parts:[{text:system+'\nContexte POS autorisé: '+JSON.stringify(snapshot).slice(0,14000)}]},contents:[...conversation.map(x=>({role:x.role==='assistant'?'model':'user',parts:[{text:x.content}]})),{role:'user',parts:[{text:question}]}],generationConfig:{temperature:.25,maxOutputTokens:500}};
   }
@@ -69,7 +69,7 @@ exports.test=async(req,res)=>{
   const {provider,model,apiKey}=req.body||{};if(!apiKey)return res.status(400).json({type:'error',message:'Saisissez une clé API pour tester.'});
   let url,headers,body;
   if(provider==='openai'||provider==='openrouter'){url=provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';headers={Authorization:'Bearer '+apiKey,'Content-Type':'application/json'};body={model:model||(provider==='openai'?'gpt-4o-mini':'openai/gpt-4o-mini'),messages:[{role:'user',content:'Réponds uniquement OK.'}],max_tokens:5};}
-  else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-2.5-flash')+':generateContent?key='+encodeURIComponent(apiKey);headers={'Content-Type':'application/json'};body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}]};}
+  else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-3.8-flash')+':generateContent?key='+encodeURIComponent(apiKey);headers={'Content-Type':'application/json'};body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}]};}
   const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});if(!r.ok)throw Error('Fournisseur IA : HTTP '+r.status);
   return res.json({type:'success',message:'Connexion au fournisseur IA réussie.'});
  }catch(e){return res.status(400).json({type:'error',message:e.message});}

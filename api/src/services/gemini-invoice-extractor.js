@@ -3,7 +3,7 @@
 // Remote, schema-constrained invoice understanding. Images are resized on CPU;
 // PDFs are passed through intact so Gemini can inspect every page and its layout.
 const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
-const MODEL = 'gemini-2.5-flash';
+const MODEL = 'gemini-3.8-flash';
 const DOCUMENT_SCHEMA = {
   type: 'OBJECT',
   properties: {
