@@ -1,8 +1,7 @@
 #!/usr/bin/env python
 """Offline SamarinaPOS PaddleOCR sidecar.
 
-PP-OCRv6 reads simplified/traditional Chinese, French and English.
-PP-OCRv5 Arabic reads Arabic supplier annotations and mixed Arabic/Latin text.
+PP-OCRv5 pipelines cover simplified/traditional Chinese, French, Turkish, Arabic and English product text.
 """
 import base64
 import contextlib
