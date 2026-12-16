@@ -948,7 +948,7 @@ function arrivalBatchReviewHtml(batch){
   supplier_name:documents.find(doc=>doc.supplier)?.supplier||'',
   currency:documents.find(doc=>doc.currency)?.currency||'EUR',
   declared_total:invoices.reduce((sum,doc)=>sum+(Number(doc.declared_total)||0),0)||null,
-  reconciliation:{has_discrepancy:false},
+  reconciliation:(()=>{const invoiceRows=articles.flatMap(article=>(Array.isArray(article.variants)?article.variants:[]).map(variant=>({qty:variant.invoiced_quantity,price:variant.unit_buying_price_eur??article.unit_buying_price_eur})));const complete=invoiceRows.length>0&&invoiceRows.every(row=>Number.isFinite(Number(row.qty))&&Number.isFinite(Number(row.price)));const computed=complete?invoiceRows.reduce((sum,row)=>sum+Number(row.qty)*Number(row.price),0):null;const declared=invoices.reduce((sum,doc)=>sum+(Number(doc.declared_total)||0),0);return {computed_line_total:computed,declared_total:declared||null,total_difference:computed===null||!declared?null:Math.round((computed-declared)*100)/100,has_discrepancy:computed!==null&&declared>0&&Math.abs(computed-declared)>0.02};})(),
   lines,
  };
  state.purchaseDocumentRecognition=doc;
@@ -2438,7 +2438,7 @@ document.addEventListener('click',async event=>{
    const abbr=(line.abbr||brandRecord?.abbreviation||brandRecord?.brand_abbreviation||brandRecord?.code||brand.replace(/[^\\p{L}\\p{N}]/gu,'').slice(0,3)||'SAM').toUpperCase();
    const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[0].slice(-2)+'-'+parts[1];
    const model=(line.model||line.reference||('ACHAT'+Date.now())).replace(/[^\\p{L}\\p{N}-]/gu,'').slice(0,40);
-   const generatedName=((line.type||line.description||'article')+' '+abbr+'-'+referenceDate+'/'+model).toLocaleLowerCase('fr');
+   const generatedName=((line.type||line.description||'article')+' '+abbr+'-'+referenceDate+'/'+model).toLocaleUpperCase('fr');
    return {brand,brandRecord,abbr,referenceDate,model,generatedName};
   };
   for(const line of lines.filter(x=>x.action==='create'&&(x.color||x.size))){
