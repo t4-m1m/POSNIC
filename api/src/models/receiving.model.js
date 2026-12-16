@@ -88,6 +88,10 @@ const receivingSchema = new mongoose.Schema(
         lines: [{
           reference: { type: String, maxlength: 80 },
           description: { type: String, maxlength: 300 },
+          color: { type: String, maxlength: 60 },
+          color_hex: { type: String, maxlength: 7 },
+          size: { type: String, maxlength: 40 },
+          set_reference: { type: String, maxlength: 100 },
           item_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Item' },
           quantity: Number,
           unit_price: Number,
@@ -2297,6 +2301,10 @@ receivingSchema.statics.receivingInsertUpdate = async function (data, id) {
         lines: Array.isArray(source.lines) ? source.lines.slice(0, 500).map((line) => ({
           reference: String(line.reference || '').slice(0, 80),
           description: String(line.description || '').slice(0, 300),
+          color: String(line.color || '').slice(0, 60),
+          color_hex: /^#[0-9a-f]{6}$/i.test(String(line.color_hex || '')) ? String(line.color_hex) : '',
+          size: String(line.size || '').slice(0, 40),
+          set_reference: String(line.set_reference || '').slice(0, 100),
           ...(line.item_id && ObjectId.isValid(String(line.item_id)) ? { item_id: new ObjectId(String(line.item_id)) } : {}),
           quantity: optionalNumber(line.quantity),
           unit_price: optionalNumber(line.unit_price),

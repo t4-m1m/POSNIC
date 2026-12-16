@@ -37,7 +37,14 @@ async function syncPoFromReceivings(poId, context = {}) {
     if (!po) return { status: false, message: 'purchase order not found' };
 
     const receivings = await receivingsCollection
-      .find({ source_po_id: po._id, branch_id: po.branch_id }, { projection: { items: 1 } })
+      .find({
+        $and: [
+          { $or: [{ source_po_id: po._id }, { source_po_id: String(po._id) }] },
+          { branch_id: po.branch_id },
+          { $or: [{ receiving_status: { $in: ['Partial', 'Received'] } }, { status: 'received' }] },
+          ...(context.licenseId ? [{ license: { $in: [new ObjectId(String(context.licenseId)), String(context.licenseId)] } }] : []),
+        ],
+      }, { projection: { items: 1, receiving_status: 1, status: 1 } })
       .toArray();
 
     // Received per item, from scratch - the idempotent recompute.
@@ -52,9 +59,14 @@ async function syncPoFromReceivings(poId, context = {}) {
          * fire-safe catch had been swallowing the no-op since the bridge
          * shipped. The old names stay as fallbacks for any historic doc.
          */
-        const key = String(line.item_id != null ? line.item_id : line.item);
-        const qty = Number(line.item_quantity != null ? line.item_quantity : line.quantity) || 0;
-        receivedByItem.set(key, (receivedByItem.get(key) || 0) + qty);
+        const key = String(line.item_id?._id || line.item_id || line.item?._id || line.item);
+        // A draft/Open receiving is only an expectation. Count the physical
+        // qty_received field after the receiving action; old fully-received
+        // records without that field remain compatible.
+        const hasReceivedField = line.qty_received !== undefined && line.qty_received !== null;
+        const legacyFullyReceived = receiving.receiving_status === 'Received' || receiving.status === 'received';
+        const qty = hasReceivedField ? Number(line.qty_received) || 0 : legacyFullyReceived ? Number(line.item_quantity != null ? line.item_quantity : line.quantity) || 0 : 0;
+        if (qty > 0) receivedByItem.set(key, (receivedByItem.get(key) || 0) + qty);
       }
     }
 

@@ -87,6 +87,17 @@ module.exports = {
     }
   },
 
+  async attachDocument(req, res) {
+    try {
+      if (!can(req, 'write')) return fail(res, 'Unauthorized access', 403);
+      const r = await repository.attachDocument(req.params.id, req.body || {}, contextOf(req));
+      return r.status ? ok(res, r.data, r.message) : fail(res, r.message, r.data?.duplicate ? 409 : 400);
+    } catch (error) {
+      console.error('Error in purchase-orders attachDocument:', error);
+      return fail(res, error.message, 500);
+    }
+  },
+
   async transition(req, res) {
     try {
       if (!can(req, 'write')) return fail(res, 'Unauthorized access', 403);

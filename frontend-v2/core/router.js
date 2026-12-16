@@ -2,7 +2,7 @@
 export const modules = [
   { id: 'caisse', icon: 'shopping-cart', label: 'Caisse', tabs: ['Vente', 'Historique des ventes'] },
   { id: 'catalogue', icon: 'package-search', label: 'Catalogue & Stock', tabs: ['Catalogue Produits', 'Journal d’Inventaire', 'Alertes Stock Faible', 'Designer d’Étiquettes', 'Tableau de bord Catalogue', 'Studio IA Produit'] },
-  { id: 'achats', icon: 'package-plus', label: 'Achats', tabs: ['Nouvelle Réception / Facture', 'Historique des Achats', 'Analyse Fournisseurs'] },
+  { id: 'achats', icon: 'package-plus', label: 'Achats', tabs: ['Nouvelle Réception / Facture', 'Historique des Achats', 'Analyse Fournisseurs', 'Commandes Fournisseurs', 'Analyse Marques'] },
   { id: 'clients', icon: 'users-round', label: 'Clients & Crédits', tabs: ['Répertoire Clients', 'Suivi Crédits & Dettes', 'Règlements TPE / BaridiMob', 'Versements', 'WhatsApp Marketing'] },
   { id: 'zr-express', icon: 'truck', label: 'ZR Express', tabs: ['Colis & Expéditions', 'Créer un Colis', 'Tableau de bord Livraison'] },
   { id: 'rapports', icon: 'chart-no-axes-combined', label: 'Rapports & Clôture', tabs: ['Clôture de caisse · Ticket Studio', 'Tableau de bord & statistiques', 'Zakat'] },

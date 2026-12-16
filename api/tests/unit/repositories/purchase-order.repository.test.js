@@ -84,6 +84,26 @@ describe('PurchaseOrderRepository', () => {
     expect([...new Set(mockRequestedCollections)]).toEqual(['purchase_orders']);
   });
 
+  test('stores supplier variant and set references without touching inventory', async () => {
+    const r = await repo.upsertOrder({
+      ...validOrder, currency: 'EUR', exchange_rate: 280,
+      items: [{ item_id: ITEM, item_name: 'Winter set', qty_ordered: 6, unit_cost: 13.5, supplier_reference: 'EDLS2728', color: 'Taupe', size: 'M', set_reference: 'EDLS2728', component_type: 'ensemble' }],
+    }, '', ctx);
+    expect(r.status).toBe(true);
+    const line = col.insertOne.mock.calls[0][0].items[0];
+    expect(line).toMatchObject({ supplier_reference: 'EDLS2728', color: 'Taupe', size: 'M', set_reference: 'EDLS2728', component_type: 'ensemble', unit_cost_currency: 'EUR' });
+    expect([...new Set(mockRequestedCollections)]).toEqual(['purchase_orders']);
+  });
+
+  test('links delivery notes and invoices idempotently without stock writes', async () => {
+    col.findOne.mockResolvedValue({ _id: PO_ID, documents: [] });
+    const payload = { document_type: 'delivery_note', reference: '49', currency: 'EUR', lines: [{ reference: '9174', quantity: 18 }] };
+    const r = await repo.attachDocument(PO_ID, payload, ctx);
+    expect(r.status).toBe(true);
+    expect(col.updateOne.mock.calls[0][1].$set.documents[0]).toMatchObject({ document_type: 'delivery_note', reference: '49' });
+    expect([...new Set(mockRequestedCollections)]).toEqual(['purchase_orders']);
+  });
+
   test('a lineless order is refused', async () => {
     const r = await repo.upsertOrder({ supplier_name: 'S', items: [] }, '', ctx);
     expect(r.status).toBe(false);

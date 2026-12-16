@@ -4,5 +4,7 @@ const router=express.Router();
 const {protect}=require('../middleware/auth');
 const controller=require('../controllers/supplier-intelligence.controller');
 router.use(protect);
+router.get('/overview',controller.overview);
+router.get('/brands',controller.brands);
 router.get('/:id',controller.get);
 module.exports=router;

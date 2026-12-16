@@ -31,7 +31,19 @@ router.post('/recognize-document', async (req, res) => {
     if (req.user?.access?.receiving?.write === false) {
       return res.status(403).json({ type: 'error', message: 'Unauthorized', data: null });
     }
-    const result = await require('../services/purchase-document-recognition').recognizeDocument(req.body?.document_data_url);
+    const service = require('../services/purchase-document-recognition');
+    const result = await service.recognizeDocument(req.body?.document_data_url);
+    // Suggestions are read-only: exact barcode/SKU/model matches outrank fuzzy
+    // text matches. No item or variant is created or merged by OCR.
+    if (req.db?.collection) {
+      const products = await req.db.collection('items').find({}).project({
+        _id: 1, name: 1, itemid: 1, sku: 1, barcode_id: 1, model_reference: 1,
+        brand_abbreviation: 1, brand_name: 1, variant_group_id: 1, variant_value: 1,
+        variant_value_1: 1, variant_value_2: 1, variant_attributes: 1,
+        available_quantity: 1, quantity: 1,
+      }).limit(10000).toArray();
+      result.lines = service.matchCatalogueLines(result.lines, products);
+    }
     return res.json({ type: 'success', message: result.message, data: result });
   } catch (error) {
     return res.status(error.status || 500).json({

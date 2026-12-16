@@ -4,6 +4,12 @@ const BaseModel=require('../models/base.model');
 const Service=require('../services/supplier-intelligence.service');
 const service=new Service();
 module.exports={
+ async overview(req,res){
+  try{if(req.user?.access?.supplier?.read===false)return res.status(403).json({type:'error',message:'Accès refusé.',data:null});const user=req.user||{},branch=req.tenantContext?.branchId||req.session?.selectedBranchId||req.session?.branch_id||user.branch_id||user.branch?._id||user.default_branch_id||user.branch_access?.[0]?.branch_id||null,license=req.tenantContext?.licenseId||user.license||user.license_id||null;if(branch)BaseModel.currentBranch=ObjectId.isValid(String(branch))?new ObjectId(String(branch)):branch;if(license)BaseModel.license=ObjectId.isValid(String(license))?new ObjectId(String(license)):license;const data=await service.getOverview({branchId:branch,licenseId:license});return res.json({type:'success',message:'Analyse globale des achats.',data});}catch(error){console.error('supplier-intelligence.overview:',error);return res.status(500).json({type:'error',message:error.message||'Analyse indisponible.',data:null});}
+ },
+ async brands(req,res){
+  try{if(req.user?.access?.supplier?.read===false)return res.status(403).json({type:'error',message:'Accès refusé.',data:null});const user=req.user||{},branch=req.tenantContext?.branchId||req.session?.selectedBranchId||req.session?.branch_id||user.branch_id||user.branch?._id||user.default_branch_id||user.branch_access?.[0]?.branch_id||null,license=req.tenantContext?.licenseId||user.license||user.license_id||null;if(branch)BaseModel.currentBranch=ObjectId.isValid(String(branch))?new ObjectId(String(branch)):branch;if(license)BaseModel.license=ObjectId.isValid(String(license))?new ObjectId(String(license)):license;const data=await service.getBrandAnalytics({branchId:branch,licenseId:license});return res.json({type:'success',message:'Analyse des achats par marque.',data});}catch(error){console.error('supplier-intelligence.brands:',error);return res.status(500).json({type:'error',message:error.message||'Analyse indisponible.',data:null});}
+ },
  async get(req,res){
   try{
    if(req.user?.access?.supplier?.read===false)return res.status(403).json({type:'error',message:'Accès refusé.',data:null});

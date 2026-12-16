@@ -12,6 +12,7 @@ router.post('/', controller.create);
 router.get('/', controller.list);
 router.get('/:id', controller.getById);
 router.put('/:id', controller.update);
+router.post('/:id/documents', controller.attachDocument);
 router.post('/:id/transition', controller.transition);
 router.delete('/:id', controller.remove);
 

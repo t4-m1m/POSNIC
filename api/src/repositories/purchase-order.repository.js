@@ -46,7 +46,7 @@ class PurchaseOrderRepository extends BaseModel {
     return 'PO-' + String(max + 1).padStart(6, '0');
   }
 
-  _normalizeLines(rows) {
+  _normalizeLines(rows, currency = 'EUR', exchangeRate = null) {
     if (!Array.isArray(rows) || rows.length === 0) return { error: 'Add at least one line' };
     if (rows.length > 500) return { error: 'At most 500 lines per order' };
     const lines = [];
@@ -64,6 +64,16 @@ class PurchaseOrderRepository extends BaseModel {
         qty_received: 0,
         unit_cost: unitCost,
         line_total: Math.round(qty * unitCost * 100) / 100,
+        supplier_reference: String(row.supplier_reference || row.reference || '').trim().slice(0, 80),
+        color: String(row.color || '').trim().slice(0, 60),
+        color_hex: /^#[0-9a-f]{6}$/i.test(String(row.color_hex || '')) ? String(row.color_hex) : '',
+        size: String(row.size || '').trim().slice(0, 40),
+        set_reference: String(row.set_reference || row.group_key || '').trim().slice(0, 100),
+        brand: String(row.brand || '').trim().slice(0, 100),
+        component_type: String(row.component_type || '').trim().slice(0, 40),
+        unit_cost_currency: String(row.unit_cost_currency || currency || 'EUR').toUpperCase().slice(0, 8),
+        exchange_rate: Number.isFinite(Number(row.exchange_rate || exchangeRate)) ? Number(row.exchange_rate || exchangeRate) : null,
+        extra_cost_dzd: Number.isFinite(Number(row.extra_cost_dzd)) ? Number(row.extra_cost_dzd) : 0,
       });
     }
     if (!lines.length) return { error: 'No valid lines - each needs an item and a quantity' };
@@ -100,7 +110,7 @@ class PurchaseOrderRepository extends BaseModel {
           : null;
 
       const status = data.status === 'ordered' ? 'ordered' : 'draft';
-      const parsed = this._normalizeLines(data.items);
+      const parsed = this._normalizeLines(data.items, data.currency, data.exchange_rate);
       if (parsed.error) return { status: false, data: null, message: parsed.error };
       const additionalCosts = this._normalizeAdditionalCosts(data.additional_costs);
 
@@ -124,6 +134,9 @@ class PurchaseOrderRepository extends BaseModel {
           .slice(0, 500),
         items: parsed.lines,
         additional_costs: additionalCosts,
+        documents: Array.isArray(data.documents) ? data.documents.slice(0, 30) : [],
+        currency: String(data.currency || 'EUR').toUpperCase().slice(0, 8),
+        exchange_rate: Number.isFinite(Number(data.exchange_rate)) && Number(data.exchange_rate) > 0 ? Number(data.exchange_rate) : null,
         total,
         additional_total: additionalTotal,
         grand_total: Math.round((total + additionalTotal) * 100) / 100,
@@ -153,6 +166,7 @@ class PurchaseOrderRepository extends BaseModel {
           ...l,
           qty_received: receivedByItem.get(String(l.item_id)) || 0,
         }));
+        doc.documents = Array.isArray(existing.documents) ? existing.documents : [];
         await collection.updateOne({ _id: existing._id }, { $set: doc });
         return {
           status: true,
@@ -211,6 +225,9 @@ class PurchaseOrderRepository extends BaseModel {
         ordered_qty: (po.items || []).reduce((s, l) => s + (Number(l.qty_ordered) || 0), 0),
         received_qty: (po.items || []).reduce((s, l) => s + (Number(l.qty_received) || 0), 0),
         grand_total: po.grand_total || 0,
+        currency: po.currency || 'EUR',
+        document_count: Array.isArray(po.documents) ? po.documents.length : 0,
+        expected_date: po.expected_date || null,
       }));
       return {
         status: true,
@@ -300,6 +317,55 @@ class PurchaseOrderRepository extends BaseModel {
       return { status: false, data: null, message: 'Unknown action' };
     } catch (error) {
       console.error('Error in PurchaseOrderRepository.transition:', error);
+      return { status: false, data: null, message: error.message };
+    }
+  }
+
+
+  /* Attach supplier paperwork to its order without creating a receipt or moving stock. */
+  async attachDocument(id, payload = {}, context = {}) {
+    try {
+      const wall = this._wall(context);
+      if (!wall) return { status: false, data: null, message: 'Branch ID not found' };
+      if (!ObjectId.isValid(String(id))) return { status: false, data: null, message: 'Invalid purchase order id' };
+      const type = String(payload.document_type || '').trim();
+      if (!['delivery_note', 'invoice'].includes(type)) return { status: false, data: null, message: 'Only delivery notes and invoices can be linked to a purchase order' };
+      const reference = String(payload.reference || '').trim().slice(0, 120);
+      const sha256 = String(payload.sha256 || '').trim().slice(0, 64);
+      if (!reference && !sha256) return { status: false, data: null, message: 'Document reference or fingerprint is required' };
+      const collection = await this.getCollection(this.collectionName);
+      const po = await collection.findOne({ _id: new ObjectId(String(id)), ...wall });
+      if (!po) return { status: false, data: null, message: 'Purchase order not found' };
+      const documents = Array.isArray(po.documents) ? po.documents : [];
+      const duplicate = documents.find(doc =>
+        (sha256 && doc.sha256 === sha256) ||
+        (reference && String(doc.reference || '').toLocaleLowerCase('fr') === reference.toLocaleLowerCase('fr') && doc.document_type === type)
+      );
+      if (duplicate) return { status: false, data: { duplicate: true, document: duplicate }, message: 'This supplier document is already linked to this order' };
+      const lines = (Array.isArray(payload.lines) ? payload.lines : []).slice(0, 500).map(line => ({
+        supplier_reference: String(line.reference || '').trim().slice(0, 80),
+        description: String(line.description || '').trim().slice(0, 300),
+        color: String(line.color || '').trim().slice(0, 60),
+        size: String(line.size || '').trim().slice(0, 40),
+        quantity: Number.isFinite(Number(line.quantity)) && Number(line.quantity) > 0 ? Number(line.quantity) : null,
+        unit_price: Number.isFinite(Number(line.unit_price)) && Number(line.unit_price) >= 0 ? Number(line.unit_price) : null,
+        line_total: Number.isFinite(Number(line.line_total)) && Number(line.line_total) >= 0 ? Number(line.line_total) : null,
+        item_id: line.item_id && ObjectId.isValid(String(line.item_id)) ? new ObjectId(String(line.item_id)) : null,
+      }));
+      const document = {
+        document_type: type, reference, document_date: String(payload.document_date || '').slice(0, 40),
+        currency: String(payload.currency || '').slice(0, 8),
+        declared_total: Number.isFinite(Number(payload.declared_total)) ? Number(payload.declared_total) : null,
+        declared_quantity: Number.isFinite(Number(payload.declared_quantity)) ? Number(payload.declared_quantity) : null,
+        sha256, source_mime_type: String(payload.source_mime_type || '').slice(0, 80),
+        raw_text: String(payload.raw_text || '').slice(0, 30000), lines,
+        linked_at: new Date(), linked_by: context.userName || '',
+      };
+      documents.push(document);
+      await collection.updateOne({ _id: po._id, ...wall }, { $set: { documents, updated_date: new Date(), updated_by: context.userName || '' } });
+      return { status: true, data: { id: String(po._id), document_count: documents.length, document }, message: 'Supplier document linked to purchase order; stock unchanged' };
+    } catch (error) {
+      console.error('Error in PurchaseOrderRepository.attachDocument:', error);
       return { status: false, data: null, message: error.message };
     }
   }

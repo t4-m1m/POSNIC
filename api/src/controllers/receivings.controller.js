@@ -199,7 +199,17 @@ class ReceivingsController extends BaseController {
         },
         {}
       );
-      if (result.status === true) return this.success(res, result.data, result.message);
+      if (result.status === true) {
+        const receipt = await Receiving.findById(req.params.id).select('source_po_id branch_id').lean().catch(() => null);
+        if (receipt?.source_po_id) {
+          const { syncPoFromReceivings } = require('../services/po-receive-bridge');
+          await syncPoFromReceivings(receipt.source_po_id, {
+            branchId: req.tenantContext?.branchId || BaseModel.currentBranch,
+            licenseId: req.tenantContext?.licenseId || BaseModel.license,
+          }).catch(() => {});
+        }
+        return this.success(res, result.data, result.message);
+      }
       return this.error(res, result.message || 'Could not receive', 400);
     } catch (error) {
       console.error('Error in receive:', error);

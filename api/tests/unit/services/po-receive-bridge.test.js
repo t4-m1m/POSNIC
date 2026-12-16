@@ -26,7 +26,7 @@ const BaseModel = require('../../../src/models/base.model');
 const { syncPoFromReceivings } = require('../../../src/services/po-receive-bridge');
 
 describe('syncPoFromReceivings', () => {
-  test('a fully received order closes, counted through item_id/item_quantity', async () => {
+  test('a fully received order closes, counted through qty_received', async () => {
     const branchId = new ObjectId();
     const licenseId = new ObjectId();
     const poId = new ObjectId();
@@ -55,10 +55,11 @@ describe('syncPoFromReceivings', () => {
       find: () => ({
         toArray: async () => [
           {
+            receiving_status: 'Received',
             items: [
               /* the shapes receivingInsertUpdate actually writes */
-              { item_id: String(itemA), item_quantity: 4 },
-              { item_id: String(itemB), item_quantity: 5 },
+              { item_id: String(itemA), item_quantity: 4, qty_received: 4 },
+              { item_id: String(itemB), item_quantity: 5, qty_received: 5 },
             ],
           },
         ],
@@ -76,7 +77,20 @@ describe('syncPoFromReceivings', () => {
     expect(set.items.map((i) => i.qty_received)).toEqual([4, 5]);
   });
 
-  test('a partial delivery moves to partial, never negative, never reopened', async () => {
+
+  test('an Open receiving never counts ordered quantities as physically received', async () => {
+    const branchId = new ObjectId(), poId = new ObjectId(), itemId = new ObjectId();
+    const po = { _id: poId, branch_id: branchId, status: 'ordered', items: [{ item_id: itemId, qty_ordered: 8 }] };
+    let updated;
+    BaseModel.__collections.purchase_orders = { findOne: async () => po, updateOne: async (f,u) => { updated=u; return {modifiedCount:1}; } };
+    BaseModel.__collections.receivings = { find: () => ({ toArray: async () => [{ receiving_status: 'Open', items: [{ item_id: String(itemId), item_quantity: 8 }] }] }) };
+    const result = await syncPoFromReceivings(String(poId), { branchId: String(branchId) });
+    expect(result.status).toBe(true);
+    expect(updated.$set.items[0].qty_received).toBe(0);
+    expect(updated.$set.status).toBe('ordered');
+  });
+
+    test('a partial delivery moves to partial, never negative, never reopened', async () => {
     const branchId = new ObjectId();
     const poId = new ObjectId();
     const itemA = new ObjectId();
@@ -96,7 +110,7 @@ describe('syncPoFromReceivings', () => {
     };
     BaseModel.__collections.receivings = {
       find: () => ({
-        toArray: async () => [{ items: [{ item_id: String(itemA), item_quantity: 3 }] }],
+        toArray: async () => [{ receiving_status: 'Partial', items: [{ item_id: String(itemA), item_quantity: 10, qty_received: 3 }] }],
       }),
     };
     const r = await syncPoFromReceivings(String(poId), { branchId: String(branchId) });
