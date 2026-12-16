@@ -5,7 +5,7 @@ import{normalizeCashierVariantFamily,makeCashierVariantLine,resolveCashierColorR
 import{api,get,post,put,patch,persistAdminRecord}from'./api.js?v=admin-record-crud-independent-20261210c';
 import{installAdminRecordCrudController}from'./admin-record-crud-controller.js?v=independent-submit-20261210c';
 import{state,basket,money,total,subtotal}from'./store.js';
-import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=supplier-intelligence-20261214';
+import{modules,current,isAdminRole,allowedTabsFor,canAccessRoute}from'./router.js?v=achats-arrivals-rebuild-20261216';
 import{installKeyboard}from'./keyboard.js';
 import{renderHR,handleHRAction,handleHRSubmit,cleanupHRState,closeHRWorkerEditor}from'./hr.js?v=hr-admin-record-crud-20261210a';
 import{toast}from'./toast.js';
@@ -2309,7 +2309,7 @@ document.addEventListener('change',async event=>{
  if(event.target?.id!=='purchase-document-file')return;
  const files=[...(event.target.files||[])];if(!files.length)return;
  if(files.length>12){toast('Maximum 12 documents par arrivée.','error');event.target.value='';return;}
- if(files.some(file=>file.size>20*1024*1024)){toast('Chaque document doit faire 20 Mo maximum.','error');event.target.value='';return;}
+ if(files.some(file=>file.size>20*1024*1024)||files.reduce((sum,file)=>sum+file.size,0)>20*1024*1024){toast('Limite totale de 20 Mo par arrivée (12 documents maximum).','error');event.target.value='';return;}
  if(files.some(file=>!/^(application\/pdf|image\/(jpeg|png|webp))$/i.test(file.type))){toast('Formats acceptés : PDF, JPG, PNG ou WebP.','error');event.target.value='';return;}
  const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve({name:file.name,document_data_url:String(reader.result||'')});reader.onerror=()=>reject(new Error('Lecture impossible : '+file.name));reader.readAsDataURL(file);});
  try{
