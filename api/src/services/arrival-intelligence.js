@@ -63,6 +63,22 @@ function lineKey(line) {
   const size = normalizeText(line.size);
   return [ref || desc, colour, size].join('|');
 }
+function inferGarmentType(value) {
+  const text = normalizeText(value);
+  const rules = [
+    ['DRESS', /\\b(dress|robe|vestido|elbise)\\b|连衣裙|裙子/],
+    ['SKIRT', /\\b(skirt|jupe|falda|etek)\\b|半身裙/],
+    ['PANTS', /\\b(pants|trousers|pantalon|jean|jeans|legging)\\b|长裤/],
+    ['TOP', /\\b(top|shirt|chemise|blouse|t shirt|tee)\\b|上衣|衬衫/],
+    ['JACKET', /\\b(jacket|veste|blazer|coat|manteau)\\b|外套/],
+    ['SWEATER', /\\b(sweater|jumper|pull|cardigan|knitwear)\\b|毛衣/],
+    ['SET', /\\b(set|ensemble|two piece|two pieces|co ord)\\b|套装/],
+    ['BAG', /\\b(bag|handbag|sac|purse)\\b|包/],
+    ['SHOES', /\\b(shoes|sneakers|boots|sandals|chaussures)\\b|鞋/],
+  ];
+  const found = rules.find(([, pattern]) => pattern.test(text));
+  return found ? found[0] : '';
+}
 function validateLine(line) {
   const flags = [];
   if (!line.reference && !line.description) flags.push('missing_identity');
@@ -128,9 +144,9 @@ function buildArrivalBatch({ documents = [], extractedLines = [], catalogue = []
   const reconciled = reconcileDocuments(safeDocs, normalized);
   const articles = reconciled.map(group => {
     const identity = group.identity;
-    const brand = typeof brandResolver === 'function' ? brandResolver(identity.brand) : null;
+    const inferredType = identity.garment_type || inferGarmentType(identity.description);\n    const brand = typeof brandResolver === 'function' ? brandResolver(identity.brand || identity.description) : null;
     const brandCode = clean(brand?.abbreviation || brand?.code || identity.brand, 24).toUpperCase();
-    const typeCode = clean(naming.typeAbbreviations?.[identity.garment_type] || identity.garment_type, 32).toUpperCase();
+    const typeCode = clean(naming.typeAbbreviations?.[inferredType] || inferredType, 32).toUpperCase();
     const date = safeDocs.find(doc => doc.date)?.date || '';
     const monthYear = date ? (() => {
       const m = date.match(/^(\d{4})[-/](\d{1,2})/);
@@ -197,4 +213,4 @@ function buildArrivalBatch({ documents = [], extractedLines = [], catalogue = []
     },
   };
 }
-module.exports = { parseAmount, normalizeText, normalizeLine, validateLine, reconcileDocuments, buildArrivalBatch };
+module.exports = { parseAmount, normalizeText, normalizeLine, inferGarmentType, validateLine, reconcileDocuments, buildArrivalBatch };
