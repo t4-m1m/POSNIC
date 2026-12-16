@@ -78,7 +78,19 @@ function validateLine(line) {
 }
 function reconcileDocuments(documents = [], lines = []) {
   const byKey = new Map();
-  for (const line of lines) { const key = lineKey(line); if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(line); }
+  const documentMap = new Map((Array.isArray(documents) ? documents : []).map(doc => [clean(doc.id, 100), doc]));
+  for (const input of lines) {
+    const document = documentMap.get(clean(input.source_document_id || '', 100)) || {};
+    const line = input.source_document_type && input.source_document_type !== 'unknown'
+      ? input
+      : normalizeLine(input, document);
+    if (!line.source_document_type || line.source_document_type === 'unknown') {
+      line.source_document_type = DOCUMENT_TYPES.has(document.type) ? document.type : 'unknown';
+    }
+    const key = lineKey(line);
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(line);
+  }
   const reconciled = [];
   for (const [key, rows] of byKey) {
     const byType = type => rows.filter(row => row.source_document_type === type);
