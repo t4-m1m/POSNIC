@@ -42,7 +42,7 @@ function normalizeLine(line = {}, document = {}) {
     source_line: clean(line.source_line || line.raw_text || line.description || '', 500),
     reference: clean(line.reference || line.sku || line.model_reference || '', 80),
     description: clean(line.description || line.name || '', 240),
-    garment_type: clean(line.garment_type || line.article_type || '', 80),
+    garment_type: clean(line.garment_type || line.article_type || inferGarmentType(line.description || line.name || ''), 80),
     brand: clean(line.brand || document.brand || '', 100),
     color_original: colorOriginal,
     color: clean(line.color_normalized || line.normalized_color || line.color || '', 80),
@@ -85,7 +85,7 @@ function validateLine(line) {
   if (!line.garment_type) flags.push('garment_type_needs_review');
   if (!line.brand) flags.push('brand_needs_review');
   if (!(line.quantity > 0)) flags.push('quantity_missing_or_invalid');
-  if (!(line.unit_price >= 0)) flags.push('unit_price_missing_or_invalid');
+  if (!Number.isFinite(line.unit_price) || line.unit_price < 0) flags.push('unit_price_missing_or_invalid');
   if (!line.currency) flags.push('currency_missing');
   if (!line.color_original && !line.color) flags.push('colour_missing');
   if (line.quantity > 0 && line.unit_price >= 0 && line.line_total !== null &&
@@ -165,7 +165,7 @@ function buildArrivalBatch({ documents = [], extractedLines = [], catalogue = []
     const match = candidates[0] || null;
     const received = group.confirmed_received_quantity;
     const unitPrice = group.unit_price_eur;
-    const flags = [...new Set([...group.rows.flatMap(row => row.flags), ...group.discrepancies])];
+    const flags = [...new Set([...group.rows.flatMap(row => row.flags.filter(flag => !(flag === 'brand_needs_review' && brand) && !(flag === 'garment_type_needs_review' && inferredType))), ...group.discrepancies])];
     if (!monthYear) flags.push('arrival_date_needs_review');
     if (!brandCode) flags.push('brand_abbreviation_needs_review');
     if (!typeCode) flags.push('garment_type_needs_review');
