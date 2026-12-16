@@ -110,15 +110,40 @@ function auditInvoice(lines, declaredTotal) {
     invoice_math_ok:computed!==null&&declared!==null&&Math.abs(computed-declared)<=0.02&&rows.every(x=>x.math_ok),
     review_required:computed===null||declared===null||Math.abs((computed??0)-(declared??0))>0.02||rows.some(x=>x.review_required) };
 }
+function parseInvoiceDate(value) {
+  const raw=String(value||'').trim();
+  let m=raw.match(/^(\\d{1,2})[/. -](\\d{1,2})[/. -](\\d{4})$/);
+  if(m)return new Date(Date.UTC(Number(m[3]),Number(m[2])-1,Number(m[1])));
+  m=raw.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/);
+  if(m)return new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));
+  const d=new Date(raw);return Number.isFinite(d.getTime())?d:null;
+}
 function buildPosName({ type, brandAbbreviation, date, reference, overrideDate }) {
-  const d=new Date(overrideDate||date||'');
-  if (!Number.isFinite(d.getTime())) return '';
+  const d=parseInvoiceDate(overrideDate||date);
+  if (!d || !Number.isNaN(d.getTime())===false) return '';
   const mm=String(d.getUTCMonth()+1).padStart(2,'0'), yy=String(d.getUTCFullYear()).slice(-2);
   const brand=String(brandAbbreviation||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);
   const ref=String(reference||'').toUpperCase().replace(/[^A-Z0-9._-]/g,'').replace(/[-_.]{2,}/g,'-');
   return brand&&ref ? normalizeType(type)+' '+brand+'-'+mm+'-'+yy+'/'+ref : '';
 }
-async function resolveApiKey({ db, branchId } = {}) {\n  const envKey=String(process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();\n  if(envKey)return envKey;\n  if(!db?.collection||!branchId)return '';\n  try {\n    const {ObjectId}=require('mongodb');\n    const id=ObjectId.isValid(String(branchId))?new ObjectId(String(branchId)):branchId;\n    const row=await db.collection('copilot_settings').findOne({branch_id:id});\n    const cfg=row?.settings||{};\n    if(cfg.provider!=='gemini'||!cfg.apiKeyEncrypted)return '';\n    const crypto=require('crypto'),packed=Buffer.from(String(cfg.apiKeyEncrypted),'base64');\n    const iv=packed.subarray(0,12),tag=packed.subarray(12,28),ciphertext=packed.subarray(28);\n    const key=crypto.createHash('sha256').update(process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key').digest();\n    const decipher=crypto.createDecipheriv('aes-256-gcm',key,iv);decipher.setAuthTag(tag);\n    return Buffer.concat([decipher.update(ciphertext),decipher.final()]).toString();\n  } catch (_) { return ''; }\n}\nasync function extractDocument(dataUrl, options = {}) {
+async function resolveApiKey({ db, branchId } = {}) {
+  const envKey=String(process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
+  if(envKey)return envKey;
+  if(!db?.collection||!branchId)return '';
+  try {
+    const {ObjectId}=require('mongodb');
+    const id=ObjectId.isValid(String(branchId))?new ObjectId(String(branchId)):branchId;
+    const row=await db.collection('copilot_settings').findOne({branch_id:id});
+    const cfg=row?.settings||{};
+    if(cfg.provider!=='gemini'||!cfg.apiKeyEncrypted)return '';
+    const crypto=require('crypto'),packed=Buffer.from(String(cfg.apiKeyEncrypted),'base64');
+    const iv=packed.subarray(0,12),tag=packed.subarray(12,28),ciphertext=packed.subarray(28);
+    const key=crypto.createHash('sha256').update(process.env.JWT_SECRET||process.env.ENCRYPTION_KEY||'samarina-pos-local-copilot-key').digest();
+    const decipher=crypto.createDecipheriv('aes-256-gcm',key,iv);decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext),decipher.final()]).toString();
+  } catch (_) { return ''; }
+}
+async function extractDocument(dataUrl, options = {}) {
   const apiKey=String(options.apiKey||process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY||'').trim();
   if (!apiKey) return null;
   const prepared=await prepareDocument(dataUrl, options.sharp);
