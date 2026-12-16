@@ -956,7 +956,7 @@ function arrivalBatchReviewHtml(batch){
  state.purchaseDocumentRecognition=doc;
  const review=purchaseDocumentReviewHtml(doc,state.purchaseDocumentProducts||[]);
  const warnings=Array.isArray(batch?.recognition_warnings)?batch.recognition_warnings:[];
- const warningHtml=warnings.length?'<div class="purchase-ai-warning" role="status"><b>Gemini n’a pas pu analyser le document · OCR local utilisé</b>'+warnings.map(w=>'<p>'+esc(w.file_name||'Configuration Gemini')+' : '+esc(w.message||'Erreur inconnue')+'</p>').join('')+'</div>':'';
+ const warningHtml=warnings.length?'<div class="purchase-ai-warning" role="status" style="margin:0 0 12px;padding:10px 12px;border:1px solid #FCD34D;border-radius:8px;background:#FFFBEB;color:#92400E;font-size:12px;line-height:1.45;overflow-wrap:anywhere"><b>Gemini n’a pas pu analyser le document · OCR local utilisé</b>'+warnings.map(w=>'<p style="margin:5px 0 0">'+esc(w.file_name||'Configuration Gemini')+' : '+esc(w.message||'Erreur inconnue')+'</p>').join('')+'</div>':'';
  return warningHtml+'<div class="purchase-zero-review-head"><div><span class="purchase-eyebrow">ARRIVÉE ANALYSÉE · À CONTRÔLER</span><h3>'+articles.length+' modèle(s) · '+lines.length+' variante(s)</h3><p>'+documents.length+' document(s) · '+Number(batch.summary?.extracted_line_count||0)+' lignes sources · aucun stock modifié</p></div><div class="purchase-zero-review-total"><small>Exceptions à vérifier</small><strong>'+Number(batch.summary?.needs_review_count||0)+'</strong><small>article(s)</small></div></div>'+review;
 }
 
