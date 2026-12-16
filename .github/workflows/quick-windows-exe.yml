@@ -94,6 +94,10 @@ jobs:
         working-directory: api
         run: npm test -- --runInBand tests/unit/services/purchase-document-recognition.test.js tests/unit/services/arrival-intelligence.test.js tests/unit/services/local-document-understanding.test.js tests/unit/repositories/purchase-order.repository.test.js tests/unit/services/po-receive-bridge.test.js
 
+      - name: Run Gemini credential, live-model fallback and connection regression tests
+        working-directory: api
+        run: npm test -- --runInBand tests/unit/controllers/copilot.controller.test.js
+
       - name: Run resource-specific admin record persistence regression tests
         working-directory: api
         run: npm test -- --runInBand tests/unit/routes/users.routes.test.js tests/unit/routes/admin-record-crud.routes.test.js tests/unit/services/admin-record-crud.service.test.js -t "resource-specific|admin record CRUD|isolated admin record persistence|legacy user routes"
