@@ -517,11 +517,11 @@ function setupHardwareIPC(hardwareManager, kotManager, billManager) {
       if (typeof html !== 'string' || !html.trim() || Buffer.byteLength(html, 'utf8') > 4 * 1024 * 1024)
         return { success: false, error: 'Rapport PDF invalide ou trop volumineux.' };
       const safeHtml = html
-        .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, '')
-        .replace(/\\s+on[a-z]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/gi, '')
-        .replace(/(?:src|href)\\s*=\\s*(['"])\\s*(?:https?:|javascript:|file:)[\\s\\S]*?\\1/gi, '');
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+        .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/(?:src|href)\s*=\s*(['"])\s*(?:https?:|javascript:|file:)[\s\S]*?\1/gi, '');
       const fileName = String(suggestedName || 'SamarinaPOS-Rapport-Cloture')
-        .replace(/[\\\\/:*?"<>|\\x00-\\x1f]/g, '-').slice(0, 100) || 'SamarinaPOS-Rapport-Cloture';
+        .replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').slice(0, 100) || 'SamarinaPOS-Rapport-Cloture';
       win = new BrowserWindow({ show: false, width: 1000, height: 1400,
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
