@@ -1,5 +1,5 @@
 'use strict';
-require('../../arrival-intelligence.test');
+const { reconcileDocuments, buildArrivalBatch } = require('../../../src/services/arrival-intelligence');
 
 test('matches the same colour when one document uses Chinese and another French', () => {
   const result = reconcileDocuments([
