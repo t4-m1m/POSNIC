@@ -425,50 +425,6 @@ async function recognizeScannedPdfLocally(bytes) {
 }
 async function recognizeDocument(dataUrl, options = {}) {
   const { bytes, mimeType } = decodeDocument(dataUrl);
-  if (options.geminiApiKey) {
-    const vision = await localDocumentUnderstanding.extractDocumentWithGemini({
-      bytes, mimeType, apiKey: options.geminiApiKey,
-      knownBrands: options.knownBrands || [], knownReferences: options.knownReferences || [],
-      model: options.geminiModel || process.env.SAMARINA_ARRIVAL_GEMINI_MODEL || 'gemini-3.8-flash',
-    });
-    if (vision) {
-      const currency = String(vision.currency || '').toUpperCase();
-      const lines = vision.lines.map(line => {
-        const color = normalizeColor(line.color_normalized || line.color_original || '');
-        return {
-          reference: line.reference || '', description: line.description || '',
-          garment_type: line.garment_type || '', brand: line.brand || '',
-          color: color?.name || line.color_normalized || '', color_hex: color?.hex || '',
-          color_source: line.color_original || '', color_original: line.color_original || '',
-          size: line.size || '', quantity: line.quantity, quantity_evidence: line.quantity_evidence || '',
-          unit_price: line.unit_price, unit_price_evidence: line.unit_price_evidence || '',
-          line_total: line.line_total, line_total_evidence: line.line_total_evidence || '', currency: line.currency || currency,
-          confidence: line.confidence, source_page: line.source_page,
-          source_line: line.evidence_quote || '', raw_text: line.evidence_quote || '',
-          evidence: { quote: line.evidence_quote || '', quantity: line.quantity_evidence || '', unit_price: line.unit_price_evidence || '', line_total: line.line_total_evidence || '', page: line.source_page, valid: line.evidence_valid === true },
-          matched_item_id: null, review_status: 'unmatched',
-        };
-      });
-      const reconciliation = reconcile(lines, vision.declared_total, vision.declared_quantity);
-      return {
-        document_type: vision.document_type || 'unknown',
-        supplier_name: vision.supplier_name || '',
-        document_reference: vision.document_reference || '',
-        document_date: vision.document_date || '',
-        currency, declared_total: vision.declared_total, declared_quantity: vision.declared_quantity,
-        lines, reconciliation, raw_text: '',
-        source_mime_type: mimeType, review_required: true, stock_updated: false,
-        recognition_provider: vision.provider, local_ai_used: false, gemini_vision_used: true,
-        pages_processed: Math.max(1, ...lines.map(line => Number(line.source_page) || 1)),
-        ocr_languages: ['Chinese simplified', 'Chinese traditional', 'French', 'Spanish', 'Turkish', 'Arabic', 'English'],
-        ocr_lines: [],
-        message: lines.length
-          ? 'Analyse visuelle Gemini terminée sur le document original. Vérifiez les lignes, preuves et écarts avant réception.'
-          : 'Gemini a lu le document mais n’a identifié aucune ligne article fiable. Aucun champ inventé et aucun stock modifié.',
-      };
-    }
-    throw new Error('Gemini n’a renvoyé aucune extraction structurée. Aucun repli silencieux vers une extraction OCR incomplète.');
-  }
   let rawText = '', pagesProcessed = 1, parsed, recognitionProvider = 'native-pdf-text', ocrLines = [];
   if (mimeType === 'application/pdf') {
     let parser;
