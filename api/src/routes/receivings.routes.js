@@ -36,6 +36,11 @@ async function getArrivalGeminiConfig(req) {
   const branchId = ObjectId.isValid(String(branch)) ? new ObjectId(String(branch)) : branch;
   const settingsDoc = await db.collection('copilot_settings').findOne({ branch_id: branchId });
   const settings = settingsDoc?.settings || {};
+  if (settings.provider && settings.provider !== 'gemini') {
+    const error = new Error('Dans Paramètres > Copilote IA, choisissez Gemini comme fournisseur avant de lancer les arrivages intelligents.');
+    error.status = 400;
+    throw error;
+  }
   const encrypted = String(settings.apiKeyEncrypted || '');
   if (!encrypted) {
     const error = new Error('Clé Gemini manquante. Configurez votre clé API Gemini dans Paramètres > Copilote IA, puis relancez l’analyse.');
