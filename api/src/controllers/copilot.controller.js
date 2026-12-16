@@ -55,9 +55,9 @@ async function cloudReply(cfg,question,conversation,snapshot){
   }else{
    url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model||'gemini-3.8-flash')+':generateContent?key='+encodeURIComponent(key);
    headers={'Content-Type':'application/json'};
-   body={systemInstruction:{parts:[{text:system+'\nContexte POS autorisé: '+JSON.stringify(snapshot).slice(0,14000)}]},contents:[...conversation.map(x=>({role:x.role==='assistant'?'model':'user',parts:[{text:x.content}]})),{role:'user',parts:[{text:question}]}],generationConfig:{temperature:.25,maxOutputTokens:500}};
+   body={systemInstruction:{parts:[{text:system+'\nContexte POS autorisé: '+JSON.stringify(snapshot).slice(0,14000)}]},contents:[...conversation.map(x=>({role:x.role==='assistant'?'model':'user',parts:[{text:x.content}]})),{role:'user',parts:[{text:question}]}],generationConfig:{maxOutputTokens:500}};
   }
-  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
+  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   if(!response.ok)throw Error('IA HTTP '+response.status);
   const data=await response.json();
   return cfg.provider==='gemini'?data.candidates?.[0]?.content?.parts?.[0]?.text:data.choices?.[0]?.message?.content;
@@ -100,7 +100,7 @@ exports.test=async(req,res)=>{
    stage='test de génération Gemini';
    const response=await fetch(base+'/models/'+encodeURIComponent(normalized)+':generateContent?key='+encodeURIComponent(apiKey),{
     method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
-    body:JSON.stringify({contents:[{parts:[{text:'Réponds uniquement OK.'}]}],generationConfig:{maxOutputTokens:8,temperature:0}}),
+    body:JSON.stringify({contents:[{parts:[{text:'Réponds uniquement OK.'}]}],generationConfig:{maxOutputTokens:8}}),
     signal:AbortSignal.timeout(18000)
    });
    const data=await response.json().catch(()=>({}));

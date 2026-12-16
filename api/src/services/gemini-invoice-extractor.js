@@ -180,7 +180,7 @@ async function extractDocument(dataUrl, options = {}) {
   const response=await ai.models.generateContent({
     model: options.model||MODEL,
     contents:[{role:'user',parts}],
-    config:{responseMimeType:'application/json',responseSchema:DOCUMENT_SCHEMA,temperature:0}
+    config:{responseMimeType:'application/json',responseSchema:DOCUMENT_SCHEMA}
   });
   const raw=response.text || response.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
   const parsed=JSON.parse(String(raw||'{}'));

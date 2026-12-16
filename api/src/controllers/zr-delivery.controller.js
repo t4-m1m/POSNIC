@@ -120,6 +120,11 @@ exports.cancel = async (req, res) => {
     const deliveries = req.db.collection('zr_deliveries');
     const row = await deliveries.findOne({ tracking_number: tracking, ...sc });
     if (!row) return res.status(404).json({ type: 'error', message: 'Delivery not found.' });
+    const remoteConfirmed = req.body?.remoteCancelled === true;
+    const remoteParcelId = String(req.body?.parcelId || '').trim();
+    if (!remoteConfirmed || !remoteParcelId || (row.parcel_id && String(row.parcel_id) !== remoteParcelId)) {
+      return res.status(409).json({ type: 'error', message: 'Annulation distante ZR Express non confirmée. Le statut local reste inchangé.' });
+    }
     if (row.status === 'ANNULEE') {
       return res.json({ type: 'success', data: { tracking_number: tracking, status: 'ANNULEE' } });
     }
@@ -131,7 +136,7 @@ exports.cancel = async (req, res) => {
     const now = new Date();
     const updated = await deliveries.findOneAndUpdate(
       { _id: row._id, status: { $ne: 'ANNULEE' }, ...sc },
-      { $set: { status: 'ANNULEE', cancelled_at: now, updated_at: now } },
+      { $set: { status: 'ANNULEE', parcel_id: row.parcel_id || remoteParcelId, cancelled_at: now, updated_at: now } },
       { returnDocument: 'after' }
     );
     const doc = updated && updated.value !== undefined ? updated.value : updated;

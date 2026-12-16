@@ -168,7 +168,7 @@ const PROVIDERS = {
       { text: prompt },
     ];
 
-    const name = model || 'gemini-2.0-flash';
+    const name = model || 'gemini-3.8-flash';
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         name
