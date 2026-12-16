@@ -24,6 +24,44 @@ const bindController = (handler) => {
 // Apply authentication middleware to all routes
 router.use(protect);
 
+async function getArrivalGeminiConfig(req) {
+  const db = req.db || await require('../models/base.model').getDb();
+  const branch = req.tenantContext?.branchId || req.user?.branch_id || req.session?.branch_id;
+  if (!branch) {
+    const error = new Error('Boutique non résolue pour la configuration Gemini.');
+    error.status = 400;
+    throw error;
+  }
+  const { ObjectId } = require('mongodb');
+  const branchId = ObjectId.isValid(String(branch)) ? new ObjectId(String(branch)) : branch;
+  const settingsDoc = await db.collection('copilot_settings').findOne({ branch_id: branchId });
+  const settings = settingsDoc?.settings || {};
+  const encrypted = String(settings.apiKeyEncrypted || '');
+  if (!encrypted) {
+    const error = new Error('Clé Gemini manquante. Configurez votre clé API Gemini dans Paramètres > Copilote IA, puis relancez l’analyse.');
+    error.status = 400;
+    throw error;
+  }
+  try {
+    const crypto = require('crypto');
+    const payload = Buffer.from(encrypted, 'base64');
+    if (payload.length < 29) throw new Error('invalid encrypted key');
+    const iv = payload.subarray(0, 12);
+    const tag = payload.subarray(12, 28);
+    const ciphertext = payload.subarray(28);
+    const secret = process.env.JWT_SECRET || process.env.ENCRYPTION_KEY || 'samarina-pos-local-copilot-key';
+    const key = crypto.createHash('sha256').update(secret).digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const apiKey = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8').trim();
+    if (!apiKey) throw new Error('empty key');
+    return { apiKey, model: process.env.SAMARINA_ARRIVAL_GEMINI_MODEL || 'gemini-3.8-flash' };
+  } catch (_) {
+    const error = new Error('La clé Gemini enregistrée ne peut pas être déchiffrée. Réenregistrez-la dans Paramètres > Copilote IA.');
+    error.status = 400;
+    throw error;
+  }
+}
 
 // Multi-document arrival analysis. This is intentionally read-only: it prepares
 // evidence-backed article suggestions and never creates catalogue records or stock.
@@ -42,12 +80,13 @@ router.post('/recognize-arrival', async (req, res) => {
     }
     const recognition = require('../services/purchase-document-recognition');
     const intelligence = require('../services/arrival-intelligence');
+    const geminiConfig = await getArrivalGeminiConfig(req);
     const documents = [];
     const extractedLines = [];
     for (let index = 0; index < uploads.length; index += 1) {
       const upload = uploads[index] || {};
       const id = 'document-' + (index + 1);
-      const result = await recognition.recognizeDocument(upload.document_data_url);
+      const result = await recognition.recognizeDocument(upload.document_data_url, geminiConfig);
       const type = result.document_type || 'unknown';
       documents.push({
         id, type, supplier: result.supplier_name, reference: result.document_reference,
