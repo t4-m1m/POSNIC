@@ -57,7 +57,9 @@ test('Gemini receives the original image bytes and returns evidence-backed artic
         lines: [{
           reference: '214', description: 'DRESS MQN-214', garment_type: 'DRESS',
           brand: 'MQN', color_original: '黑色', color_normalized: 'Noir', size: 'M',
-          quantity: 10, unit_price: 8.5, line_total: 85, currency: 'EUR',
+          quantity: 10, quantity_evidence: '10 PCS',
+          unit_price: 8.5, unit_price_evidence: '8.50 EUR',
+          line_total: 85, line_total_evidence: '85.00 EUR', currency: 'EUR',
           confidence: 98, source_page: 1,
           evidence_quote: 'DRESS MQN-214 黑色 M 10 PCS 8.50 EUR 85.00',
         }],
