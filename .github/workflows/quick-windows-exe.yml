@@ -92,7 +92,7 @@ jobs:
 
       - name: Run supplier purchase lifecycle, OCR and PO stock-safety regression tests
         working-directory: api
-        run: npm test -- --runInBand tests/unit/services/purchase-document-recognition.test.js tests/unit/repositories/purchase-order.repository.test.js tests/unit/services/po-receive-bridge.test.js
+        run: npm test -- --runInBand tests/unit/services/purchase-document-recognition.test.js tests/unit/services/arrival-intelligence.test.js tests/unit/services/local-document-understanding.test.js tests/unit/repositories/purchase-order.repository.test.js tests/unit/services/po-receive-bridge.test.js
 
       - name: Run resource-specific admin record persistence regression tests
         working-directory: api
