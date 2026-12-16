@@ -2,6 +2,7 @@
 const BaseModel=require('../models/base.model');
 const {ObjectId}=require('mongodb');
 const crypto=require('crypto');
+const dns=require('dns').promises;
 
 const admin=req=>{
  const roles=[req.user?.role,req.user?.usertype,req.user?.role_name,req.user?.user_type].map(x=>String(x||'').toLowerCase().replace(/[^a-z]/g,''));
@@ -65,42 +66,72 @@ async function cloudReply(cfg,question,conversation,snapshot){
 
 exports.test=async(req,res)=>{
  if(!admin(req))return res.status(403).json({type:'error',message:'Réservé à l’administrateur.'});
+ let stage='résolution de la boutique';
  try{
   const input=req.body||{};
   const sc=scope(req),db=await BaseModel.getDb();
-  const saved=(await db.collection('copilot_settings').findOne({branch_id:{$in:[sc.branch_id,String(sc.branch_id)]}}))?.settings||{};
+  stage='lecture des paramètres enregistrés';
+  const branchId=sc.branch_id;
+  const savedDoc=await db.collection('copilot_settings').findOne({branch_id:{$in:[branchId,String(branchId)]}});
+  const saved=savedDoc?.settings||{};
   const provider=String(input.provider||saved.provider||'gemini').trim().toLowerCase();
   const model=String(input.model||saved.model||'gemini-3.8-flash').trim();
+  stage='déverrouillage de la clé enregistrée';
   const apiKey=String(input.apiKey||decrypt(saved.apiKeyEncrypted)||'').trim();
-  if(!apiKey)return res.status(400).json({type:'error',message:'Aucune clé API saisie ou enregistrée pour cette boutique.'});
+  if(!apiKey)return res.status(400).json({type:'error',message:'Aucune clé API disponible. Enregistrez la clé dans Paramètres puis relancez le test.'});
+  if(provider==='gemini'||provider==='google'){
+   if(!/^AIza[0-9A-Za-z_-]{20,}$/.test(apiKey))return res.status(400).json({type:'error',message:'Format de clé Google AI Studio invalide. Collez la clé API complète, sans espaces.'});
+   stage='résolution DNS de Google';
+   await dns.lookup('generativelanguage.googleapis.com');
+   const base='https://generativelanguage.googleapis.com/v1beta';
+   stage='validation de la clé auprès de Google AI Studio';
+   const listResponse=await fetch(base+'/models?key='+encodeURIComponent(apiKey),{method:'GET',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+   const listData=await listResponse.json().catch(()=>({}));
+   if(!listResponse.ok){
+    const detail=String(listData?.error?.message||listData?.message||listResponse.statusText||'Erreur inconnue').slice(0,700);
+    return res.status(400).json({type:'error',message:'Google · validation de la clé · HTTP '+listResponse.status+' : '+detail});
+   }
+   const models=Array.isArray(listData.models)?listData.models:[];
+   const normalized=model.replace(/^models\//,'');
+   const available=models.find(item=>String(item.name||'').replace(/^models\//,'')===normalized);
+   if(!available)return res.status(400).json({type:'error',message:'Clé Google valide, mais le modèle « '+model+' » n’est pas disponible pour ce projet. Vérifiez le nom du modèle dans la liste Google AI Studio.'});
+   const methods=Array.isArray(available.supportedGenerationMethods)?available.supportedGenerationMethods:[];
+   if(methods.length&&!methods.includes('generateContent'))return res.status(400).json({type:'error',message:'Clé Google valide, mais le modèle « '+model+' » ne prend pas en charge generateContent.'});
+   stage='test de génération Gemini';
+   const response=await fetch(base+'/models/'+encodeURIComponent(normalized)+':generateContent?key='+encodeURIComponent(apiKey),{
+    method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify({contents:[{parts:[{text:'Réponds uniquement OK.'}]}],generationConfig:{maxOutputTokens:8,temperature:0}}),
+    signal:AbortSignal.timeout(18000)
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok){
+    const detail=String(data?.error?.message||data?.message||response.statusText||'Erreur inconnue').slice(0,700);
+    return res.status(400).json({type:'error',message:'Google · génération · HTTP '+response.status+' : '+detail});
+   }
+   const answer=String(data?.candidates?.[0]?.content?.parts?.map(part=>part.text||'').join('')||'').trim();
+   if(!answer)return res.status(400).json({type:'error',message:'Clé et modèle acceptés, mais Google n’a renvoyé aucun texte. Vérifiez les quotas et les restrictions du projet.'});
+   return res.json({type:'success',message:'Connexion complète réussie : paramètres boutique, clé déchiffrée, DNS Google, clé validée, modèle disponible et génération Gemini confirmée.'});
+  }
   let url,headers,body;
   if(provider==='openai'||provider==='openrouter'){
+   stage='connexion au fournisseur '+provider;
    url=provider==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
    headers={Authorization:'Bearer '+apiKey,'Content-Type':'application/json'};
    body={model:model||(provider==='openai'?'gpt-4o-mini':'openai/gpt-4o-mini'),messages:[{role:'user',content:'Réponds uniquement OK.'}],max_tokens:5};
-  }else if(provider==='gemini'||provider==='google'){
-   url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model||'gemini-3.8-flash')+':generateContent?key='+encodeURIComponent(apiKey);
-   headers={'Content-Type':'application/json'};
-   body={contents:[{parts:[{text:'Réponds uniquement OK.'}]}],generationConfig:{maxOutputTokens:8,temperature:0}};
-  }else{
-   return res.status(400).json({type:'error',message:'Fournisseur IA non pris en charge : '+provider});
-  }
-  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+  }else return res.status(400).json({type:'error',message:'Fournisseur IA non pris en charge : '+provider});
+  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(22000)});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok){
-   const detail=String(data?.error?.message||data?.message||response.statusText||'Erreur inconnue').slice(0,900);
-   const providerName=provider==='gemini'||provider==='google'?'Google Gemini':provider==='openrouter'?'OpenRouter':'OpenAI';
-   return res.status(400).json({type:'error',message:providerName+' · HTTP '+response.status+' : '+detail});
-  }
-  const answer=provider==='gemini'||provider==='google'
-   ?String(data?.candidates?.[0]?.content?.parts?.map(part=>part.text||'').join('')||'').trim()
-   :String(data?.choices?.[0]?.message?.content||'').trim();
-  if(!answer)return res.status(400).json({type:'error',message:'La clé a été acceptée, mais le fournisseur n’a retourné aucune réponse texte. Vérifiez le modèle et les limites du projet Google AI Studio.'});
-  return res.json({type:'success',message:'Connexion au fournisseur IA réussie · réponse reçue.'});
+  if(!response.ok){const detail=String(data?.error?.message||data?.message||response.statusText||'Erreur inconnue').slice(0,700);return res.status(400).json({type:'error',message:provider+' · HTTP '+response.status+' : '+detail});}
+  const answer=String(data?.choices?.[0]?.message?.content||'').trim();
+  if(!answer)return res.status(400).json({type:'error',message:'Le fournisseur a accepté la clé, mais n’a renvoyé aucune réponse texte.'});
+  return res.json({type:'success',message:'Connexion complète au fournisseur IA réussie.'});
  }catch(error){
+  const code=String(error?.cause?.code||error?.code||'');
+  const detail=String(error?.cause?.message||error?.message||'Erreur inconnue').slice(0,500);
+  const prefix='Échec pendant « '+stage+' »';
   const message=error?.name==='TimeoutError'||error?.name==='AbortError'
-   ?'Délai dépassé pendant la connexion au fournisseur IA. Vérifiez la connexion Internet du PC.'
-   :String(error?.message||'Erreur de connexion inconnue').slice(0,900);
+   ?prefix+' : délai dépassé. Le test a atteint cette étape mais le fournisseur n’a pas répondu.'
+   :prefix+(code?' · '+code:'')+' : '+detail;
   return res.status(400).json({type:'error',message});
  }
 };
