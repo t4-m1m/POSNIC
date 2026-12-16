@@ -1046,6 +1046,7 @@ const formatSaleListEntry = (saleDoc) => {
   const subtotal = Number(doc.sales_sub_total ?? doc.subtotal ?? salesTotal);
 
   const customer = doc.customer && typeof doc.customer === 'object' ? doc.customer : undefined;
+  const saleLines = [doc.items, doc.itemsale, doc.sale_items, doc.products, doc.details, doc.lines].find(Array.isArray) || [];
 
   return {
     ...(currency
@@ -1089,7 +1090,7 @@ const formatSaleListEntry = (saleDoc) => {
     items_subtotal: amount(doc.items_subtotal ?? subtotal),
     tax: amount(doc.tax ?? 0),
     discount: amount(doc.discount ?? 0),
-    number_of_items: doc.number_of_items ?? (Array.isArray(doc.items) ? doc.items.length : 0),
+    number_of_items: doc.number_of_items ?? saleLines.length,
     string_date: stringDate,
     date: saleDate,
     created_date: dateOnly(doc.created_date)
@@ -1101,8 +1102,7 @@ const formatSaleListEntry = (saleDoc) => {
     cashier_name: String(doc.cashier_name || doc.seller_name || doc.vendeur || doc.cashier?.name || doc.seller?.name || doc.cashierName || '').trim(),
     branch_name: doc.branch_name,
     // KOT-specific fields required by frontend kot.js
-    items: Array.isArray(doc.items)
-      ? doc.items.map((item) => {
+    items: saleLines.map((item) => {
           if (!item || typeof item !== 'object') return item;
           return {
             item_id: item.item_id || item.item || item.itemId || '',
@@ -1111,7 +1111,7 @@ const formatSaleListEntry = (saleDoc) => {
             ...(item.line_id ? { line_id: item.line_id } : {}),
             item_name: item.item_name || item.name || item.itemName || '',
             item_status: String(item.item_status || item.status || ''),
-            is_instant_item: String(item.item_status || item.status || '').toLowerCase() === 'instant',
+            is_instant_item: item.is_instant_item === true || item.is_quick_sale === true || /^(instant|quick|quick_sale|fast_sale|vente_rapide|vente rapide)$/i.test(String(item.item_status || item.status || item.type || '')),
             /*
              * The waiter's note and nothing else.
              *
@@ -1135,7 +1135,6 @@ const formatSaleListEntry = (saleDoc) => {
             total_amount: Number(item.total_amount || item.item_total || item.total || 0) || 0,
           };
         })
-      : [],
     person_count: doc.person_count ?? null,
     table_number: doc.table_number || null,
     table_id: doc.table_id || null,

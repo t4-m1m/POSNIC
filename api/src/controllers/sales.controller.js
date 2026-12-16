@@ -1194,11 +1194,13 @@ class SalesController extends BaseController {
       // This uses the same sales-read permission and branch/license scope as normal history.
       if (String(req.query.contains_quick_sale || '').toLowerCase() === 'true') {
         filter.$and = [...(Array.isArray(filter.$and) ? filter.$and : []), { $or: [
-          { 'items.item_status': { $in: ['instant', 'quick', 'quick_sale', 'fast_sale', 'vente_rapide', 'vente rapide'] } },
-          { 'items.status': { $in: ['instant', 'quick', 'quick_sale', 'fast_sale', 'vente_rapide', 'vente rapide'] } },
-          { 'items.type': { $in: ['instant', 'quick_sale', 'fast_sale', 'vente_rapide'] } },
-          { 'items.is_instant_item': true }, { 'items.is_quick_sale': true },
-          { 'items.item_status': { $regex: 'instant|quick|fast|rapide', $options: 'i' } },
+          ...['items', 'itemsale', 'sale_items', 'products', 'details', 'lines'].flatMap(path => [
+            { [path + '.item_status']: { $in: ['instant', 'quick', 'quick_sale', 'fast_sale', 'vente_rapide', 'vente rapide'] } },
+            { [path + '.status']: { $in: ['instant', 'quick', 'quick_sale', 'fast_sale', 'vente_rapide', 'vente rapide'] } },
+            { [path + '.type']: { $in: ['instant', 'quick_sale', 'fast_sale', 'vente_rapide'] } },
+            { [path + '.is_instant_item']: true }, { [path + '.is_quick_sale']: true },
+            { [path + '.item_status']: { $regex: 'instant|quick|fast|rapide', $options: 'i' } },
+          ]),
         ] }];
       }
 
