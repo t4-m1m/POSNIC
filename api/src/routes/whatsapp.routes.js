@@ -16,6 +16,7 @@ router.post('/reconnect', (req, res) => whatsappController.initializeConnection(
 
 router.post('/connect-pairing-code', (req, res) => whatsappController.connectPairingCode(req, res));
 router.post('/send-receipt', (req, res) => whatsappController.sendReceipt(req, res));
+router.post('/send-document', (req, res) => whatsappController.sendDocument(req, res));
 
 // Get QR code
 router.get('/getQRCode', (req, res) => whatsappController.getQRCode(req, res));
