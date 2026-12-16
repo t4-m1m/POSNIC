@@ -167,7 +167,7 @@ function matchCatalogueLines(lines = [], products = []) {
       else if (ref && entry.ids.some(id => id.startsWith(ref) || ref.startsWith(id))) { score += 68; reasons.push('Référence proche'); }
       if (color && entry.color && (entry.color === color || entry.color.includes(color) || color.includes(entry.color))) { score += 7; reasons.push('Couleur'); }
       if (size && entry.size && entry.size === size) { score += 5; reasons.push('Taille'); }
-      if (description && entry.name && (entry.name.includes(description) || description.includes(entry.name))) { score += 8; reasons.push('Désignation'); }
+      if (score < 90 && description && entry.name && (entry.name.includes(description) || description.includes(entry.name))) { score += 8; reasons.push('Désignation'); }
       if (description && entry.brand && description.includes(entry.brand)) { score += 2; reasons.push('Marque'); }
       return { id: String(entry.product._id || entry.product.id || ''), name: entry.product.name || '', score, reasons };
     }).filter(candidate => candidate.id && candidate.score > 0).sort((a,b) => b.score-a.score).slice(0,5);

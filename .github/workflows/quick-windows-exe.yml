@@ -88,6 +88,10 @@ jobs:
         working-directory: api
         run: npm install --prefer-offline --no-audit --no-fund
 
+      - name: Run supplier purchase lifecycle, OCR and PO stock-safety regression tests
+        working-directory: api
+        run: npm test -- --runInBand tests/unit/services/purchase-document-recognition.test.js tests/unit/repositories/purchase-order.repository.test.js tests/unit/services/po-receive-bridge.test.js
+
       - name: Run resource-specific admin record persistence regression tests
         working-directory: api
         run: npm test -- --runInBand tests/unit/routes/users.routes.test.js tests/unit/routes/admin-record-crud.routes.test.js tests/unit/services/admin-record-crud.service.test.js -t "resource-specific|admin record CRUD|isolated admin record persistence|legacy user routes"
