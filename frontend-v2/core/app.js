@@ -2264,7 +2264,7 @@ root.addEventListener('click',handleProductAnalysisClick,true);
 
 
 async function purchaseOrdersView(){
- const [orderResult,supplierResult,productResult]=await Promise.all([get('purchaseOrders',{limit:100,page:1}),get('suppliers',{limit:500,page:1}),get('v2/items/fast-search',{limit:500,page:1})]);
+ const [orderResult,supplierResult,productResult]=await Promise.all([get('purchaseOrders',{limit:100,page:1}),get('suppliers',{limit:100,page:1}),get('v2/items/fast-search',{limit:500,page:1})]);
  const orders=rowsOf(orderResult),suppliers=rowsOf(supplierResult),products=rowsOf(productResult);
  state.purchaseOrderProducts=products;state.purchaseOrderSuppliers=suppliers;
  const options=products.map(p=>'<option value="'+esc(p._id||p.id)+'" data-name="'+esc(p.name||'')+'" data-brand="'+esc(p.brand_name||p.brand_abbreviation||'')+'">'+esc([p.itemid||p.sku||p.barcode_id,p.name].filter(Boolean).join(' · '))+'</option>').join('');
@@ -2287,7 +2287,7 @@ async function brandPurchasingView(){
 
 /* Analyse Fournisseurs · achats, livraisons et coûts réels */
 async function supplierIntelligenceView(){
- const [response,overviewResponse]=await Promise.all([get('suppliers',{limit:200,page:1}),get('suppliers/intelligence/overview')]),rows=rowsOf(response),overview=overviewResponse?.data||overviewResponse||{},summary=overview.summary||{};
+ const [response,overviewResponse]=await Promise.all([get('suppliers',{limit:100,page:1}),get('suppliers/intelligence/overview')]),rows=rowsOf(response),overview=overviewResponse?.data||overviewResponse||{},summary=overview.summary||{};
  const term=String(state.supplierIntelSearch||'').trim().toLocaleLowerCase('fr');
  const filtered=rows.filter(x=>[x.name,x.company_name,x.phone,x.email].some(v=>String(v||'').toLocaleLowerCase('fr').includes(term)));
  const fmt=n=>money(Number(n)||0)+' DA';
@@ -2321,7 +2321,7 @@ document.addEventListener('change',async event=>{
   try{
    if(state.purchaseDocumentPreviewUrl)URL.revokeObjectURL(state.purchaseDocumentPreviewUrl);
    state.purchaseDocumentPreviewUrl=URL.createObjectURL(file);
-   const [products,suppliers]=await Promise.all([get('v2/items/fast-search',{limit:500,page:1}),get('suppliers',{limit:500,page:1})]);
+   const [products,suppliers]=await Promise.all([get('v2/items/fast-search',{limit:500,page:1}),get('suppliers',{limit:100,page:1})]);
    state.purchaseDocumentProducts=rowsOf(products);state.purchaseDocumentSuppliers=rowsOf(suppliers);
    const response=await post('receivings/recognize-document',{document_data_url:String(reader.result||'')});
    const data=response?.data||response;
