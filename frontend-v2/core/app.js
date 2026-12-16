@@ -955,7 +955,9 @@ function arrivalBatchReviewHtml(batch){
  };
  state.purchaseDocumentRecognition=doc;
  const review=purchaseDocumentReviewHtml(doc,state.purchaseDocumentProducts||[]);
- return '<div class="purchase-zero-review-head"><div><span class="purchase-eyebrow">ARRIVÉE ANALYSÉE · À CONTRÔLER</span><h3>'+articles.length+' modèle(s) · '+lines.length+' variante(s)</h3><p>'+documents.length+' document(s) · '+Number(batch.summary?.extracted_line_count||0)+' lignes sources · aucun stock modifié</p></div><div class="purchase-zero-review-total"><small>Exceptions à vérifier</small><strong>'+Number(batch.summary?.needs_review_count||0)+'</strong><small>article(s)</small></div></div>'+review;
+ const warnings=Array.isArray(batch?.recognition_warnings)?batch.recognition_warnings:[];
+ const warningHtml=warnings.length?'<div class="purchase-ai-warning" role="status"><b>Gemini n’a pas pu analyser le document · OCR local utilisé</b>'+warnings.map(w=>'<p>'+esc(w.file_name||'Configuration Gemini')+' : '+esc(w.message||'Erreur inconnue')+'</p>').join('')+'</div>':'';
+ return warningHtml+'<div class="purchase-zero-review-head"><div><span class="purchase-eyebrow">ARRIVÉE ANALYSÉE · À CONTRÔLER</span><h3>'+articles.length+' modèle(s) · '+lines.length+' variante(s)</h3><p>'+documents.length+' document(s) · '+Number(batch.summary?.extracted_line_count||0)+' lignes sources · aucun stock modifié</p></div><div class="purchase-zero-review-total"><small>Exceptions à vérifier</small><strong>'+Number(batch.summary?.needs_review_count||0)+'</strong><small>article(s)</small></div></div>'+review;
 }
 
 function purchaseForm(suppliers,products){
@@ -2380,7 +2382,9 @@ document.addEventListener('change',async event=>{
   if(!review)throw new Error('Rechargez la page Achats puis réessayez.');
   review.innerHTML=arrivalBatchReviewHtml(batch);review.hidden=false;
   review.scrollIntoView({behavior:'smooth',block:'nearest'});
-  toast('Arrivée analysée · '+batch.articles.length+' article(s) regroupé(s). Aucun stock modifié.','success');
+  const recognitionWarnings=Array.isArray(batch.recognition_warnings)?batch.recognition_warnings:[];
+  if(recognitionWarnings.length)toast('Arrivée préparée avec OCR local. Gemini : '+String(recognitionWarnings[0].message||'connexion indisponible'),'warning');
+  else toast('Arrivée analysée par Gemini · '+batch.articles.length+' article(s) regroupé(s). Aucun stock modifié.','success');
  }catch(error){toast(error.message||'Analyse de l’arrivée impossible.','error');}
 });
 
