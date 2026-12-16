@@ -4,7 +4,7 @@
 PP-OCRv6 multilingual pipeline reads simplified/traditional Chinese, French and English.
 PP-OCRv5 Arabic pipeline reads Arabic supplier annotations and mixed Arabic/Latin text.
 """
-import base64, json, os, sys, tempfile
+import base64, contextlib, json, os, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -63,7 +63,8 @@ def run():
             image_path = Path(temp) / ("page-%03d.png" % page_index)
             image_path.write_bytes(raw)
             collected = []
-            for engine in engines: collected.extend(predict(engine, image_path))
+            with contextlib.redirect_stdout(sys.stderr):
+                for engine in engines: collected.extend(predict(engine, image_path))
             unique = {}
             for row in collected:
                 key = " ".join(row["text"].casefold().split())
