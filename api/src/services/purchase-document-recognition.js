@@ -315,11 +315,50 @@ async function recognizeImageWithBedrock(bytes, mimeType) {
   };
 }
 
+async function recognizeLocalText(imageBytes) {
+  let worker;
+  try {
+    const { createWorker, OEM } = require('tesseract.js');
+    // Language data is fetched automatically and cached by Tesseract.js.
+    // No AWS account, API key, paid service or administrator setup is required.
+    worker = await createWorker('eng+fra+chi_sim+chi_tra+ara', OEM.LSTM_ONLY, {
+      logger: () => {},
+      cacheMethod: 'write',
+    });
+    const result = await worker.recognize(imageBytes, {}, { text: true });
+    return String(result?.data?.text || '').trim();
+  } finally {
+    if (worker) await worker.terminate().catch(() => {});
+  }
+}
+
+async function recognizeScannedPdfLocally(bytes) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const { createCanvas } = require('@napi-rs/canvas');
+  const document = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true }).promise;
+  const pages = [];
+  try {
+    if (document.numPages > 40) throw Object.assign(new Error('PDF trop volumineux : 40 pages maximum par import.'), { status: 400 });
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 2 });
+      const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      pages.push(await recognizeLocalText(canvas.toBuffer('image/png')));
+      page.cleanup();
+    }
+    return { text: pages.filter(Boolean).join('\n'), pages: document.numPages };
+  } finally {
+    await document.destroy().catch(() => {});
+  }
+}
+
 async function recognizeDocument(dataUrl) {
   const { bytes, mimeType } = decodeDocument(dataUrl);
-  let parsed, rawText = '';
-  const region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION;
+  let rawText = '', pagesProcessed = 1, parsed;
   if (mimeType === 'application/pdf') {
+    // Text PDFs use their native text layer first; scanned pages are rasterized
+    // and recognized locally when that layer is absent or contains no rows.
     let parser;
     try {
       const { PDFParse } = require('pdf-parse');
@@ -333,35 +372,14 @@ async function recognizeDocument(dataUrl) {
     }
     parsed = parsePdfText(rawText);
     if (!rawText.trim() || !parsed.lines.length) {
-      if (process.env.PURCHASE_OCR_VISION_MODEL_ID) {
-        try { const vision = await recognizeImageWithBedrock(bytes, 'application/pdf'); if (vision?.lines?.length) return vision; }
-        catch (error) { console.warn('[purchase-ocr] Bedrock PDF vision fallback:', error.message); }
-      }
-      const response = await recognizeScannedPdf(bytes, region);
-      parsed = parseTextract(response);
-      rawText = (response?.Blocks || []).filter(block => block.BlockType === 'LINE').map(block => block.Text || '').join('\n');
+      const local = await recognizeScannedPdfLocally(bytes);
+      rawText = local.text;
+      pagesProcessed = local.pages;
+      parsed = parsePdfText(rawText);
     }
   } else {
-    if (process.env.PURCHASE_OCR_VISION_MODEL_ID) {
-      try { const vision = await recognizeImageWithBedrock(bytes, mimeType); if (vision?.lines?.length) return vision; }
-      catch (error) { console.warn('[purchase-ocr] Bedrock vision fallback:', error.message); }
-    }
-    if (bytes.length > 5 * 1024 * 1024) throw Object.assign(new Error('Les images envoyées à Textract doivent rester sous 5 Mo.'), { status: 400 });
-    const textract = new TextractClient({
-      region, maxAttempts: 2,
-      ...(process.env.ORDER_PHOTO_AWS_ACCESS_KEY_ID && process.env.ORDER_PHOTO_AWS_SECRET_ACCESS_KEY ? {
-        credentials: { accessKeyId: process.env.ORDER_PHOTO_AWS_ACCESS_KEY_ID, secretAccessKey: process.env.ORDER_PHOTO_AWS_SECRET_ACCESS_KEY },
-      } : {}),
-    });
-    let response;
-    try {
-      response = await textract.send(new AnalyzeExpenseCommand({ Document: { Bytes: bytes } }), { abortSignal: AbortSignal.timeout(45000) });
-    } catch (_) {
-      throw Object.assign(new Error('OCR indisponible. Vérifiez la configuration AWS Textract du serveur.'), { status: 503 });
-    }
-    parsed = parseTextract(response);
-    rawText = (response?.ExpenseDocuments || []).flatMap(expense => (expense.SummaryFields || []).map(field => textOf(field)).concat((expense.LineItemGroups || []).flatMap(group => group.LineItems.flatMap(item => (item.LineItemExpenseFields || []).map(field => textOf(field)))))).filter(Boolean).join('\n');
-    if (!rawText) rawText = (response?.Blocks || []).filter(block => block.BlockType === 'LINE').map(block => block.Text || '').join('\n');
+    rawText = await recognizeLocalText(bytes);
+    parsed = parsePdfText(rawText);
   }
   const summary = parsed.summary || {};
   const value = (...keys) => { for (const key of keys) if (summary[key]?.value) return summary[key].value; return ''; };
@@ -378,7 +396,7 @@ async function recognizeDocument(dataUrl) {
     document_date: value('INVOICE_RECEIPT_DATE', 'DATE') || dateMatch?.[1] || '',
     currency: value('CURRENCY') || (rawText.includes('€') || /\bEUR\b/i.test(rawText) ? 'EUR' : ''),
     declared_total: declaredTotal, declared_quantity: declaredQuantity, lines: parsed.lines, reconciliation,
-    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false,
+    raw_text: rawText.slice(0, 30000), source_mime_type: mimeType, review_required: true, stock_updated: false, recognition_provider: 'local-tesseract', pages_processed: pagesProcessed, ocr_languages: ['eng','fra','chi_sim','chi_tra','ara'],
     message: parsed.lines.length
       ? 'Reconnaissance terminée. Vérifiez chaque ligne et les écarts avant toute réception.'
       : 'Le document a été lu, mais aucune ligne fiable n’a été extraite automatiquement. Saisissez ou corrigez les lignes manuellement.',
