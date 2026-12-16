@@ -904,18 +904,42 @@ function purchaseDocumentDate(value){
 }
 
 function arrivalBatchReviewHtml(batch){
- const articles=Array.isArray(batch?.articles)?batch.articles:[];
  const documents=Array.isArray(batch?.documents)?batch.documents:[];
- const rows=articles.map((article,index)=>{
-  const flags=(article.flags||[]).map(flag=>'<span class="badge warning">'+esc(flag.replace(/_/g,' '))+'</span>').join(' ');
-  const colours=(article.colours||[]).map(colour=>esc(colour.original||colour.normalized||'')).filter(Boolean).join(' · ');
-  return '<tr data-arrival-article data-index="'+index+'"><td><b>'+esc(article.suggested_name||'À compléter')+'</b><small>'+esc(article.reference||'Référence absente')+'</small></td><td>'+esc(article.garment_type||'À identifier')+'</td><td>'+esc(article.brand||'À identifier')+'</td><td>'+esc(colours||'À identifier')+'</td><td>'+((article.ordered_quantity??'—')+' / '+(article.invoiced_quantity??'—')+' / '+(article.received_quantity??'À confirmer'))+'</td><td>'+((article.unit_buying_price_eur??'—')+' EUR')+'</td><td>'+flags+'</td></tr>';
- }).join('');
- return '<div class="purchase-zero-review-head"><div><span class="purchase-eyebrow">GEMINI VISION · ANALYSE DES DOCUMENTS ORIGINAUX</span><h3>'+articles.length+' article(s) regroupé(s)</h3><p>'+documents.length+' document(s) · '+Number(batch.summary?.extracted_line_count||0)+' ligne(s) lues · '+Number(batch.summary?.duplicate_document_count||0)+' doublon(s) ignoré(s) · Aucun stock modifié</p></div><div class="purchase-zero-review-total"><small>À vérifier</small><strong>'+Number(batch.summary?.needs_review_count||0)+'</strong><small>article(s) avec exceptions</small></div></div>'+
- '<div class="purchase-zero-match-note">'+documents.map(doc=>'<span>'+esc(doc.file_name||doc.type)+' · '+esc(doc.type)+' · '+esc(doc.supplier||'Fournisseur à confirmer')+' · '+esc(doc.reference||'sans référence')+' · '+esc(doc.recognition_provider||'Gemini Vision')+'</span>').join(' &nbsp; | &nbsp; ')+'</div>'+
- '<div class="table-wrap"><table class="purchase-zero-table"><thead><tr><th>Nom SamarinaPOS suggéré</th><th>Type</th><th>Marque</th><th>Couleurs</th><th>Commandé / Facturé / Reçu</th><th>Prix unitaire</th><th>Points à vérifier</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
- '<div class="purchase-zero-bottom"><span class="muted">L’analyse prépare les fiches. La réception physique et la création catalogue seront confirmées dans l’étape de validation.</span><button type="button" class="btn" data-action="discard-purchase-document">Effacer l’analyse</button></div>';
+ const articles=Array.isArray(batch?.articles)?batch.articles:[];
+ const lines=articles.flatMap(article=>(Array.isArray(article.variants)?article.variants:[]).map(variant=>{
+  const quantity=variant.received_quantity??variant.invoiced_quantity??variant.ordered_quantity??0;
+  const price=variant.unit_buying_price_eur??article.unit_buying_price_eur??null;
+  return {
+   reference:String(article.reference||'').trim(),
+   description:String(article.suggested_name||[article.garment_type,article.brand].filter(Boolean).join(' ')||'Article à identifier'),
+   brand:String(article.brand||'').trim(),
+   brand_abbreviation:String(article.brand_abbreviation||'').trim(),
+   article_type:String(article.garment_type||'ARTICLE'),
+   color:String(variant.color||variant.color_original||'UNSPECIFIED'),
+   size:String(variant.size||''),
+   quantity:Number(quantity)||0,
+   unit_price:price==null?0:Number(price)||0,
+   line_total:(Number(quantity)||0)*(Number(price)||0),
+   confidence:Math.max(0,Math.min(100,Number(variant.extraction_evidence?.[0]?.confidence)||0)),
+   evidence_quote:variant.extraction_evidence?.[0]?.line||'',
+  };
+ }));
+ const invoices=documents.filter(doc=>String(doc.type||'').toLowerCase()==='invoice');
+ const doc={
+  document_type:documents.some(doc=>doc.type==='purchase_order')?'purchase_order':(invoices.length?'invoice':'delivery_note'),
+  document_reference:documents.map(doc=>doc.reference).filter(Boolean).join(' / '),
+  document_date:documents.find(doc=>doc.date)?.date||'',
+  supplier_name:documents.find(doc=>doc.supplier)?.supplier||'',
+  currency:documents.find(doc=>doc.currency)?.currency||'EUR',
+  declared_total:invoices.reduce((sum,doc)=>sum+(Number(doc.declared_total)||0),0)||null,
+  reconciliation:{has_discrepancy:false},
+  lines,
+ };
+ state.purchaseDocumentRecognition=doc;
+ const review=purchaseDocumentReviewHtml(doc,state.purchaseDocumentProducts||[]);
+ return '<div class="purchase-zero-review-head"><div><span class="purchase-eyebrow">ARRIVÉE ANALYSÉE · À CONTRÔLER</span><h3>'+articles.length+' modèle(s) · '+lines.length+' variante(s)</h3><p>'+documents.length+' document(s) · '+Number(batch.summary?.extracted_line_count||0)+' lignes sources · aucun stock modifié</p></div><div class="purchase-zero-review-total"><small>Exceptions à vérifier</small><strong>'+Number(batch.summary?.needs_review_count||0)+'</strong><small>article(s)</small></div></div>'+review;
 }
+
 function purchaseForm(suppliers,products){
  const items=rowsOf(products);
  state.purchaseDocumentProducts=items;state.purchaseDocumentSuppliers=rowsOf(suppliers);

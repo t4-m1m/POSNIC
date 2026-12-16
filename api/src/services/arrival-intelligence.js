@@ -133,7 +133,7 @@ function buildArrivalBatch({ documents = [], extractedLines = [], catalogue = []
     type: DOCUMENT_TYPES.has(doc.type || doc.document_type) ? (doc.type || doc.document_type) : 'unknown',
     supplier: clean(doc.supplier || doc.supplier_name || '', 120),
     reference: clean(doc.reference || doc.document_reference || '', 100),
-    date: clean(doc.date || doc.document_date || '', 32), currency: clean(doc.currency || '', 8).toUpperCase(),
+    date: clean(doc.date || doc.document_date || '', 32), currency: clean(doc.currency || '', 8).toUpperCase(), declared_total: parseAmount(doc.declared_total),
   }));
   const docMap = new Map(safeDocs.map(doc => [doc.id, doc]));
   const normalized = (Array.isArray(extractedLines) ? extractedLines : []).map(raw => {

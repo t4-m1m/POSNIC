@@ -112,9 +112,9 @@ function auditInvoice(lines, declaredTotal) {
 }
 function parseInvoiceDate(value) {
   const raw=String(value||'').trim();
-  let m=raw.match(/^(\\d{1,2})[/. -](\\d{1,2})[/. -](\\d{4})$/);
+  let m=raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
   if(m)return new Date(Date.UTC(Number(m[3]),Number(m[2])-1,Number(m[1])));
-  m=raw.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/);
+  m=raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if(m)return new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));
   const d=new Date(raw);return Number.isFinite(d.getTime())?d:null;
 }

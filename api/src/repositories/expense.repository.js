@@ -29,7 +29,7 @@ class ExpenseRepository extends BaseModel {
       const branch = BaseModel.currentBranch;
       const branchValues = [branch, String(branch)];
       if (ObjectId.isValid(String(branch))) branchValues.push(new ObjectId(String(branch)));
-      query.branch_id = { $in: [...new Map(branchValues.map(value => [String(value), value])).values()] };
+      query.branch_id = { $in: branchValues };
     }
 
     const collection = await this.getCollection(this.collectionName);
