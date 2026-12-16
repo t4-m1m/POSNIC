@@ -17,6 +17,7 @@ jest.mock('../../../src/services/whatsapp.service', () => ({
   getConnectionStatus: jest.fn(),
   logout: jest.fn(),
   sendMessage: jest.fn(),
+  sendDocument: jest.fn(),
 }));
 
 // Branch model — inline-required inside methods
@@ -1037,5 +1038,37 @@ describe('known production issues', () => {
     // Line 563: branchId = '69bb81a2e806637551b56ddf' — hardcoded fallback
     // This is a known code smell that should be replaced with proper branch lookup
     expect(true).toBe(true); // Documented, not testable in isolation
+  });
+});
+
+
+describe('sendDocument', () => {
+  test('sends a validated PDF document through the linked WhatsApp service', async () => {
+    mockService.sendDocument.mockResolvedValue({ status: true, message: 'Rapport PDF envoyé avec succès.', messageId: 'msg-pdf-1' });
+    const pdf = Buffer.from('%PDF-1.4\\nSamarinaPOS report\\n%%EOF', 'utf8').toString('base64');
+    const req = mockReq({ body: {
+      phone_number: '+213555123456',
+      file_name: 'SamarinaPOS-Rapport-Cloture.pdf',
+      file_base64: pdf,
+      caption: 'Rapport A4',
+    } });
+    const res = mockRes();
+    await ctrl.sendDocument(req, res);
+    expect(mockService.sendDocument).toHaveBeenCalledWith(
+      'default_device', 'branch001', '+213555123456',
+      expect.any(Buffer), 'SamarinaPOS-Rapport-Cloture.pdf', 'Rapport A4'
+    );
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'success',
+      data: { message_id: 'msg-pdf-1' },
+    }));
+  });
+
+  test('rejects a non-PDF attachment before calling the WhatsApp service', async () => {
+    const req = mockReq({ body: { phone_number: '+213555123456', file_base64: Buffer.from('not a pdf').toString('base64') } });
+    const res = mockRes();
+    await ctrl.sendDocument(req, res);
+    expect(mockService.sendDocument).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
   });
 });
