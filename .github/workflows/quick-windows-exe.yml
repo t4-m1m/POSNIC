@@ -108,6 +108,24 @@ jobs:
           New-Item -ItemType Directory -Force -Path builds/paddleocr-runtime | Out-Null
           Copy-Item -Recurse -Force 'builds/paddleocr-build/dist/paddleocr-worker/*' builds/paddleocr-runtime/
           if (-not (Test-Path 'builds/paddleocr-runtime/paddleocr-worker.exe')) { throw 'Bundled PaddleOCR worker executable was not produced.' }
+
+          @'
+          import base64, json, subprocess, sys
+          from pathlib import Path
+          from PIL import Image
+          import io
+          image = io.BytesIO()
+          Image.new("RGB", (640, 160), "white").save(image, format="PNG")
+          payload = json.dumps({"images": [base64.b64encode(image.getvalue()).decode("ascii")]})
+          exe = Path("builds/paddleocr-runtime/paddleocr-worker.exe")
+          result = subprocess.run([str(exe), "--ocr"], input=payload, text=True, capture_output=True, timeout=240)
+          if result.returncode:
+              raise SystemExit("Bundled PaddleOCR smoke test failed: " + result.stderr[-4000:])
+          parsed = json.loads(result.stdout)
+          if not parsed.get("pages") or len(parsed["pages"]) != 1:
+              raise SystemExit("Bundled PaddleOCR returned an invalid page response.")
+          print("Bundled offline PaddleOCR executable smoke test passed.")
+          '@ | python -
           Write-Host 'Offline PaddleOCR runtime and multilingual model files are bundled.'
 
       - name: Run supplier purchase lifecycle, OCR and PO stock-safety regression tests
