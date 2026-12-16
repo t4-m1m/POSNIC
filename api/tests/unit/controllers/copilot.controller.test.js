@@ -40,7 +40,7 @@ describe('Copilot Gemini API connection test', () => {
     global.fetch = jest.fn();
     dns.lookup.mockResolvedValue({ address: '142.250.0.0', family: 4 });
     BaseModel.getDb.mockResolvedValue({
-      collection: () => ({ findOne: jest.fn().mockResolvedValue({ settings: {} }) }),
+      collection: () => ({ findOne: jest.fn().mockResolvedValue({ settings: {} }), updateOne: jest.fn().mockResolvedValue({ acknowledged: true }) }),
     });
   });
 
@@ -71,6 +71,41 @@ describe('Copilot Gemini API connection test', () => {
     }));
   });
 
+  test('falls back to a currently supported Flash model and persists that model when the saved default is stale', async () => {
+    const updateOne = jest.fn().mockResolvedValue({ acknowledged: true });
+    BaseModel.getDb.mockResolvedValue({
+      collection: () => ({
+        findOne: jest.fn().mockResolvedValue({ settings: { model: 'gemini-3.8-flash' } }),
+        updateOne,
+      }),
+    });
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true, status: 200,
+        json: async () => ({ models: [
+          { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-2.0-pro', supportedGenerationMethods: ['generateContent'] },
+        ] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true, status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] }),
+      });
+
+    const res = response();
+    await copilot.test(request({ provider: 'gemini', model: 'gemini-3.8-flash', apiKey: API_KEY }), res);
+
+    expect(global.fetch.mock.calls[1][0]).toContain('/models/gemini-2.5-flash:generateContent');
+    expect(updateOne).toHaveBeenCalledWith(
+      { branch_id: { $in: [expect.anything(), BRANCH] } },
+      { $set: { 'settings.model': 'gemini-2.5-flash', updated_at: expect.any(Date) } },
+    );
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'success',
+      message: expect.stringContaining('Modèle actif : gemini-2.5-flash'),
+    }));
+  });
+
   test('confirms the key only after Gemini returns a generated text response', async () => {
     global.fetch
       .mockResolvedValueOnce({
@@ -95,7 +130,7 @@ describe('Copilot Gemini API connection test', () => {
     expect(dns.lookup).toHaveBeenCalledWith('generativelanguage.googleapis.com');
     expect(res.json).toHaveBeenCalledWith({
       type: 'success',
-      message: 'Connexion complète réussie : paramètres boutique, clé déchiffrée, DNS Google, clé validée, modèle disponible et génération Gemini confirmée.',
+      message: 'Connexion Gemini confirmée. Modèle actif : gemini-3.8-flash',
     });
   });
 });
