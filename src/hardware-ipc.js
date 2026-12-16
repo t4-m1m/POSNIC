@@ -511,6 +511,34 @@ function setupHardwareIPC(hardwareManager, kotManager, billManager) {
     return await hardwareManager.printHTML(htmlContent, options);
   });
 
+  ipcMain.handle('printer:render-report-pdf', async (_event, html, suggestedName) => {
+    let win;
+    try {
+      if (typeof html !== 'string' || !html.trim() || Buffer.byteLength(html, 'utf8') > 4 * 1024 * 1024)
+        return { success: false, error: 'Rapport PDF invalide ou trop volumineux.' };
+      const safeHtml = html
+        .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, '')
+        .replace(/\\s+on[a-z]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/gi, '')
+        .replace(/(?:src|href)\\s*=\\s*(['"])\\s*(?:https?:|javascript:|file:)[\\s\\S]*?\\1/gi, '');
+      const fileName = String(suggestedName || 'SamarinaPOS-Rapport-Cloture')
+        .replace(/[\\\\/:*?"<>|\\x00-\\x1f]/g, '-').slice(0, 100) || 'SamarinaPOS-Rapport-Cloture';
+      win = new BrowserWindow({ show: false, width: 1000, height: 1400,
+        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(safeHtml));
+      const pdf = await win.webContents.printToPDF({
+        pageSize: 'A4', printBackground: true, preferCSSPageSize: true,
+        margins: { top: 0.35, bottom: 0.35, left: 0.35, right: 0.35 }
+      });
+      return { success: true, fileName: fileName + '.pdf', base64: pdf.toString('base64') };
+    } catch (error) {
+      console.error('[Print] A4 report PDF render failed:', error);
+      return { success: false, error: error.message || 'Impossible de générer le PDF.' };
+    } finally {
+      if (win && !win.isDestroyed()) win.destroy();
+    }
+  });
+
   ipcMain.handle('printer:save-report-pdf', async (event, html, suggestedName) => {
     let win;
     try {
