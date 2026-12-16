@@ -92,7 +92,7 @@ exports.test=async(req,res)=>{
     return res.status(400).json({type:'error',message:'Google · validation de la clé · HTTP '+listResponse.status+' : '+detail});
    }
    const models=Array.isArray(listData.models)?listData.models:[];
-   const normalizedName=value=>String(value||'').replace(/^models\\//,'');
+   const normalizedName=value=>{const name=String(value||'');return name.startsWith('models/')?name.slice(7):name;};
    const supportsGeneration=item=>Array.isArray(item?.supportedGenerationMethods)&&item.supportedGenerationMethods.includes('generateContent');
    let available=models.find(item=>normalizedName(item.name)===normalizedName(model)&&supportsGeneration(item));
    // A saved default may no longer exist in Google's live model catalogue.
