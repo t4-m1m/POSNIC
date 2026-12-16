@@ -132,7 +132,7 @@ async function extractDocument({
 }
 
 async function extractDocumentWithGemini({
-  bytes, mimeType, apiKey,
+  bytes, mimeType, apiKey, knownBrands = [], knownReferences = [],
   model = process.env.SAMARINA_ARRIVAL_GEMINI_MODEL || 'gemini-3.8-flash',
   fetchImpl = globalThis.fetch,
 } = {}) {
@@ -151,6 +151,8 @@ async function extractDocumentWithGemini({
     'Read model/reference separately from brand and garment type. Do not invent article references from row numbers, invoice numbers, EANs, page numbers or sequence numbers.',
     'Use exact source evidence: evidence_quote must be a short verbatim excerpt from the corresponding item row including its reference and the numeric quantity/price values. source_page is the visible PDF page number (1-based).',
     'If a field is not legible or not explicitly supported, return null or empty string. Do not guess. Keep all visible rows, including rows with some unknown fields.',
+    'KNOWN BRAND CATALOGUE (match exact brand name and abbreviation where supported; never force a wrong match): ' + JSON.stringify((Array.isArray(knownBrands) ? knownBrands : []).slice(0, 300)),
+    'KNOWN ARTICLE REFERENCES (use these to recognize existing items only when the printed reference matches; do not substitute a similar reference): ' + JSON.stringify((Array.isArray(knownReferences) ? knownReferences : []).slice(0, 1200)),
     'Classify document_type as invoice, delivery_note, purchase_order, proforma or unknown. Keep supplier and document references separate from article references.',
     'Return only JSON matching the schema. No markdown.',
   ].join('\n');
