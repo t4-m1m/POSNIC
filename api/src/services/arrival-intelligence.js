@@ -144,7 +144,8 @@ function buildArrivalBatch({ documents = [], extractedLines = [], catalogue = []
   const reconciled = reconcileDocuments(safeDocs, normalized);
   const articles = reconciled.map(group => {
     const identity = group.identity;
-    const inferredType = identity.garment_type || inferGarmentType(identity.description);\n    const brand = typeof brandResolver === 'function' ? brandResolver(identity.brand || identity.description) : null;
+    const inferredType = identity.garment_type || inferGarmentType(identity.description);
+    const brand = typeof brandResolver === 'function' ? brandResolver(identity.brand || identity.description) : null;
     const brandCode = clean(brand?.abbreviation || brand?.code || identity.brand, 24).toUpperCase();
     const typeCode = clean(naming.typeAbbreviations?.[inferredType] || inferredType, 32).toUpperCase();
     const date = safeDocs.find(doc => doc.date)?.date || '';
