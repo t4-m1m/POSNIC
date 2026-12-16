@@ -20,12 +20,20 @@ os.environ.setdefault("OMP_NUM_THREADS", "2")
 def build_engines():
     from paddleocr import PaddleOCR
     common = {
+        "ocr_version": "PP-OCRv5",
         "use_doc_orientation_classify": False,
         "use_doc_unwarping": False,
         "use_textline_orientation": False,
         "device": "cpu",
     }
-    return [PaddleOCR(**common), PaddleOCR(lang="ar", **common)]
+    # Each model family is bundled at build time; inference never downloads models.
+    return [
+        PaddleOCR(lang="ch", **common),          # Simplified Chinese + English
+        PaddleOCR(lang="chinese_cht", **common), # Traditional Chinese
+        PaddleOCR(lang="fr", **common),          # French + Latin product terms
+        PaddleOCR(lang="tr", **common),          # Turkish supplier invoices
+        PaddleOCR(lang="ar", **common),          # Arabic annotations
+    ]
 
 def extract_rows(result):
     payload = getattr(result, "json", None)
@@ -72,7 +80,7 @@ def prepare():
             Image.new("RGB", (640, 160), "white").save(sample)
             for engine in engines:
                 predict(engine, sample)
-    print("PaddleOCR PP-OCRv6 and Arabic PP-OCRv5 models prepared.")
+    print("PaddleOCR PP-OCRv5 Chinese, traditional Chinese, French, Turkish and Arabic models prepared.")
 
 def run():
     request = json.load(sys.stdin)
@@ -100,7 +108,7 @@ def run():
                     "text": "\\n".join(row["text"] for row in ordered),
                     "lines": [{"text": row["text"], "confidence": row["confidence"]} for row in ordered],
                 })
-    json.dump({"provider": "PaddleOCR PP-OCRv6 + PP-OCRv5 Arabic", "pages": pages}, sys.stdout, ensure_ascii=False)
+    json.dump({"provider": "PaddleOCR PP-OCRv5 multilingual (Chinese, traditional Chinese, French, Turkish, Arabic)", "pages": pages}, sys.stdout, ensure_ascii=False)
 
 if __name__ == "__main__":
     prepare() if "--prepare" in sys.argv else run()
