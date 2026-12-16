@@ -139,7 +139,7 @@ function buildArrivalBatch({ documents = [], extractedLines = [], catalogue = []
       return d ? d[2].padStart(2, '0') + '-' + d[3].slice(-2) : '';
     })() : '';
     const reference = identity.reference;
-    const generatedName = [typeCode, brandCode && (brandCode + (monthYear ? '-' + monthYear : '')), reference && ('/' + reference)].filter(Boolean).join(' ');
+    const generatedName = [typeCode, brandCode && (brandCode + (monthYear ? '-' + monthYear : ''))].filter(Boolean).join(' ') + (reference ? '/' + reference : '');
     const candidates = (Array.isArray(catalogue) ? catalogue : []).map(item => {
       const refs = [item.itemid, item.sku, item.barcode, item.model_reference].map(normalizeText).filter(Boolean);
       const ref = normalizeText(reference);
