@@ -2428,7 +2428,7 @@ document.addEventListener('click',async event=>{
     const item=rowsOf(state.purchaseDocumentProducts||[]).find(x=>String(x._id||x.id)===id);name=item?.name||name;
    }
    if(!id)throw new Error('Article catalogue sans identifiant : '+line.description);
-   receiptLines.push({item_id:id,item_name:name,item_quantity:line.qty,item_unit:'qty',purchase_price_eur:Math.round(unitEur*10000)/10000,purchase_exchange_rate:eurRate,purchase_extra_dzd:Math.round(extra*100)/100,purchase_cost_dzd:cost,source_reference:line.reference,source_description:line.description,color:line.color,size:line.size});
+   receiptLines.push({item_id:id,item_name:name,item_quantity:line.qty,item_unit:'qty',item_price:cost,purchase_price_eur:Math.round(unitEur*10000)/10000,purchase_exchange_rate:eurRate,purchase_extra_dzd:Math.round(extra*100)/100,purchase_cost_dzd:cost,source_reference:line.reference,source_description:line.description,color:line.color,size:line.size});
   }
   button.textContent='Mise à jour du stock…';
   const documentDate=document.querySelector('#purchase-zero-date')?.value||purchaseDocumentDate(doc.document_date)||new Date().toISOString().slice(0,10);
