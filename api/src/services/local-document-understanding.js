@@ -80,13 +80,16 @@ function normalizeExtractedLine(line = {}, rawText = '', { allowVisualEvidence =
   };
 }
 async function extractDocument({
-  text = '', ocrLines = [],
+  text = '', ocrLines = [], images = [],
   model = process.env.SAMARINA_LOCAL_AI_MODEL || 'qwen3.5:2b',
+  visionModel = process.env.SAMARINA_LOCAL_VISION_MODEL || 'qwen2.5vl:3b',
   endpoint = process.env.SAMARINA_LOCAL_AI_URL || 'http://127.0.0.1:11434/api/chat',
   fetchImpl = globalThis.fetch,
 } = {}) {
   const rawText = String(text || '').slice(0, 45000);
-  if (!rawText.trim() || typeof fetchImpl !== 'function') return null;
+  const sourceImages = (Array.isArray(images) ? images : []).filter(image => Buffer.isBuffer(image?.bytes) && /^image\/(jpeg|png|webp)$/i.test(image.mimeType || '')).slice(0, 12);
+  if ((!rawText.trim() && !sourceImages.length) || typeof fetchImpl !== 'function') return null;
+  const selectedModel = sourceImages.length ? visionModel : model;
   const visualLines = (Array.isArray(ocrLines) ? ocrLines : []).slice(0, 600).map(line => ({
     page: Number(line.page_index || line.source_page || 1),
     x: Number.isFinite(Number(line.x)) ? Number(line.x) : null,
@@ -103,7 +106,8 @@ async function extractDocument({
     'Separate garment type, brand, model reference, colour and size.',
     'Do not treat totals, balances, taxes, shipping or running totals as unit prices.',
     'Do not merge separate top and bottom components unless the document explicitly identifies a set.',
-    'For every line copy an exact evidence_quote from the OCR text and source_page when available.',
+    'For every line copy an exact evidence_quote from the OCR text or visible source image and source_page when available.',
+    'When source page images are attached, inspect the original visual layout and table columns. Use OCR text as a cross-check, not as the sole source. Never assume that the closest number is the unit price.',
     '', 'DOCUMENT OCR TEXT:', rawText, '',
     'OCR POSITIONAL LINES:', JSON.stringify(visualLines),
   ].join('\n');
@@ -111,11 +115,11 @@ async function extractDocument({
     const response = await fetchImpl(endpoint, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        model, stream: false, keep_alive: '5m', format: OUTPUT_SCHEMA,
+        model: selectedModel, stream: false, keep_alive: '5m', format: OUTPUT_SCHEMA,
         options: { temperature: 0, num_ctx: 8192 },
         messages: [
           { role: 'system', content: 'Extract only facts supported by the supplied document. Never guess missing numeric values.' },
-          { role: 'user', content: prompt },
+          { role: 'user', content: sourceImages.length ? { text: prompt, images: sourceImages.map(image => image.bytes.toString('base64')) } : prompt },
         ],
       }),
       signal: AbortSignal.timeout(120000),
@@ -126,7 +130,7 @@ async function extractDocument({
     const parsed = JSON.parse(modelContent);
     if (!parsed || !Array.isArray(parsed.lines)) return null;
     return {
-      provider: 'local-ollama-' + model,
+      provider: 'local-ollama-' + selectedModel,
       document_type: DOCUMENT_TYPES.includes(parsed.document_type) ? parsed.document_type : 'unknown',
       supplier_name: String(parsed.supplier_name || '').trim(),
       document_reference: String(parsed.document_reference || '').trim(),
