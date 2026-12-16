@@ -106,20 +106,25 @@ router.post('/recognize-arrival', async (req, res) => {
       });
     }
     let catalogue = [], brands = [];
-    if (req.db?.collection) {
+    const db = req.db || await require('../models/base.model').getDb();
+    if (db?.collection) {
       [catalogue, brands] = await Promise.all([
-        req.db.collection('items').find({}).project({
+        db.collection('items').find({}).project({
           _id: 1, name: 1, itemid: 1, sku: 1, barcode_id: 1, barcode: 1,
-          model_reference: 1, brand_abbreviation: 1, brand_name: 1,
+          model_reference: 1, brand: 1, brand_abbreviation: 1, brand_name: 1, article_type: 1, reference_date: 1,
           variant_group_id: 1, variant_value_1: 1, variant_value_2: 1,
           variant_attributes: 1,
         }).limit(10000).toArray(),
-        req.db.collection('brands').find({}).project({ _id: 1, name: 1, abbreviation: 1, brand_abbreviation: 1, code: 1 }).limit(2000).toArray(),
+        db.collection('brands').find({}).project({ _id: 1, name: 1, abbreviation: 1, brand_abbreviation: 1, code: 1 }).limit(2000).toArray(),
       ]);
     }
+    const brandCandidates = [...brands, ...catalogue.filter(item => item.brand || item.brand_abbreviation).map(item => ({
+      _id: item.brand_id || null, name: item.brand || item.brand_name || item.brand_abbreviation,
+      abbreviation: item.brand_abbreviation || item.brand || '', brand_abbreviation: item.brand_abbreviation || '',
+    }))];
     const resolveBrand = value => {
       const normalized = intelligence.normalizeText(value);
-      const match = brands.find(brand => [brand.name, brand.abbreviation, brand.brand_abbreviation, brand.code]
+      const match = brandCandidates.find(brand => [brand.name, brand.abbreviation, brand.brand_abbreviation, brand.code]
         .some(candidate => {
           const key = intelligence.normalizeText(candidate);
           return key.length >= 3 && normalized && (key === normalized || normalized.includes(key));
