@@ -120,7 +120,7 @@ function parseInvoiceDate(value) {
 }
 function buildPosName({ type, brandAbbreviation, date, reference, overrideDate }) {
   const d=parseInvoiceDate(overrideDate||date);
-  if (!d || !Number.isNaN(d.getTime())===false) return '';
+  if (!d || Number.isNaN(d.getTime())) return '';
   const mm=String(d.getUTCMonth()+1).padStart(2,'0'), yy=String(d.getUTCFullYear()).slice(-2);
   const brand=String(brandAbbreviation||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);
   const ref=String(reference||'').toUpperCase().replace(/[^A-Z0-9._-]/g,'').replace(/[-_.]{2,}/g,'-');
