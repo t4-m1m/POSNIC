@@ -499,11 +499,12 @@ async function loadHistoryPages(endpoint,params={}) {
  return rows;
 }
 function historyModeTabs(mode){return '<div class="period-pills history-mode-tabs"><button class="btn period-pill '+(mode==='sales'?'active':'')+'" data-history-mode="sales">Ventes détaillées</button>'+(isAdminUser()?'<button class="btn period-pill '+(mode==='instant'?'active':'')+'" data-history-mode="instant">Ventes rapides</button><button class="btn period-pill '+(mode==='summary'?'active':'')+'" data-history-mode="summary">Résumé des ventes</button>':'')+'<button class="btn period-pill '+(mode==='modifications'?'active':'')+'" data-history-mode="modifications">Historique des modifications</button><button class="btn period-pill '+(mode==='expenses'?'active':'')+'" data-history-mode="expenses">Historique des dépenses</button></div>';}
-function expensesHistoryView(expenseResponse,advanceResponse,rangeLabel,warnings=[]){
+function expensesHistoryView(expenseResponse,advanceResponse,rangeLabel,warnings=[],range={}){
  const expenseRows=rowsOf(expenseResponse),advanceRows=rowsOf(advanceResponse);
  const dateValue=row=>row.date||row.expense_date||row.created_date||row.created_at||row.createdAt||row.transaction_date||null;
  const dateKey=row=>{const raw=dateValue(row);if(!raw)return '';const value=raw?.$date?.$numberLong??raw?.$date??raw;const d=new Date(value);if(Number.isNaN(d.getTime()))return '';const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Algiers',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d),part=k=>parts.find(x=>x.type===k)?.value||'';return part('year')+'-'+part('month')+'-'+part('day');};
- const inRange=row=>{const d=dateKey(row);return !!d&&(!state.salesFrom||d>=state.salesFrom)&&(!state.salesTo||d<=state.salesTo);};
+ const rangeStart=range.from||state.salesFrom||'',rangeEnd=range.to||state.salesTo||'';
+ const inRange=row=>{const d=dateKey(row);return !!d&&(!rangeStart||d>=rangeStart)&&(!rangeEnd||d<=rangeEnd);};
  const expenses=expenseRows.filter(inRange).sort((a,b)=>new Date(dateValue(b)||0)-new Date(dateValue(a)||0));
  const advances=advanceRows.filter(inRange).sort((a,b)=>new Date(dateValue(b)||0)-new Date(dateValue(a)||0));
  const expenseTotal=expenses.reduce((sum,row)=>sum+Number(row.amount??row.total??row.expense_amount??0),0);
@@ -578,7 +579,7 @@ function salesHistoryView(rows,mode='sales'){
  const headers=mode==='instant'?'<th>#</th><th>Ticket</th><th>Date</th><th>Client</th><th>Vendeur</th><th>Articles rapides</th><th>Total</th><th>Actions</th>':'<th>#</th><th>N° ticket</th><th>Client</th><th>Vendeur</th><th>Date / heure</th><th>Articles</th><th>Remise</th><th>Total</th><th>Statut</th><th>Actions</th>';
  const kpis=[['Ventes',filtered.length],['Total ventes',money(sum(x=>x.sales_total||x.total_amount||x.total))+' DZD'],['BARIDIMOB',money(sum(x=>salePaymentAmount(x,/baridi/i)))+' DZD'],['Cash',money(sum(x=>salePaymentAmount(x,/cash|esp[eè]ce/i)))+' DZD'],['Crédit',money(sum(x=>x.payment_pending||x.unpaid_amount||0))+' DZD'],['TPE',money(sum(x=>salePaymentAmount(x,/tpe/i)))+' DZD']];
  const modifiedRows=list.flatMap(sale=>(Array.isArray(sale.edit_adjustment_history)?sale.edit_adjustment_history:[]).map(event=>({sale,event}))).filter(({sale,event})=>{
-   const eventDate=String(event.created_at||event.date||'').slice(0,10);
+   const eventDate=saleLocalDateKey(event.created_at||event.date);
    return (!selected||eventDate===selected)&&(!query||[sale.sales_id,sale.sale_number,sale.customer_name,sale.cashier_name,sale.user_name].some(v=>String(v||'').toLocaleLowerCase('fr').includes(query)));
   }).sort((a,b)=>new Date(b.event.created_at||b.event.date||0)-new Date(a.event.created_at||a.event.date||0));
   const modifiedHistoryPanel=mode==='instant'?'':'<section class="panel modified-sales-history"><div class="section-head"><div><h3>Historique des ventes modifiées</h3><p class="muted small">Journal chronologique des modifications, sans remplacer les tickets d’origine</p></div><span class="badge">'+modifiedRows.length+' modification(s)</span></div><div class="table-wrap"><table><thead><tr><th>Date modification</th><th>Ticket</th><th>Client</th><th>Ancien total</th><th>Nouveau total</th><th>Différence</th><th>Règlement</th><th>Action</th></tr></thead><tbody>'+(modifiedRows.map(({sale,event})=>{const delta=Number(event.signed_amount??event.amount)||0,breakdown=event.payment_breakdown||event.payments||{},methods=Object.entries(breakdown).filter(([,v])=>Number(v)>0).map(([k,v])=>k+' '+money(v)).join(' · ')||event.payment_mode||'—';return '<tr><td>'+esc(fmtDate(event.created_at||event.date))+'</td><td>'+esc(sale.sales_id||sale.sale_number||sale._id||'—')+'</td><td>'+esc(sale.customer_name||'Client de passage')+'</td><td>'+money(event.old_total||0)+' DZD</td><td>'+money(event.new_total||0)+' DZD</td><td class="'+(delta<0?'danger':'')+'"><b>'+(delta>0?'+':'')+money(delta)+' DZD</b></td><td>'+esc(methods)+'</td><td><button class="btn" data-sale-details="'+esc(sale._id||sale.sales_id||'')+'">Voir ticket</button></td></tr>';}).join('')||'<tr><td colspan="8" class="empty">Aucune modification enregistrée pour cette période.</td></tr>')+'</tbody></table></div></section>';
@@ -771,7 +772,7 @@ async function moduleContent(){const id=state.view,tab=state.tab;const tabs=curr
   if(expenseResult.status==='rejected')warnings.push('Historique des dépenses indisponible : '+(expenseResult.reason?.message||'erreur de chargement'));
   if(advanceResult.status==='rejected')warnings.push('Historique des acomptes indisponible : '+(advanceResult.reason?.message||'erreur de chargement'));
   const rangeLabel=state.salesFrom&&state.salesTo?(state.salesFrom===state.salesTo?state.salesFrom:state.salesFrom+' → '+state.salesTo):state.salesFrom?'À partir du '+state.salesFrom:state.salesTo?'Jusqu’au '+state.salesTo:'Toutes les dates';
-  return expensesHistoryView(expenseResult.status==='fulfilled'?expenseResult.value:[],advanceResult.status==='fulfilled'?advanceResult.value:[],rangeLabel,warnings);
+  return expensesHistoryView(expenseResult.status==='fulfilled'?expenseResult.value:[],advanceResult.status==='fulfilled'?advanceResult.value:[],rangeLabel,warnings,{from,to});
  }
  const branch=state.user?.branch_id||state.user?.branch?._id||state.user?.default_branch_id,params={limit:500,page:1};
  if(from)params.starting_date=from;if(to)params.ending_date=to;if(branch)params.branch=branch;if(state.salesServingPeriod)params.serving_period=state.salesServingPeriod;
