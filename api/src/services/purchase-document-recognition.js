@@ -22,7 +22,7 @@ const numberOf = (value) => {
 function decodeDocument(dataUrl) {
   if (typeof dataUrl !== 'string' || dataUrl.length > Math.ceil(MAX_BYTES * 1.4))
     throw Object.assign(new Error('Document invalide ou supérieur à 20 Mo.'), { status: 400 });
-  const match = /^data:(image\/(?:jpeg|png)|application\/pdf);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(dataUrl);
+  const match = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(dataUrl);
   if (!match) throw Object.assign(new Error('Formats acceptés : JPG, PNG, WebP ou PDF.'), { status: 400 });
   const bytes = Buffer.from(match[2], 'base64');
   if (!bytes.length || bytes.length > MAX_BYTES)
