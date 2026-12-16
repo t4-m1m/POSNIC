@@ -319,9 +319,16 @@ async function recognizeLocalText(imageBytes) {
   let worker;
   try {
     const { createWorker, OEM } = require('tesseract.js');
-    // Language data is fetched automatically and cached by Tesseract.js.
-    // No AWS account, API key, paid service or administrator setup is required.
+    const path = require('path');
+    let tesseractRoot = path.dirname(require.resolve('tesseract.js'));
+    while (tesseractRoot !== path.dirname(tesseractRoot) && !require('fs').existsSync(path.join(tesseractRoot, 'package.json'))) {
+      tesseractRoot = path.dirname(tesseractRoot);
+    }
+    // All five language packs are bundled inside the application at build time.
+    // Recognition therefore works without a network connection after install.
     worker = await createWorker('eng+fra+chi_sim+chi_tra+ara', OEM.LSTM_ONLY, {
+      langPath: path.join(tesseractRoot, 'lang-data'),
+      gzip: true,
       logger: () => {},
       cacheMethod: 'write',
     });
