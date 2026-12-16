@@ -162,7 +162,7 @@ async function extractDocumentWithGemini({
     headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [
-        { inline_data: { mime_type: mimeType, data: bytes.toString('base64') } },
+        { inlineData: { mimeType, data: bytes.toString('base64') } },
         { text: prompt },
       ] }],
       generationConfig: {
@@ -181,7 +181,9 @@ async function extractDocumentWithGemini({
     error.status = response.status === 429 ? 429 : response.status === 401 || response.status === 403 ? 400 : 502;
     throw error;
   }
-  const content = (payload?.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('').trim();
+  const candidate = payload?.candidates?.[0];
+  if (candidate?.finishReason === 'MAX_TOKENS') throw new Error('Gemini a tronqué la réponse : réduisez le nombre de pages ou divisez le document.');
+  const content = (candidate?.content?.parts || []).map(part => part.text || '').join('').trim();
   if (!content) throw new Error('Gemini a répondu sans contenu exploitable. Le document doit être réessayé.');
   let parsed;
   try { parsed = JSON.parse(content); } catch (_) { throw new Error('Gemini a renvoyé un JSON invalide. Aucun article n’a été créé.'); }
