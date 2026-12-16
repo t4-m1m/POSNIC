@@ -103,6 +103,13 @@ function parseTextract(response) {
   }
   return { summary, lines };
 }
+function detectDocumentType(text) {
+  const value = String(text || '').toLocaleLowerCase('fr');
+  if (/bon\s+de\s+livraison|delivery\s+note|livraison\s+n[°o]|送货单|出货单/i.test(value)) return 'delivery_note';
+  if (/bon\s+de\s+commande|purchase\s+order|order\s+n[°o]|采购订单|订货单/i.test(value)) return 'purchase_order';
+  if (/facture|invoice|bill\s+to|发票/i.test(value)) return 'invoice';
+  return 'unknown';
+}
 function parsePdfText(rawText) {
   const source = String(rawText || '').replace(/\r/g, '\n');
   const textLines = source.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
