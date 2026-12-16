@@ -1899,7 +1899,6 @@ root.addEventListener('click',async e=>{const waTab=e.target.closest('[data-wa-t
  const result=await bridge.saveReportPdf(html,filename);if(result?.canceled)return;if(!result?.success)throw new Error(result?.error||'Impossible d’enregistrer le PDF.');
  toast('Rapport A4 PDF enregistré avec succès.','success');return;
 }
-}
  }catch(err){toast(err.message,'error');}});
 
 async function buildClosureA4Report(){
