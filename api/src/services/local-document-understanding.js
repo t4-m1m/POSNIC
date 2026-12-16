@@ -44,6 +44,14 @@ function normalizeExtractedLine(line = {}, rawText = '') {
   const quoteKey = normalizeEvidence(quote), textKey = normalizeEvidence(rawText);
   const evidenceValid = quoteKey.length >= 5 && textKey.includes(quoteKey);
   const numbers = evidenceValid ? evidenceNumbers(quote) : [];
+  const quantity = evidenceValid ? supportedNumber(line.quantity, numbers, 0.001) : null;
+  const unitPrice = evidenceValid ? supportedNumber(line.unit_price, numbers, 0.011) : null;
+  const lineTotal = evidenceValid ? supportedNumber(line.line_total, numbers, 0.011) : null;
+  const suppliedNumbers = [line.quantity, line.unit_price, line.line_total]
+    .filter(value => value !== null && value !== undefined && value !== '');
+  const numericEvidenceValid = evidenceValid && suppliedNumbers.every((value, index) =>
+    supportedNumber(value, numbers, index === 0 ? 0.001 : 0.011) !== null
+  );
   return {
     reference: String(line.reference || '').trim(),
     description: String(line.description || '').trim(),
@@ -52,11 +60,11 @@ function normalizeExtractedLine(line = {}, rawText = '') {
     color_original: String(line.color_original || '').trim(),
     color_normalized: String(line.color_normalized || '').trim(),
     size: String(line.size || '').trim(),
-    quantity: evidenceValid ? supportedNumber(line.quantity, numbers, 0.001) : null,
-    unit_price: evidenceValid ? supportedNumber(line.unit_price, numbers, 0.011) : null,
-    line_total: evidenceValid ? supportedNumber(line.line_total, numbers, 0.011) : null,
+    quantity,
+    unit_price: unitPrice,
+    line_total: lineTotal,
     currency: String(line.currency || '').trim().toUpperCase(),
-    confidence: evidenceValid ? Math.max(0, Math.min(100, Number(line.confidence) || 0)) : 0,
+    confidence: numericEvidenceValid ? Math.max(0, Math.min(100, Number(line.confidence) || 0)) : 0,
     source_page: Number.isInteger(Number(line.source_page)) && Number(line.source_page) > 0 ? Number(line.source_page) : null,
     evidence_quote: quote, evidence_valid: evidenceValid,
   };
