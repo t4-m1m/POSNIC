@@ -1,3 +1,6 @@
 paddlepaddle==3.2.0
 paddleocr==3.8.0
+# PaddleOCR's transitive dependency can resolve PaddleX without activating its OCR extras.
+# Install the matching pinned extra explicitly so bundled OCR pipelines can initialize offline.
+paddlex[ocr-core]==3.8.0
 pyinstaller==6.19.0
