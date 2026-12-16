@@ -133,7 +133,7 @@ async function resolveApiKey({ db, branchId } = {}) {
   try {
     const {ObjectId}=require('mongodb');
     const id=ObjectId.isValid(String(branchId))?new ObjectId(String(branchId)):branchId;
-    const row=await db.collection('copilot_settings').findOne({branch_id:id});
+    const row=await db.collection('copilot_settings').findOne({branch_id:{$in:[id,String(branchId)]}});
     const cfg=row?.settings||{};
     if(!cfg.apiKeyEncrypted)return '';
     const crypto=require('crypto'),packed=Buffer.from(String(cfg.apiKeyEncrypted),'base64');

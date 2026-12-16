@@ -1193,7 +1193,13 @@ class SalesController extends BaseController {
       // Include only bills containing at least one one-off / Vente rapide line when requested.
       // This uses the same sales-read permission and branch/license scope as normal history.
       if (String(req.query.contains_quick_sale || '').toLowerCase() === 'true') {
-        filter['items.item_status'] = 'instant';
+        filter.$and = [...(Array.isArray(filter.$and) ? filter.$and : []), { $or: [
+          { 'items.item_status': { $in: ['instant', 'quick', 'quick_sale', 'fast_sale', 'vente_rapide', 'vente rapide'] } },
+          { 'items.status': { $in: ['instant', 'quick', 'quick_sale', 'fast_sale', 'vente_rapide', 'vente rapide'] } },
+          { 'items.type': { $in: ['instant', 'quick_sale', 'fast_sale', 'vente_rapide'] } },
+          { 'items.is_instant_item': true }, { 'items.is_quick_sale': true },
+          { 'items.item_status': { $regex: 'instant|quick|fast|rapide', $options: 'i' } },
+        ] }];
       }
 
       // By default, hide cancelled sales in history unless explicitly requested

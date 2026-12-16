@@ -83,10 +83,13 @@ router.post('/recognize-arrival', async (req, res) => {
       const result = geminiResult || await recognition.recognizeDocument(upload.document_data_url);
       const type = result.document_type || 'unknown';
       documents.push({
-        id, file_name: String(upload.name || ''), type, supplier: result.supplier_name, reference: result.document_reference,
-        date: result.document_date, currency: result.currency,
+        id, file_name: String(upload.name || ''), type,
+        supplier: result.supplier_name || result.supplier || '',
+        reference: result.document_reference || result.ref || '',
+        date: result.document_date || result.date || '', currency: result.currency || 'EUR',
+        declared_total: result.declared_total ?? null,
         pages_processed: result.pages_processed || 1,
-        recognition_provider: result.recognition_provider || result.provider || 'unknown',
+        recognition_provider: result.recognition_provider || result.provider || (geminiResult ? 'gemini-2.5-flash' : 'local-ocr'),
       });
       for (const line of result.lines || []) extractedLines.push({
         ...line, source_document_id: id,

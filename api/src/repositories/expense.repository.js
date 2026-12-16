@@ -25,6 +25,12 @@ class ExpenseRepository extends BaseModel {
       license: { $eq: BaseModel.license },
       is_deleted: { $ne: true },
     };
+    if (BaseModel.currentBranch) {
+      const branch = BaseModel.currentBranch;
+      const branchValues = [branch, String(branch)];
+      if (ObjectId.isValid(String(branch))) branchValues.push(new ObjectId(String(branch)));
+      query.branch_id = { $in: [...new Map(branchValues.map(value => [String(value), value])).values()] };
+    }
 
     const collection = await this.getCollection(this.collectionName);
 
@@ -55,6 +61,7 @@ class ExpenseRepository extends BaseModel {
     const result = await collection.findOne(
       {
         license: { $eq: BaseModel.license },
+        ...(BaseModel.currentBranch ? { branch_id: { $in: [BaseModel.currentBranch, String(BaseModel.currentBranch), ...(ObjectId.isValid(String(BaseModel.currentBranch)) ? [new ObjectId(String(BaseModel.currentBranch))] : [])] } } : {}),
         is_deleted: { $ne: true },
       },
       { sort: { created_date: -1 }, projection: { _id: 1 } }
