@@ -336,7 +336,7 @@ async function recognizeWithPaddleOcr(images) {
   return new Promise((resolve, reject) => {
     const child = spawn(workerPath, ['--ocr'], {
       windowsHide: true,
-      env: { ...process.env, PADDLE_HOME: require('path').join(require('path').dirname(workerPath), 'models') },
+      env: { ...process.env, PADDLE_PDX_CACHE_HOME: require('path').join(require('path').dirname(workerPath), 'models') },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '', settled = false;
