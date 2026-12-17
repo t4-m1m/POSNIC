@@ -133,6 +133,30 @@ const makeSaleData = (overrides = {}) => ({
 // ─── Test Suites ──────────────────────────────────────────────────────────────
 
 describe('SalesService', () => {
+  test('unpaid and legacy credit sales resolve the customer repository before early lookup', async () => {
+    const customerId = '64f8f2f4c2b9c0a1e4b22222';
+    const result = await salesService.processSale(
+      makeSaleData({
+        customer_id: customerId,
+        customer_name: 'John Doe',
+        payment_mode: 'Credit',
+        multi_payment: { Credit: 100 },
+        payment_pending: 100,
+        partial_check: 'true',
+        partial_balance: '100',
+      }),
+      '',
+      'Add',
+      makeContext()
+    );
+
+    expect(mockCustomerRepositoryInstance.findById).toHaveBeenCalledWith(customerId);
+    expect(result).toMatchObject({
+      status: false,
+      message: 'The selected customer account was not found. Select a registered customer or collect the full amount.',
+    });
+  });
+
   let consoleErrorSpy;
   let consoleLogSpy;
   let consoleWarnSpy;
