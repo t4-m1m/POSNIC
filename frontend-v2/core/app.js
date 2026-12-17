@@ -1829,16 +1829,19 @@ async function loadSavedReceiptLayoutForPrinting(){
 }
 async function printSaleReceiptDocument(sale,options={}){
  const bridge=window.electronAPI?.printer;
- if(!bridge?.print)throw new Error('Le pilote Windows de l’imprimante ticket est indisponible sur ce poste.');
- const layout=await loadSavedReceiptLayoutForPrinting();
- const html=renderReceiptStudioDocument(sale,layout);
+ if(typeof bridge?.printReceipt!=='function')throw new Error('Le moteur Tysoo ESC/POS est indisponible : mettez à jour SamarinaPOS.');
  const saleItems=rowsOf(sale?.items||sale?.itemsale);
- if(!html||!html.includes('data-receipt-studio="true"')||!html.includes('receipt-stack-items')||!saleItems.length)throw new Error('Ticket annulé : le modèle enregistré ou les lignes réelles de vente sont absents. Aucun reçu vide ne sera envoyé.');
- for(const item of saleItems){const name=String(item.item_name||item.name||item.product_name||'').trim();if(name&&!html.includes(esc(name)))throw new Error('Ticket annulé : article manquant dans le document imprimable ('+name+').');}
- const renderedHeight=Number(state.receiptPreviewLayout?.height)||Number(layout.height)||160;
- const printOptions={printerName:options.printerName||document.querySelector('#printer-form [name="printer"]')?.value||state.receiptPrintTarget||'',pageSize:layout.format==='a4'?'A4':String(layout.width||80)+'mm',copies:Math.max(1,Math.min(20,Number(options.copies)||1)),silent:true,forceHtml:true,fitReceipt:layout.format!=='a4',thermalRaster:false,fastReceiptLines:null,printBackground:true,margins:{marginType:'none'},source:options.source||'Vente',docName:options.docName||'SamarinaPOS Ticket'};
- const result=await bridge.print(html,printOptions);
- if(!result?.success)throw new Error(result?.error||'Échec de l’impression du ticket via le pilote Windows.');
+ if(!sale||!saleItems.length)throw new Error('Ticket annulé : les lignes réelles de vente sont absentes. Aucun reçu vide ne sera envoyé.');
+ const result=await bridge.printReceipt(sale,{
+  source:options.source||'Vente',
+  docName:options.docName||'SamarinaPOS Ticket',
+  kind:options.kind,
+  printerName:options.printerName||'',
+  copies:Math.max(1,Math.min(20,Number(options.copies)||1)),
+  cut:options.cut!==false,
+  openDrawer:!!options.openDrawer
+ });
+ if(!result?.success)throw new Error(result?.error||'Échec de l’impression thermique Tysoo ESC/POS.');
  return result;
 }
 async function printStudio(kind){
