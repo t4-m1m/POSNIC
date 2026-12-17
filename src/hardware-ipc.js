@@ -404,27 +404,21 @@ function setupHardwareIPC(hardwareManager, kotManager, billManager) {
       const { normalizeTargets, columnsFor } = require('./printer-targets');
       // PRP-300 is an 80mm printer. Keep that as the default while still
       // respecting an explicitly configured printer/paper target.
-      // Receipt ESC/POS bytes must only go to the installed Tysoo / PRP-300
-      // queue. Never let an empty or stale saved name fall through to Windows'
-      // default printer (which may be OneNote or an unrelated office device).
-      const installed = await hardwareManager.listPrinters({ fresh: true });
-      const requestedReceiptPrinter = String(config.printerName || options.printerName || '').trim();
-      const exactRequested = requestedReceiptPrinter
-        ? installed.find((printer) => String(printer.name || '').toLowerCase() === requestedReceiptPrinter.toLowerCase()
-          || String(printer.displayName || '').toLowerCase() === requestedReceiptPrinter.toLowerCase())
-        : null;
-      const tysooPrinter = exactRequested && /tysoo|tysso|prp.?300/i.test(String(exactRequested.name || ''))
-        ? exactRequested
-        : installed.find((printer) => /(?:tysoo|tysso).*prp.?300|prp.?300.*(?:tysoo|tysso)/i.test(String(printer.name || '')))
+      let preferredReceiptPrinter = config.printerName || options.printerName || '';
+      if (!preferredReceiptPrinter && !(options.printers && options.printers.length)) {
+        // Default counter printer for both ordinary receipts and F6 versements.
+        // Match the installed queue name; if it is absent, retain the existing
+        // Windows-default fallback rather than redirecting a ticket elsewhere.
+        const installed = await hardwareManager.listPrinters();
+        const match = installed.find((printer) => /(?:tysoo|tysso).*prp.?300|prp.?300.*(?:tysoo|tysso)/i.test(String(printer.name || '')))
           || installed.find((printer) => /prp.?300/i.test(String(printer.name || '')));
-      if (!tysooPrinter) {
-        const available = installed.map((printer) => printer.name || printer.displayName).filter(Boolean).join(', ');
-        throw new Error('Imprimante thermique Tysoo PRP-300 introuvable. Vérifiez que son pilote Windows est installé et que son nom apparaît dans les imprimantes. Imprimantes détectées : ' + (available || 'aucune'));
+        if (match) preferredReceiptPrinter = match.name;
       }
-      const targetConfig = {
-        printerName: tysooPrinter.name,
-        paperSize: options.paperWidth || config.paperWidth || '80mm'
-      };
+      const targetConfig = config.printerName
+        ? { printerName: config.printerName, paperSize: config.paperWidth }
+        : (options.printers && options.printers.length
+          ? { printers: options.printers }
+          : { printerName: preferredReceiptPrinter, paperSize: options.paperWidth || config.paperWidth || '80mm' });
       const targets = normalizeTargets(targetConfig, options.paperWidth || config.paperWidth || '80mm');
       const results = [];
       const requestId = options.jobId || 'receipt:' + require('crypto').createHash('sha256')
