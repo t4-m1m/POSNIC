@@ -203,6 +203,9 @@ const processSale = async (
 ) => {
   // Retry identity describes the submitted request, not derived charge/tax fields.
   const submittedPayload = structuredClone(data);
+  // The customer repository is needed by the early credit/edit checks below.
+  // Declare it before its first use to avoid a const temporal-dead-zone error.
+  const customerRepository = new CustomerRepository();
   // The decision gate closes over the caller's trusted context. Pricing adds
   // a local copy below; retain the gate's later verified device identity.
   const decisionContext = context;
@@ -347,7 +350,6 @@ const processSale = async (
 
     // Repositories for dependent modules to keep DB access out of services
     const itemRepository = new ItemRepository();
-    const customerRepository = new CustomerRepository();
     const registerRepository = new RegisterRepository();
 
     // Verify the account actually exists, not just that the client supplied an
