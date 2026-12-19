@@ -1432,7 +1432,7 @@ else if(settlementAmount>0.009){
  const payload={
   items,sales_total:sum,sales_sub_total:subtotal(),
   extra_discount:Number(b.discount??sale.sale_extra_discount??sale.extra_discount??0)||0,extra_discount_type:'price',
-  coupon_discount_value:Number(sale.coupon_discount_value||0),loyalty_redeem_value:Number(sale.loyalty_redeem_value||0),loyalty_redeem_points:Number(sale.loyalty_redeem_points||0),
+  coupon_code:String(b.coupon?.code||sale.coupon_code||'').trim().toUpperCase(),coupon_discount_value:Number(b.coupon?.discount??sale.coupon_discount_value??0)||0,loyalty_redeem_value:Number(sale.loyalty_redeem_value||0),loyalty_redeem_points:Number(sale.loyalty_redeem_points||0),
   customer_id:selectedCustomer?._id||selectedCustomer?.id||'',
   customer_name:selectedCustomer?.name||'',
   customer_phone:selectedCustomer?.phone||'',
@@ -1470,7 +1470,7 @@ else if(settlementAmount>0.009){
  state.saleEditContext=null;state.saleEditVendorConfirmed=false;
  b.items=[];b.customer=null;b.discount=0;b.coupon=null;b.note='';
  state.view='caisse';state.tab=1;state.drawer=null;location.hash='caisse';
- resetSalesHistoryAfterMutation();await render();
+ resetSalesHistoryAfterMutation();state.salesPeriod='all';state.salesSearch=String(updatedSale.sales_id||updatedSale.sale_number||sale.sales_id||sale.sale_number||'');await render();
  toast('Modification enregistrée. Différence '+(difference>=0?'+':'')+money(difference)+' DZD.'+(printWarning||' Ticket modifié réimprimé.'),printWarning?'warning':'success');
 }
 function returnSaleForm(sale){const lines=Array.isArray(sale.items)?sale.items:[];return `<p class="muted">Ticket ${esc(sale.sales_id||sale.sale_number||sale._id)} · ${esc(sale.customer_name||'Client de passage')} · ${money(sale.sales_total)} DZD</p><form id="return-form" class="form-grid"><div class="form-field full"><div class="table-wrap"><table><thead><tr><th>Article</th><th>Qté vendue</th><th>Prix</th><th>Qté retour</th></tr></thead><tbody>${lines.map((x,i)=>`<tr><td>${esc(x.item_name||x.name)}</td><td>${Number(x.item_quantity)||0}</td><td>${money(x.item_price)} DZD</td><td><input class="field" name="return_qty_${i}" type="number" min="0" max="${Number(x.item_quantity)||0}" step=".001" value="0" style="width:90px"></td></tr>`).join('')}</tbody></table></div></div><div class="form-field"><label>Mode de remboursement</label><select class="field" name="refund_method"><option value="cash">Espèces</option><option value="baridimob">BaridiMob / CCP</option><option value="tpe">TPE</option></select></div><div class="form-field"><label>Motif</label><input class="field" name="reason" required></div><div class="form-field full"><button class="btn primary">Valider le retour et réintégrer le stock</button></div></form>`;}
