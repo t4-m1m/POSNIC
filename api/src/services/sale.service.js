@@ -1432,6 +1432,26 @@ const processSale = async (
       Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2
     )) : 0;
     const editAdjustmentAmount = id !== '' ? round2(Number(salesTotalForDoc || 0) - editPreviousTotal, 2) : 0;
+    // A ticket is modified even when its final total is unchanged: replacing
+    // articles, quantities, prices or line discounts must still create a
+    // durable modification-history entry and visible modified status.
+    const editLineFingerprint = (line) => {
+      const rawId = line?.item_id ?? line?.item ?? line?.itemId ?? line?._id ?? '';
+      const itemId = rawId && typeof rawId === 'object'
+        ? String(rawId._id || rawId.id || rawId).toLowerCase()
+        : String(rawId || '').toLowerCase();
+      return [
+        itemId,
+        String(line?.item_name ?? line?.name ?? '').trim().toLowerCase(),
+        round2(Number(line?.item_quantity ?? line?.quantity) || 0, 3),
+        round2(Number(line?.sale_inline_item_price ?? line?.item_price ?? line?.unit_price ?? line?.selling_price) || 0, 2),
+        round2(Number(line?.total_amount ?? line?.total) || 0, 2),
+        round2(Number(line?.discount_amount ?? line?.discount ?? line?.item_discount) || 0, 2),
+      ];
+    };
+    const oldEditLines = Array.isArray(existingSale?.items) ? existingSale.items.map(editLineFingerprint) : [];
+    const newEditLines = Array.isArray(itemsale) ? itemsale.map(editLineFingerprint) : [];
+    const editItemsChanged = id !== '' && JSON.stringify(oldEditLines) !== JSON.stringify(newEditLines);
     const editRecordedAt = id !== '' ? new Date() : mongo_date;
     const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || globalThis.process.env.DEFAULT_TIMEZONE || 'UTC';
     const originalSaleDateForEdit = existingSale?.sale_original_snapshot?.date || existingSale?.sale_original_snapshot?.created_date || existingSale?.date || existingSale?.created_date || null;
@@ -1550,7 +1570,7 @@ const processSale = async (
               created_at: existingSale.last_edit_adjustment.date || existingSale.last_edit_adjustment.created_at,
               sale_date: existingSale.sale_original_snapshot?.date || existingSale.sale_original_snapshot?.created_date || existingSale.date || existingSale.created_date || null,
             }] : []),
-          ...(Math.abs(editAdjustmentAmount) >= 0.01 || hasTenderAdjustment ? [{
+          ...(Math.abs(editAdjustmentAmount) >= 0.01 || hasTenderAdjustment || editItemsChanged ? [{
             amount: Math.abs(editAdjustmentAmount),
             signed_amount: editAdjustmentAmount,
             old_total: editPreviousTotal,
@@ -1560,7 +1580,7 @@ const processSale = async (
             payment_breakdown: editAdjustmentPayments,
             tender_deltas_signed: true,
             credit_amount: editAdjustmentCreditAmount,
-            event_type: editAdjustmentAmount < -0.01 ? 'refund' : editAdjustmentAmount > 0.01 ? 'collection' : 'balance_adjustment',
+            event_type: editAdjustmentAmount < -0.01 ? 'refund' : editAdjustmentAmount > 0.01 ? 'collection' : editItemsChanged ? 'ticket_edit' : 'balance_adjustment',
             is_refund: editAdjustmentAmount < -0.01,
             is_same_day_edit: editIsSameCalendarDay === true,
             old_items: Array.isArray(existingSale?.items) ? existingSale.items : [],
@@ -2168,7 +2188,7 @@ const processSale = async (
       const previousTotal = Math.max(0, round2(Number(existingSale?.sales_total ?? existingSale?.total ?? 0) || 0, 2));
       const nextTotal = Number(salesTotalForDoc) || 0;
       const adjustment = round2(nextTotal - previousTotal, 2);
-      if (Math.abs(adjustment) >= 0.01 || (hasTenderAdjustment && !isEarlierDatePaymentRepartition)) {
+      if (Math.abs(adjustment) >= 0.01 || editItemsChanged || (hasTenderAdjustment && !isEarlierDatePaymentRepartition)) {
         const adjustmentDb = await BaseModel.getDb();
         await adjustmentDb.collection('sale_edit_adjustments').updateOne(
           { sale_id: saleId, old_total: previousTotal, new_total: nextTotal, created_at: editRecordedAt },
