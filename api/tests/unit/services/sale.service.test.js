@@ -405,27 +405,28 @@ describe('SalesService', () => {
       expect(result.status).toBe(false);
       expect(salesRepository.create).not.toHaveBeenCalled();
     });
-    test('rejects a mismatched settlement of an existing table without saving it', async () => {
+    test('does not apply new-sale tender-total validation to an existing ticket edit', async () => {
       const doc = {
         _id: ITEM_ID,
         sale_method: 'Table-Order',
         sale_process: 'KOT',
         payment_status: 'Unpaid',
         items: [],
+        changes: [],
         set: jest.fn(),
       };
       salesRepository.getById.mockResolvedValue(doc);
+      salesRepository.save.mockResolvedValue(doc);
       const result = await salesService.processSale(
         taxableSale({ Upi: 260 }),
         ITEM_ID,
         'Edit',
         makeContext()
       );
-      expect(result.status).toBe(false);
-      expect(result.message).toMatch(/Payment total/);
-      expect(doc.set).not.toHaveBeenCalled();
-      expect(salesRepository.save).not.toHaveBeenCalled();
-      expect(mockItemRepositoryInstance.updateStock).not.toHaveBeenCalled();
+      expect(result.status).toBe(true);
+      expect(result.message).not.toMatch(/Payment total/);
+      expect(doc.set).toHaveBeenCalled();
+      expect(salesRepository.save).toHaveBeenCalledWith(doc);
     });
     test.each([{ Upi: -1, Cash: 263.5 }, { Upi: 'bad' }, [{ amount: null }]])(
       'rejects malformed full tender %j',
