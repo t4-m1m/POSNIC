@@ -266,7 +266,7 @@ const processSale = async (
     const isWalkIn = !data.customer_id || !customerName ||
       /walk.?in|cash customer|comptoir|client\s+de\s+passage/i.test(customerName);
       /walk.?in|cash customer|comptoir|client\s+de\\s+passage/i.test(customerName);
-    const isStandaloneTicketModification = data.preserve_existing_payment === true;
+    const isStandaloneTicketModification = process === 'Edit' || data.preserve_existing_payment === true;
     // F7 LIVRAISON_ZR is a direct, fully-paid sale tender, never customer credit.
     const isAdmin = context.isAdmin === true;
     if (!isStandaloneTicketModification && !hasZrDeliveryTender && !isAdmin && isWalkIn && (pendingBalance > 0.01 || creditTender > 0.01))
