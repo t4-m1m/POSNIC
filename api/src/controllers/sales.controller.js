@@ -1108,8 +1108,23 @@ class SalesController extends BaseController {
         );
       }
 
+      // Read back the committed Mongo document before acknowledging an edit.
+      // The small savedAnswer returned by processSale is only a receipt
+      // acknowledgement; returning it as though it were the sale made clients
+      // keep displaying the pre-edit ticket. The authoritative response is the
+      // persisted document read after .save().
+      const persistedSale = await salesService.getSaleById(id, { SaleModel });
+      if (!persistedSale) {
+        return this.error(res, 'La vente modifiée est introuvable après enregistrement.', 500);
+      }
+
       // PHP sales.php::edit() forwards the model message directly.
-      return this.success(res, result.data, result.message || SUCCESS_MESSAGES.SALE_UPDATED, 200);
+      return this.success(
+        res,
+        persistedSale,
+        result.message || SUCCESS_MESSAGES.SALE_UPDATED,
+        200
+      );
     } catch (error) {
       // Paid-bill correction uses branch-access errors with a numeric status.
       // Return expected refusals to the till instead of masking them as a 500.
