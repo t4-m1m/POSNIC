@@ -2488,7 +2488,7 @@ document.addEventListener('click',async event=>{
     const date=String(document.querySelector('#purchase-zero-date')?.value||new Date().toISOString().slice(0,10)),parts=date.split('-'),referenceDate=parts[0].slice(-2)+'-'+parts[1];
     const model=(line.model||line.reference||('ACHAT'+Date.now())).replace(/[^\p{L}\p{N}-]/gu,'').slice(0,40);
     const generatedName=((line.type||line.description||'article')+' '+abbr+'-'+referenceDate+'/'+model).toLocaleUpperCase('fr');
-    const existing=rowsOf(await get('v2/items/fast-search',{q:generatedName,limit:10,page:1}).catch(()=>[])).find(x=>String(x.name||'').toLocaleLowerCase('fr')===generatedName);
+    const existing=rowsOf(await get('v2/items/fast-search',{q:generatedName,limit:10,page:1}).catch(()=>[])).find(x=>String(x.name||'').toLocaleUpperCase('fr')===generatedName);
     if(existing){id=String(existing._id||existing.id);name=existing.name;}
     else{
      let barcode='',unique=false;
