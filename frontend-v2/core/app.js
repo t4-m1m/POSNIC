@@ -1453,11 +1453,18 @@ else if(settlementAmount>0.009){
   register_id:sale.register_id||sale.cashregister_id||sale.register||'',branch_id:sale.branch_id||state.user?.branch_id||''
  };
  await put('sales/'+encodeURIComponent(sale._id),payload);
+ const refreshed=await get('sales/'+encodeURIComponent(sale._id));
+ const updatedSale=refreshed?.data?.data||refreshed?.data||refreshed?.sale||refreshed;
+ const persistedTotal=Number(updatedSale?.sales_total??updatedSale?.total);
+ if(!Number.isFinite(persistedTotal)||Math.abs(persistedTotal-sum)>0.01){
+  throw new Error('La base de données n’a pas confirmé le nouveau total. Total demandé : '+money(sum)+' DZD · total relu : '+(Number.isFinite(persistedTotal)?money(persistedTotal)+' DZD':'introuvable')+'. Le ticket reste en mode modification.');
+ }
+ if(!Array.isArray(updatedSale?.items)||updatedSale.items.length!==payload.items.length){
+  throw new Error('La base de données n’a pas confirmé les nouvelles lignes du ticket. Le ticket reste en mode modification.');
+ }
  resetSalesHistoryAfterMutation();
  let printWarning='';
  try{
-  const refreshed=await get('sales/'+encodeURIComponent(sale._id));
-  const updatedSale=refreshed?.data||refreshed?.sale||refreshed;
   await printSaleReceiptDocument(updatedSale,{source:'Modification de vente',docName:'SamarinaPOS Ticket modifié'});
  }catch(error){printWarning=' Enregistrement effectué, mais impression impossible : '+error.message;}
  state.saleEditContext=null;state.saleEditVendorConfirmed=false;
