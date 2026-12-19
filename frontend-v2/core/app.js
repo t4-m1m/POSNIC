@@ -1445,6 +1445,7 @@ else if(settlementAmount>0.009){
   payment_status:pending<=0.01?'Paid':paid>0.01?'Partialy Paid':'Unpaid',
   partial_check:pending>0.01?'true':'false',partial_balance:String(paid),payment_pending:String(pending),unpaid:paid<=0.01?'true':'false',
   multi_payment:paymentsObject,preserve_existing_payment:true,edit_payment_repartition_only:mode==='F2'&&earlierDateF2&&Math.abs(difference)<0.01,
+  edit_payment_allocation:mode==='F2'&&!!selectedPayments,
   edit_adjustment_method:adjustmentMethod,
   edit_adjustment_payment_amount:nonCreditAmount,
   edit_adjustment_payments:adjustmentPayments,
