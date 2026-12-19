@@ -367,7 +367,7 @@ const processSale = async (
       }
     }
 
-    if (data.register_id) {
+    if (data.register_id && process !== 'Edit') {
       const registerSession = await registerRepository.validateSessionOwner(
         data.register_id,
         context.userId,
