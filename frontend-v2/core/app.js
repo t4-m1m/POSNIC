@@ -1458,7 +1458,7 @@ else if(settlementAmount>0.009){
  try{
   const refreshed=await get('sales/'+encodeURIComponent(sale._id));
   const updatedSale=refreshed?.data||refreshed?.sale||refreshed;
-  await printSavedSaleReceipt(sale._id,updatedSale,{source:'Modification de vente',docName:'SamarinaPOS Ticket modifié'});
+  await printSaleReceiptDocument(updatedSale,{source:'Modification de vente',docName:'SamarinaPOS Ticket modifié'});
  }catch(error){printWarning=' Enregistrement effectué, mais impression impossible : '+error.message;}
  state.saleEditContext=null;state.saleEditVendorConfirmed=false;
  b.items=[];b.customer=null;b.discount=0;b.coupon=null;b.note='';
