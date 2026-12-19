@@ -1431,7 +1431,7 @@ else if(settlementAmount>0.009){
  const adjustmentMethod=adjustmentMethods.length===1?adjustmentMethods[0]:adjustmentMethods.length?'Mixed':primaryTender;
  const payload={
   items,sales_total:sum,sales_sub_total:subtotal(),
-  extra_discount:Number(b.discount??sale.sale_extra_discount??sale.extra_discount??0)||0,extra_discount_type:'price',
+  extra_discount:Math.max(0,Math.round(((Number(b.discount)||0)-(Number(sale.loyalty_redeem_value)||0))*100)/100),extra_discount_type:'price',
   coupon_code:String(b.coupon?.code||sale.coupon_code||'').trim().toUpperCase(),coupon_discount_value:Number(b.coupon?.discount??sale.coupon_discount_value??0)||0,loyalty_redeem_value:Number(sale.loyalty_redeem_value||0),loyalty_redeem_points:Number(sale.loyalty_redeem_points||0),
   customer_id:selectedCustomer?._id||selectedCustomer?.id||'',
   customer_name:selectedCustomer?.name||'',
