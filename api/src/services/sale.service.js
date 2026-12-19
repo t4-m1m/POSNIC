@@ -1279,6 +1279,7 @@ const processSale = async (
     // Wallet flows have separate ledger semantics. Never silently
     // increase a submitted tender or rewrite an already collected payment.
     if (
+      process !== 'Edit' &&
       data.preserve_existing_payment !== true &&
       (paymentStatus === 'Paid' || paymentStatus === 'Partialy Paid') &&
       data.wallet_check !== true &&
