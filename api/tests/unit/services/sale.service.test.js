@@ -851,12 +851,13 @@ describe('SalesService', () => {
         payment_status: 'Unpaid',
       });
       const result = await salesService.processSale(
-        makeSaleData({ sale_method: 'Table-Order', payment_mode: '', payment_status: 'Unpaid' }),
+        makeSaleData({ sale_method: 'Table-Order', payment_mode: '', payment_status: 'Unpaid', register_id: '64f8f2f4c2b9c0a1e4b66666' }),
         saleId,
         'Edit',
         makeContext()
       );
       expect(result.status).toBe(true);
+      expect(mockRegisterRepositoryInstance.validateSessionOwner).not.toHaveBeenCalled();
       expect(kotNotifications).toEqual([
         { branchId: BRANCH_ID, saleId, reason: 'updated', at: expect.any(Number) },
       ]);
