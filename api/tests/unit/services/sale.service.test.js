@@ -1750,6 +1750,55 @@ describe('SalesService', () => {
       expect(result.status).toBe(true);
     });
 
+    test('F1 historical price reduction applies the signed invoice decrease to the receivable, not as an F2 allocation', async () => {
+      const original = {
+        _id: SALE_ID,
+        items: [{
+          item_id: ITEM_ID, item_quantity: 2, item_name: 'Test',
+          item_sku: 'SKU001', item_status: '', item_unit: 'qty', item_price: 100,
+        }],
+        changes: [],
+        sales_id: 'INV-HIST-EDIT',
+        sales_total: 200,
+        total: 200,
+        payment_status: 'Partialy Paid',
+        payment_pending: 100,
+        paid_amount: 100,
+        partial_balance: 100,
+        multi_payment: { Cash: 100 },
+        date: new Date('2020-01-01T10:00:00.000Z'),
+        set: jest.fn(),
+      };
+      salesRepository.getById.mockResolvedValue(original);
+      mockItemRepositoryInstance.findItemById.mockResolvedValue(
+        makeItemDoc({ selling_price: 100, track_inventory: false })
+      );
+      const result = await salesService.processSale(
+        makeSaleData({
+          sales_total: '100',
+          items: [makeItemPayload({ item_quantity: '1', sale_inline_item_price: 100 })],
+          payment_mode: 'Cash',
+          multi_payment: { Cash: 100 },
+          payment_status: 'Paid',
+          payment_pending: '0',
+          partial_check: 'false',
+          partial_balance: '100',
+          paid_amount: 100,
+          preserve_existing_payment: true,
+          edit_payment_allocation: false,
+          edit_adjustment_payments: {},
+        }),
+        SALE_ID,
+        'Edit',
+        makeContext()
+      );
+      expect(result.status).toBe(true);
+      const saved = original.set.mock.calls[0][0];
+      expect(saved.sales_total).toBe(100);
+      expect(saved.payment_pending).toBe(0);
+      expect(saved.payment_status).toBe('Paid');
+    });
+
     test('desktop Modify retains a Captain line and its agreed price after catalogue changes', async () => {
       const pricing = require('../../../src/services/pricing-authority');
       const doc = {
