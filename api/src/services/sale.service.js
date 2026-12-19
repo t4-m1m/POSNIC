@@ -1151,7 +1151,10 @@ const processSale = async (
       oldPaid = Math.max(0, Number(oldPaid) || 0);
       const wasUnpaid = oldStatus === 'unpaid' || (oldPaid <= 0 && oldPending > 0);
       const hasDatedEditTenderPlan =
-        data.edit_adjustment_payments && typeof data.edit_adjustment_payments === 'object';
+        data.edit_payment_allocation === true ||
+        (data.edit_payment_allocation !== false &&
+          data.edit_adjustment_payments && typeof data.edit_adjustment_payments === 'object' &&
+          (Object.keys(data.edit_adjustment_payments).length > 0 || data.edit_payment_repartition_only === true));
 
       if (hasDatedEditTenderPlan) {
         // F2 is a full reallocation, not an invoice-difference payment.
@@ -1189,7 +1192,8 @@ const processSale = async (
         data.partial_balance = 0;
       } else {
         // Non-F2 legacy edits keep their existing receivable unchanged.
-        const due = Math.min(finalSaleTotAmount, oldPending);
+        const invoiceDecrease = Math.min(0, round2(finalSaleTotAmount - oldTotal, 2));
+        const due = Math.min(finalSaleTotAmount, Math.max(0, round2(oldPending + invoiceDecrease, 2)));
         partialCheck = due > 0.01;
         partialBalance = Math.max(0, round2(finalSaleTotAmount - due, 2));
         paymentStatus = due <= 0.01 ? 'Paid' : partialBalance > 0.01 ? 'Partialy Paid' : 'Unpaid';
