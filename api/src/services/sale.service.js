@@ -1451,7 +1451,8 @@ const processSale = async (
     };
     const oldEditLines = Array.isArray(existingSale?.items) ? existingSale.items.map(editLineFingerprint) : [];
     const newEditLines = Array.isArray(itemsale) ? itemsale.map(editLineFingerprint) : [];
-    const editItemsChanged = id !== '' && JSON.stringify(oldEditLines) !== JSON.stringify(newEditLines);
+    const editItemsChanged = id !== '' && data.edit_payment_repartition_only !== true &&
+      JSON.stringify(oldEditLines) !== JSON.stringify(newEditLines);
     const editRecordedAt = id !== '' ? new Date() : mongo_date;
     const editTimeZone = context.branchSettings?.time_zone || context.branchSettings?.timezone || globalThis.process.env.DEFAULT_TIMEZONE || 'UTC';
     const originalSaleDateForEdit = existingSale?.sale_original_snapshot?.date || existingSale?.sale_original_snapshot?.created_date || existingSale?.date || existingSale?.created_date || null;
