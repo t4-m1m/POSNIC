@@ -1191,7 +1191,7 @@ const processSale = async (
         data.partial_check = 'false';
         data.partial_balance = 0;
       } else {
-        // Non-F2 legacy edits keep their existing receivable unchanged.
+        // F1 keeps the tender allocation intact: a price decrease is first applied against the old receivable, while a price increase is collected through the selected tender.
         const invoiceDecrease = Math.min(0, round2(finalSaleTotAmount - oldTotal, 2));
         const due = Math.min(finalSaleTotAmount, Math.max(0, round2(oldPending + invoiceDecrease, 2)));
         partialCheck = due > 0.01;
