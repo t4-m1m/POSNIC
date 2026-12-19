@@ -1751,6 +1751,13 @@ describe('SalesService', () => {
     });
 
     test('F1 historical price reduction applies the signed invoice decrease to the receivable, not as an F2 allocation', async () => {
+      const collection = {
+        findOne: jest.fn().mockResolvedValue(null),
+        updateOne: jest.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+        insertOne: jest.fn().mockResolvedValue({ insertedId: 'edit-event' }),
+        find: jest.fn().mockReturnValue({ toArray: jest.fn().mockResolvedValue([]) }),
+      };
+      BaseModel.getDb.mockResolvedValue({ collection: jest.fn(() => collection) });
       const original = {
         _id: SALE_ID,
         items: [{
