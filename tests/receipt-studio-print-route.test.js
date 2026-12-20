@@ -194,3 +194,14 @@ test('Receipt Studio preview uses mutable CSS and cache-busted frontend assets',
  assert.match(css,/\\.shell>\\.rail>\\.nav\\{position:relative!important/);
  assert.match(css,/\\.receipt-totals-block>div\\{border:0!important/);
 });
+
+test('F1/F2 and F7 checkout receipts always use the same Windows thermal HTML route as F6', () => {
+  const app = read('frontend-v2/core/app.js');
+  const checkoutStart = app.indexOf('async function checkout(form,options={})');
+  const checkoutEnd = app.indexOf('let mobileBasketTimer', checkoutStart);
+  const checkout = app.slice(checkoutStart, checkoutEnd);
+  assert.match(checkout, /if\(options\.mode==='Versement'\)[\s\S]*?printSaleReceiptDocument\(receiptSale,\{copies:2,source:'F6 Versement'/);
+  assert.match(checkout, /else if\(window\.electronAPI\?\.printer\?\.print\)\{await printSaleReceiptDocument\(receiptSale,\{source:zrDeliveryPayment\?'F7 Livraison ZR':'Vente F1\/F2'/);
+  assert.doesNotMatch(checkout, /samarinapos-auto-print-receipt/);
+  assert.match(app, /const result=await bridge\.print\(html,printOptions\)/);
+});
