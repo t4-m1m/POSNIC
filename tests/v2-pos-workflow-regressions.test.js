@@ -34,6 +34,7 @@ test('the existing client-directory search filters the full loaded directory wit
 test('adding a cashier catalogue result clears the query and restores the default catalogue', () => {
   const app = read('frontend-v2/core/app.js');
   assert.match(app, /state\.barcodeSearch='';const searchInput=document\.querySelector\('#barcode-search'\);if\(searchInput\)searchInput\.value='';addItem\(item\)/);
+  assert.match(app, /addItem\(item,1,\{render:false\}\);if\(!ok\)return;state\.barcodeSearch='';const searchInput=document\.querySelector\('#barcode-search'\)/);
 });
 
 test('thermal HTML receipts resolve a real configured thermal printer, never a virtual Windows default', () => {
