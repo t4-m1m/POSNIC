@@ -683,7 +683,21 @@ class HardwareManager {
       }
       // Printing is always submitted silently to the resolved device.
 
-      const deviceName = await this._resolvePrinterName(options.printerName);
+      const isThermalPage = ['58mm', '80mm', '112mm'].includes(sizeKey);
+      let requestedPrinterName = String(options.printerName || '').trim();
+      const isVirtualPrinter = name => /onenote|microsoft print to pdf|microsoft xps document writer|\bfax\b/i.test(String(name || ''));
+      if (isThermalPage && (!requestedPrinterName || isVirtualPrinter(requestedPrinterName))) {
+        requestedPrinterName = require('./device-preferences').receiptPrinterName() || '';
+        if (isVirtualPrinter(requestedPrinterName)) requestedPrinterName = '';
+        if (!requestedPrinterName) {
+          const installed = await this.listPrinters();
+          const match = installed.find(printer => /tysoo|tysso/i.test(String(printer.name || '')))
+            || installed.find(printer => /prp.?300|thermal|receipt|pos.?80c|80mm|58mm/i.test(String(printer.name || '')));
+          if (!match) throw new Error('Aucune imprimante thermique configurée ou détectée. Sélectionnez votre imprimante Tysoo/Tysso dans Imprimantes & Ticket Studio.');
+          requestedPrinterName = match.name;
+        }
+      }
+      const deviceName = await this._resolvePrinterName(requestedPrinterName);
       receiptPrinter = deviceName;
 
       const expectedReceipt = /data-receipt-design\s*=|data-receipt-studio\s*=/.test(htmlContent);
