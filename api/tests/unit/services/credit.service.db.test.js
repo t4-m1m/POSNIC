@@ -27,6 +27,7 @@ function matches(doc, query) {
     if (qv && typeof qv === 'object' && !(qv instanceof ObjectId)) {
       if ('$in' in qv) return qv.$in.map(String).includes(String(dv));
       if ('$gt' in qv) return Number(dv) > Number(qv.$gt);
+      if ('$ne' in qv) return String(dv) !== String(qv.$ne);
     }
     return String(dv) === String(qv);
   });
@@ -257,6 +258,38 @@ describe('CreditService legacy debt reference compatibility', () => {
   });
   afterEach(() => {
     BaseModel.getDb = undefined;
+  });
+
+  test('manual migration correction preserves the original debt amount and creates no payment', async () => {
+    const debtId = new ObjectId('64f0000000000000000000c1');
+    const customerId = new ObjectId(CUST);
+    const transaction = makeCollection([{
+      _id: debtId, customer_id: customerId, branch_id: new ObjectId(BRANCH),
+      license: 'lic-test', sale_id: 'SALE-OLD-001', pending: 1250,
+    }]);
+    const payments = makeCollection([]);
+    BaseModel.getDb = jest.fn().mockResolvedValue(makeDb({ transaction, credit_payments: payments }));
+    const result = await svc.voidIncorrectDebt(CUST, String(debtId), {
+      reason: 'Already settled in the previous POS',
+    }, { branchId: BRANCH, userName: 'Admin', userId: 'cashier-1' });
+    expect(result.is_voided).toBe(true);
+    expect(result.payment_created).toBe(false);
+    expect(result.cash_movement_created).toBe(false);
+    expect(transaction._docs[0].pending).toBe(1250);
+    expect(transaction._docs[0].voided_original_pending).toBe(1250);
+    expect(transaction._docs[0].voided_reason).toBe('Already settled in the previous POS');
+    expect(payments._docs).toHaveLength(0);
+  });
+
+  test('ledger excludes manually voided imported debt records', async () => {
+    const transaction = makeCollection([{
+      _id: new ObjectId(), customer_id: CUST, branch_id: BRANCH,
+      license: 'lic-test', sale_id: 'SALE-VOIDED-001', sale_total: 900,
+      pending: 900, is_voided: true,
+    }]);
+    BaseModel.getDb = jest.fn().mockResolvedValue(makeDb({ transaction, sales: makeCollection([]) }));
+    const rows = await svc.ledger(CUST, BRANCH);
+    expect(rows).toHaveLength(0);
   });
 
   test('ledger includes debts whose customer_id and branch_id were stored as strings', async () => {
