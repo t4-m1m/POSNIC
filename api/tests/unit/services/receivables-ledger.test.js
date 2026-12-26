@@ -54,6 +54,7 @@ describe('receivables-ledger reconciliation', () => {
     const result = await reconcileReceivables(db, { license, branchId: branch });
     expect(result.created).toBe(0);
     expect(result.updated).toBe(0);
+    expect(result.outstanding).toBe(0);
     expect(db.transactions).toHaveLength(1);
     expect(db.transactions[0].pending).toBe(1200);
     expect(db.transactions[0].is_voided).toBe(true);

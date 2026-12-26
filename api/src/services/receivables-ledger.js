@@ -65,7 +65,7 @@ async function syncSaleReceivable(db, sale, { license, branchId, now = new Date(
         description: 'Duplicate sale-credit row reconciled; see primary ledger row',
       } });
     }
-    return { updated: true, duplicates_neutralized: Math.max(0, rows.length - 1), pending };
+    return { updated: true, duplicates_neutralized: Math.max(0, activeRows.length - 1), pending };
   }
   return { skipped: true };
 }
@@ -87,7 +87,7 @@ async function reconcileReceivables(db, { license, branchId, customerId, now = n
     if (result.created) created++;
     if (result.updated) updated++;
     duplicatesNeutralized += result.duplicates_neutralized || 0;
-    if (pending > 0.009) outstanding += pending;
+    if (pending > 0.009 && result.reason !== 'manually_voided_receivable') outstanding += pending;
   }
   return { scanned, created, updated, duplicates_neutralized: duplicatesNeutralized, outstanding: round2(outstanding) };
 }
