@@ -62,6 +62,13 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
       <td><span class="cf-order-state">${state}</span></td><td>${id ? `<button type="button" class="cf-open-sale" data-sale-edit="${esc(id)}">Voir</button>` : '—'}</td>
     </tr>`;
   }).join('');
+  const debtLedger = Array.isArray(summary.debtLedger) ? summary.debtLedger.filter(row => !row.is_voided && Number(row.pending) > 0) : [];
+  const debtRows = debtLedger.map(row => `<tr data-credit-correction-row>
+    <td><strong>${esc(row.receipt_number || row.sale_id || 'Ticket importé')}</strong><small>${esc(fmtDate(row.date))}</small></td>
+    <td class="cf-amount">${money(Number(row.pending)||0)} DA</td>
+    <td><input data-credit-correction-reason maxlength="240" placeholder="Motif : déjà réglée dans l’ancien POS" aria-label="Motif de correction"></td>
+    <td><button type="button" class="cf-debt-void" data-credit-void="${esc(row.transaction_id)}" data-customer-id="${esc(customerId)}">Neutraliser</button></td>
+  </tr>`).join('');
   const safeName = esc(name);
   return `
   <section class="customer-fiche-v3">
@@ -138,8 +145,13 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
           <div class="cf-table-wrap"><table><thead><tr><th>Date</th><th>Ticket</th><th>Total</th><th>État</th><th></th></tr></thead><tbody>${history || '<tr><td colspan="5" class="cf-empty">Aucun achat enregistré pour le moment.</td></tr>'}</tbody></table></div>
           <div class="cf-last-purchase"><span>Dernier achat</span><strong>${esc(lastVisit ? fmtDate(lastVisit) : 'Aucune visite enregistrée')}</strong></div>
         </section>
+        <section class="cf-panel cf-debt-reconciliation">
+          <div class="cf-section-head"><div><span class="cf-section-number">05</span><div><h2>Correction des dettes importées</h2><p>Neutraliser uniquement les faux restes dus issus de la migration.</p></div></div><span class="cf-section-icon">${icon('wallet')}</span></div>
+          <p class="cf-debt-note">Cette action conserve le ticket et son montant d’origine. Elle retire seulement cette dette des soldes à encaisser. Aucun paiement, recette ou mouvement de caisse n’est créé.</p>
+          <div class="cf-table-wrap"><table><thead><tr><th>Ticket / date</th><th>Reste affiché</th><th>Motif obligatoire</th><th></th></tr></thead><tbody>${debtRows || '<tr><td colspan="4" class="cf-empty">Aucune dette ouverte à corriger.</td></tr>'}</tbody></table></div>
+        </section>
         <section class="cf-panel cf-loyalty">
-          <div class="cf-section-head"><div><span class="cf-section-number">05</span><div><h2>Fidélité & relation</h2><p>Repères utiles au prochain passage en boutique.</p></div></div><span class="cf-section-icon">${icon('star')}</span></div>
+          <div class="cf-section-head"><div><span class="cf-section-number">06</span><div><h2>Fidélité & relation</h2><p>Repères utiles au prochain passage en boutique.</p></div></div><span class="cf-section-icon">${icon('star')}</span></div>
           <div class="cf-points-card"><div><span>Solde de points</span><strong>${points.toLocaleString('fr-FR')}</strong></div><span class="cf-points-symbol">${icon('gift')}</span></div>
           <div class="cf-detail-row"><span>Niveau</span><b>${esc(loyaltyTier)}</b></div>
           <div class="cf-detail-row"><span>Valeur des points</span><b>${pointValue>0?money(pointValue)+' DA':'—'}</b></div>
@@ -150,7 +162,7 @@ export function renderCustomerFiche(customer, summary, sales, customerId, helper
           <div class="cf-detail-row"><span>WhatsApp</span><b>${prefs.whatsappNotifications === true ? 'Autorisé' : 'Non autorisé'}</b></div>
         </section>
         <section class="cf-panel cf-notes">
-          <div class="cf-section-head"><div><span class="cf-section-number">06</span><div><h2>Notes privées</h2><p>Informations à garder en tête lors de la vente.</p></div></div><span class="cf-section-icon">${icon('note')}</span></div>
+          <div class="cf-section-head"><div><span class="cf-section-number">07</span><div><h2>Notes privées</h2><p>Informations à garder en tête lors de la vente.</p></div></div><span class="cf-section-icon">${icon('note')}</span></div>
           <textarea name="notes" rows="3" placeholder="Préférences, demandes particulières, suivi…">${esc(customer.notes || '')}</textarea>
         </section>
       </aside>
