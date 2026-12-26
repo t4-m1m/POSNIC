@@ -17,6 +17,7 @@ router.post('/settings', bindController(creditController.saveSettings));
 
 router.get('/outstanding', bindController(creditController.outstanding));
 router.get('/ledger/:customerId', bindController(creditController.ledger));
+router.post('/void/:customerId/:transactionId', bindController(creditController.voidDebt));
 router.post('/settle/:customerId', bindController(creditController.settle));
 router.get('/check-limit', bindController(creditController.checkLimit));
 

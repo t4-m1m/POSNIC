@@ -121,7 +121,7 @@ class CreditService {
     const db = await BaseModel.getDb();
     await reconcileReceivables(db, { license: BaseModel.license, branchId, customerId });
     const customerIds = [oid(customerId), String(customerId)].filter(value => value != null);
-    const match = { customer_id: { $in: customerIds }, license: BaseModel.license };
+    const match = { customer_id: { $in: customerIds }, license: BaseModel.license, is_voided: { $ne: true } };
     if (branchId) match.branch_id = { $in: [oid(branchId), String(branchId)] };
     const rows = await db.collection('transaction').aggregate([
       { $match: match },
@@ -134,7 +134,7 @@ class CreditService {
   async outstanding(branchId, { minDue = 0, minAgeDays = 0 } = {}) {
     const db = await BaseModel.getDb();
     await reconcileReceivables(db, { license: BaseModel.license, branchId });
-    const match = { license: BaseModel.license };
+    const match = { license: BaseModel.license, is_voided: { $ne: true } };
     if (branchId) match.branch_id = { $in: [oid(branchId), String(branchId)] };
     const grouped = await db.collection('transaction').aggregate([
       { $match: match },
@@ -201,7 +201,7 @@ class CreditService {
     if (!ObjectId.isValid(String(customerId || ''))) throw new Error('Invalid customer ID');
     const db = await BaseModel.getDb();
     await reconcileReceivables(db, { license: BaseModel.license, branchId, customerId });
-    const query = { customer_id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license };
+    const query = { customer_id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license, is_voided: { $ne: true } };
     if (branchId) query.branch_id = { $in: [oid(branchId), String(branchId)] };
     const rows = await db.collection('transaction').find(query).sort({ created_date: 1, _id: 1 }).toArray();
     const sales = db.collection('sales');
@@ -228,6 +228,58 @@ class CreditService {
     return result;
   }
 
+  /**
+   * Neutralize an incorrect imported receivable without deleting its source
+   * row, editing the original sale, or creating a payment/cash movement.
+   */
+  async voidIncorrectDebt(customerId, transactionId, input = {}, ctx = {}) {
+    if (!ObjectId.isValid(String(customerId || '')) || !ObjectId.isValid(String(transactionId || ''))) {
+      throw new Error('Invalid customer or debt record ID');
+    }
+    const reason = String(input.reason || '').trim().slice(0, 240);
+    if (reason.length < 5) throw new Error('Enter a clear correction reason (at least 5 characters)');
+    const db = await BaseModel.getDb();
+    const query = {
+      _id: oid(transactionId),
+      customer_id: { $in: [oid(customerId), String(customerId)] },
+      license: BaseModel.license,
+      is_voided: { $ne: true },
+    };
+    if (ctx.branchId) query.branch_id = { $in: [oid(ctx.branchId), String(ctx.branchId)] };
+    const row = await db.collection('transaction').findOne(query);
+    if (!row) throw new Error('Open debt record not found for this customer and branch');
+    if (!(Number(row.pending) > 0)) throw new Error('This record has no outstanding amount to correct');
+    const priorPayment = await db.collection('credit_payments').findOne({
+      license: BaseModel.license,
+      'allocations.transaction_id': String(transactionId),
+    });
+    if (priorPayment) throw new Error('This debt already has a recorded payment in this POS and cannot be neutralized here');
+    const now = new Date();
+    const updated = await db.collection('transaction').updateOne(
+      { ...query, pending: row.pending },
+      { $set: {
+        is_voided: true,
+        voided_at: now,
+        voided_by: ctx.userName || '',
+        voided_by_user_id: ctx.userId ? String(ctx.userId) : '',
+        voided_reason: reason,
+        voided_source: 'manual_migration_correction',
+        voided_original_pending: Number(row.pending),
+        updated_date: now,
+      } }
+    );
+    if (!updated.matchedCount) throw new Error('Debt record changed while correcting it. Refresh and retry.');
+    return {
+      transaction_id: String(transactionId),
+      customer_id: String(customerId),
+      neutralized_amount: round2(row.pending),
+      reason,
+      is_voided: true,
+      payment_created: false,
+      cash_movement_created: false,
+    };
+  }
+
   async settleDebt(customerId, input = {}, ctx = {}) {
     if (!ObjectId.isValid(String(customerId || ''))) throw new Error('Invalid customer ID');
     const amount = round2(input.amount);
@@ -239,7 +291,7 @@ class CreditService {
     await reconcileReceivables(db, { license: BaseModel.license, branchId: ctx.branchId, customerId });
     const customer = await db.collection('customers').findOne({ _id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license, is_deleted: { $ne: true } });
     if (!customer) throw new Error('Customer not found');
-    const query = { customer_id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license };
+    const query = { customer_id: { $in: [oid(customerId), String(customerId)] }, license: BaseModel.license, is_voided: { $ne: true } };
     if (ctx.branchId) query.branch_id = { $in: [oid(ctx.branchId), String(ctx.branchId)] };
     const transactions = await db.collection('transaction').find(query).sort({ created_date: 1, _id: 1 }).toArray();
     const due = round2(transactions.reduce((sum, row) => sum + Math.max(0, Number(row.pending) || 0), 0));

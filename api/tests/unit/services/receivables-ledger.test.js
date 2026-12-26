@@ -41,6 +41,24 @@ describe('receivables-ledger reconciliation', () => {
     expect(db.transactions).toHaveLength(1);
     expect(db.transactions[0].pending).toBe(750);
   });
+  test('does not recreate or rewrite a manually neutralized migration debt row', async () => {
+    const saleId = new ObjectId('64f000000000000000000007');
+    const voided = {
+      _id: new ObjectId('64f000000000000000000008'),
+      sale_id: saleId, customer_id: customer, pending: 1200,
+      is_voided: true, voided_reason: 'Already paid in old POS',
+      license, branch_id: branch,
+    };
+    const sale = { _id: saleId, customer_id: customer, payment_pending: 1200, sales_total: 1200, branch_id: branch, license };
+    const db = makeDb([sale], [voided]);
+    const result = await reconcileReceivables(db, { license, branchId: branch });
+    expect(result.created).toBe(0);
+    expect(result.updated).toBe(0);
+    expect(db.transactions).toHaveLength(1);
+    expect(db.transactions[0].pending).toBe(1200);
+    expect(db.transactions[0].is_voided).toBe(true);
+    expect(db.transactions[0].voided_reason).toBe('Already paid in old POS');
+  });
   test('updates an existing sale ledger to the sale balance and neutralizes duplicate rows', async () => {
     const saleId = new ObjectId('64f000000000000000000004');
     const sale = { _id: saleId, customer_id: customer, payment_pending: 300, sales_total: 900, branch_id: branch, license };

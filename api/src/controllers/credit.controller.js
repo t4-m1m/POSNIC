@@ -76,6 +76,19 @@ class CreditController extends BaseController {
     }
   }
 
+  /** POST /credit/void/:customerId/:transactionId - neutralize an incorrect imported debt. */
+  async voidDebt(req, res) {
+    try {
+      if (!this._canWrite(req)) return this.error(res, 'Unauthorized', 403);
+      const ctx = this._ctx(req);
+      const data = await this.service.voidIncorrectDebt(req.params.customerId, req.params.transactionId, req.body || {}, ctx);
+      return this.success(res, data, 'Incorrect debt neutralized');
+    } catch (e) {
+      console.error('Error in credit.voidDebt:', e);
+      return this.error(res, e.message, /changed while correcting/.test(e.message) ? 409 : 400);
+    }
+  }
+
   /** POST /credit/settle/:customerId - collect money against original sale balances. */
   async settle(req, res) {
     try {

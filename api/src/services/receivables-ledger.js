@@ -33,9 +33,13 @@ async function syncSaleReceivable(db, sale, { license, branchId, now = new Date(
   const branch = branchId || sale.branch_id || sale.branch;
   if (branch) query.branch_id = { $in: [asId(branch), String(branch)] };
   const rows = await collection.find(query).toArray();
+  const activeRows = rows.filter(row => row.is_voided !== true);
+  if (rows.length && activeRows.length === 0) {
+    return { skipped: true, reason: 'manually_voided_receivable', transaction_id: String(rows[0]._id || '') };
+  }
   if (pending > 0.009 && !customerId) throw new Error('Sale ' + String(sale.sales_id || sale._id) + ' has an outstanding balance but no linked customer. Credit ledger was not changed.');
   if (pending <= 0.009 && rows.length === 0) return { skipped: true, reason: 'no_outstanding_balance' };
-  const primary = rows[0] || null;
+  const primary = activeRows[0] || null;
   const fields = {
     ...(customerId ? { customer_id: customerId } : {}),
     customer_name: String(sale.customer_name || primary?.customer_name || '').trim(),
@@ -55,7 +59,7 @@ async function syncSaleReceivable(db, sale, { license, branchId, now = new Date(
   }
   if (primary) {
     await collection.updateOne({ _id: primary._id }, { $set: fields });
-    for (const duplicate of rows.slice(1)) {
+    for (const duplicate of activeRows.slice(1)) {
       await collection.updateOne({ _id: duplicate._id }, { $set: {
         pending: 0, updated_date: now, reconciled_duplicate_of: primary._id,
         description: 'Duplicate sale-credit row reconciled; see primary ledger row',
